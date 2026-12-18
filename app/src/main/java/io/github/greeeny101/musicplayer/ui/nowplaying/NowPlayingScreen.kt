@@ -1,0 +1,668 @@
+package io.github.greeeny101.musicplayer.ui.nowplaying
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.greeeny101.musicplayer.model.Decade
+import io.github.greeeny101.musicplayer.model.PlaySource
+import io.github.greeeny101.musicplayer.model.QueueItem
+import io.github.greeeny101.musicplayer.model.Track
+import io.github.greeeny101.musicplayer.model.formatDuration
+import io.github.greeeny101.musicplayer.model.formatTrim
+import io.github.greeeny101.musicplayer.model.shortYear
+import io.github.greeeny101.musicplayer.prototype.PrototypeViewModel
+import io.github.greeeny101.musicplayer.ui.components.ArtworkTile
+import io.github.greeeny101.musicplayer.ui.components.DialogPlacement
+import io.github.greeeny101.musicplayer.ui.components.DropdownButton
+import io.github.greeeny101.musicplayer.ui.components.Panel
+import io.github.greeeny101.musicplayer.ui.components.PanelDialog
+import io.github.greeeny101.musicplayer.ui.components.SectionLabel
+import io.github.greeeny101.musicplayer.ui.components.Tag
+import io.github.greeeny101.musicplayer.ui.components.TextInputDialog
+import io.github.greeeny101.musicplayer.ui.components.VerticalFader
+import io.github.greeeny101.musicplayer.ui.components.YouTubeVideoBox
+import kotlin.math.roundToInt
+
+@Composable
+fun NowPlayingScreen(vm: PrototypeViewModel) {
+    var showSound by remember { mutableStateOf(false) }
+    Row(
+        Modifier
+            .fillMaxSize()
+            .padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(
+            Modifier
+                .weight(0.64f)
+                .fillMaxHeight(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            DeckPanel(vm, onOpenSound = { showSound = true })
+            MixerPanel(
+                vm,
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            )
+        }
+        UpNextPanel(
+            vm,
+            Modifier
+                .weight(0.36f)
+                .fillMaxHeight(),
+        )
+    }
+    if (showSound) SoundPanel(vm, onDismiss = { showSound = false })
+}
+
+// ------------------------------------------------------------------ deck
+
+@Composable
+private fun DeckPanel(vm: PrototypeViewModel, onOpenSound: () -> Unit) {
+    val item = vm.current
+    val track = item?.track
+    val isYouTube = track?.isYouTube == true
+    val colors = MaterialTheme.colorScheme
+    Panel(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            if (isYouTube) {
+                YouTubeVideoBox(
+                    Modifier
+                        .height(128.dp)
+                        .aspectRatio(16f / 9f),
+                )
+            } else {
+                ArtworkTile(seed = track?.album ?: track?.title.orEmpty(), modifier = Modifier.size(128.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (item?.isRequest == true) Tag("REQUEST", colors.primaryContainer, colors.onPrimaryContainer)
+                    if (isYouTube) Tag("YOUTUBE", colors.tertiary, colors.onTertiary)
+                    if (vm.usingRememberedSound) Tag("SAVED SOUND", colors.secondaryContainer, colors.onSecondaryContainer)
+                }
+                Text(
+                    text = track?.title ?: "Nothing playing",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = track?.let(::trackSubtitle) ?: "Press play to start the mix",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                ProgressRow(position = vm.positionSec, duration = track?.durationSec ?: 0, onSeek = vm::seek)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TransportButtons(
+                isPlaying = vm.isPlaying,
+                onPrevious = vm::skipPrevious,
+                onPlayPause = vm::togglePlay,
+                onNext = vm::skipNext,
+            )
+            Spacer(Modifier.weight(1f))
+            ThisSongTrim(trimDb = vm.songTrimDb, enabled = !isYouTube, onNudge = vm::nudgeTrim)
+            Spacer(Modifier.width(12.dp))
+            FilledTonalButton(onClick = onOpenSound, modifier = Modifier.height(52.dp)) {
+                Icon(Icons.Filled.Equalizer, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("EQ")
+            }
+            Spacer(Modifier.width(16.dp))
+            LimiterIndicator(active = !isYouTube)
+        }
+    }
+}
+
+/** Artist first, then year and genre (what staff check), album last because it's often long. */
+private fun trackSubtitle(track: Track): String =
+    listOfNotNull(
+        track.artist,
+        track.year?.toString() ?: track.decadeOverride?.label,
+        track.effectiveGenre,
+        track.album,
+    ).joinToString(" · ")
+
+@Composable
+private fun ProgressRow(position: Int, duration: Int, onSeek: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(formatDuration(position), style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(44.dp))
+        Slider(
+            value = position.toFloat(),
+            onValueChange = { onSeek(it.roundToInt()) },
+            valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            formatDuration(duration),
+            style = MaterialTheme.typography.labelLarge,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(44.dp),
+        )
+    }
+}
+
+@Composable
+private fun TransportButtons(isPlaying: Boolean, onPrevious: () -> Unit, onPlayPause: () -> Unit, onNext: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        FilledTonalIconButton(onClick = onPrevious, modifier = Modifier.size(56.dp)) {
+            Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous song", modifier = Modifier.size(30.dp))
+        }
+        FilledIconButton(onClick = onPlayPause, modifier = Modifier.size(72.dp)) {
+            Icon(
+                if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                contentDescription = if (isPlaying) "Pause" else "Play",
+                modifier = Modifier.size(40.dp),
+            )
+        }
+        FilledTonalIconButton(onClick = onNext, modifier = Modifier.size(56.dp)) {
+            Icon(Icons.Filled.SkipNext, contentDescription = "Next song", modifier = Modifier.size(30.dp))
+        }
+    }
+}
+
+/** "Quieter/louder until the next song": one tap, resets automatically. */
+@Composable
+private fun ThisSongTrim(trimDb: Int, enabled: Boolean, onNudge: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(12.dp), color = colors.surfaceContainerHigh) {
+        Row(Modifier.height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { onNudge(-3) }, enabled = enabled) {
+                Icon(Icons.Filled.Remove, contentDescription = "This song quieter")
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(68.dp)) {
+                Text("This song", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                Text(formatTrim(trimDb), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            }
+            IconButton(onClick = { onNudge(3) }, enabled = enabled) {
+                Icon(Icons.Filled.Add, contentDescription = "This song louder")
+            }
+        }
+    }
+}
+
+@Composable
+private fun LimiterIndicator(active: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(if (active) colors.secondary else colors.outline),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            if (active) "Limiter\non" else "No limiter\non YouTube",
+            style = MaterialTheme.typography.labelMedium,
+            color = if (active) colors.onSurface else colors.onSurfaceVariant,
+        )
+    }
+}
+
+// ------------------------------------------------------------------ mixer: decade faders + master volume
+
+@Composable
+private fun MixerPanel(vm: PrototypeViewModel, modifier: Modifier) {
+    var showSave by remember { mutableStateOf(false) }
+    var showGenres by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Panel(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel("Mix")
+            DropdownButton(
+                label = vm.presetName ?: "Custom",
+                options = vm.presets,
+                optionLabel = { it.name },
+                onSelect = vm::applyPreset,
+                leadingIcon = Icons.Filled.Tune,
+            )
+            // A dot on Save shows the faders or genres have been changed since the preset was chosen.
+            // (Writing "(edited)" in the preset button squeezed the genres out of the row.)
+            IconButton(onClick = { showSave = true }) {
+                BadgedBox(badge = { if (vm.presetEdited) Badge(containerColor = colors.primary) }) {
+                    Icon(
+                        Icons.Filled.Save,
+                        contentDescription = if (vm.presetEdited) "Mix changed. Save it as a preset" else "Save these faders as a preset",
+                        tint = colors.primary,
+                    )
+                }
+            }
+            VerticalDivider(Modifier.height(32.dp))
+            Spacer(Modifier.width(4.dp))
+            SectionLabel("Genres")
+            GenreSummaryButton(
+                genres = vm.genres,
+                skipped = vm.mix.skippedGenres,
+                onClick = { showGenres = true },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
+            Decade.entries.forEach { decade ->
+                key(decade) {
+                    // While a finger is on the fader only the fader moves. Up Next is rebuilt once, when it lifts,
+                    // so dragging stays smooth.
+                    var dragging by remember { mutableStateOf<Int?>(null) }
+                    val percent = dragging ?: vm.mix.faders[decade] ?: 0
+                    FaderStrip(
+                        label = if (decade == Decade.UNKNOWN) "No year" else decade.label,
+                        valueText = if (percent == 0) "Off" else "$percent%",
+                        value = percent / 100f,
+                        dimmed = percent == 0,
+                        color = if (decade == Decade.UNKNOWN) colors.secondary else colors.primary,
+                        contentDescription = "Amount of ${decade.label}",
+                        onValueChange = { dragging = ((it * 20).roundToInt() * 5).coerceIn(0, 100) },
+                        onValueChangeFinished = {
+                            dragging?.let { vm.setFader(decade, it) }
+                            dragging = null
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            VerticalDivider(Modifier.padding(horizontal = 8.dp))
+            FaderStrip(
+                label = "VOLUME",
+                valueText = "${(vm.volume * 100).roundToInt()}%",
+                value = vm.volume,
+                dimmed = false,
+                color = Color(0xFFFF8A3D),
+                contentDescription = "Main volume",
+                onValueChange = vm::changeVolume,
+                modifier = Modifier.weight(1.3f),
+            )
+        }
+    }
+    if (showSave) {
+        TextInputDialog(
+            title = "Save mix preset",
+            label = "Preset name",
+            confirm = "Save",
+            initial = vm.presetName.orEmpty(),
+            onConfirm = {
+                vm.savePreset(it)
+                showSave = false
+            },
+            onDismiss = { showSave = false },
+        )
+    }
+    if (showGenres) {
+        GenreDialog(
+            genres = vm.genres,
+            skipped = vm.mix.skippedGenres,
+            onToggle = vm::toggleGenre,
+            onPlayAll = vm::playAllGenres,
+            onDismiss = { showGenres = false },
+        )
+    }
+}
+
+@Composable
+private fun FaderStrip(
+    label: String,
+    valueText: String,
+    value: Float,
+    dimmed: Boolean,
+    color: Color,
+    contentDescription: String,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    onValueChangeFinished: () -> Unit = {},
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier.fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+        // Shrinks to fit the column, so "No year" still fits when the tablet's text size is large.
+        val labelStyle = MaterialTheme.typography.titleSmall
+        BasicText(
+            text = label,
+            maxLines = 1,
+            style = labelStyle.copy(
+                fontWeight = FontWeight.Bold,
+                color = if (dimmed) colors.onSurfaceVariant else colors.onSurface,
+                textAlign = TextAlign.Center,
+            ),
+            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = labelStyle.fontSize),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        VerticalFader(
+            value = value,
+            onValueChange = onValueChange,
+            onValueChangeFinished = onValueChangeFinished,
+            contentDescription = contentDescription,
+            color = color,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+        )
+        Text(
+            valueText,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (dimmed) colors.onSurfaceVariant else colors.onSurface,
+        )
+    }
+}
+
+/**
+ * Says which genres are switched off. Tapping it opens [GenreDialog] with every genre at once:
+ * a real library can have dozens, far more than fit in the mixer's header row.
+ */
+@Composable
+private fun GenreSummaryButton(
+    genres: List<String>,
+    skipped: Set<String>,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val off = genres.filter { it in skipped }
+    Box(modifier) {
+        OutlinedButton(onClick = onClick, contentPadding = PaddingValues(start = 12.dp, end = 4.dp)) {
+            Icon(
+                if (off.isEmpty()) Icons.Filled.Check else Icons.Filled.Block,
+                contentDescription = null,
+                tint = if (off.isEmpty()) colors.secondary else colors.error,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                when (off.size) {
+                    0 -> "All playing"
+                    1 -> "Skipping ${off.single()}"
+                    else -> "${off.size} skipped: " + off.joinToString(", ") // the count stays visible if the names are cut off
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Icon(Icons.Filled.ArrowDropDown, contentDescription = "Show all genres")
+        }
+    }
+}
+
+/** Every genre at once, each tapped to play or skip it. Opens on the left so Up Next stays in view. */
+@Composable
+private fun GenreDialog(
+    genres: List<String>,
+    skipped: Set<String>,
+    onToggle: (String) -> Unit,
+    onPlayAll: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val off = genres.filter { it in skipped }
+    PanelDialog(
+        title = "Genres",
+        icon = Icons.Filled.Category,
+        onDismiss = onDismiss,
+        width = 600.dp,
+        placement = DialogPlacement.Left,
+    ) {
+        Text(
+            "Tap a genre to play it or skip it. Up Next changes straight away.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            genres.forEach { genre ->
+                val isSkipped = genre in skipped
+                FilterChip(
+                    selected = !isSkipped,
+                    onClick = { onToggle(genre) },
+                    label = { Text(genre, maxLines = 1) },
+                    leadingIcon = {
+                        Icon(
+                            if (isSkipped) Icons.Filled.Block else Icons.Filled.Check,
+                            contentDescription = if (isSkipped) "Skipped" else "Playing",
+                            tint = if (isSkipped) colors.error else LocalContentColor.current,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onPlayAll, enabled = off.isNotEmpty()) { Text("Play all genres") }
+            Spacer(Modifier.weight(1f))
+            Button(onClick = onDismiss) { Text("Done") }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ up next
+
+@Composable
+private fun UpNextPanel(vm: PrototypeViewModel, modifier: Modifier) {
+    Panel(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel("Source")
+            Spacer(Modifier.width(12.dp))
+            SourcePicker(vm, Modifier.weight(1f))
+        }
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel("Up next")
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = vm::reshuffle) {
+                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Reshuffle")
+            }
+        }
+        if (vm.upNext.isEmpty()) {
+            Text(
+                "Nothing matches the mix. Raise a fader or switch a genre back on.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 24.dp),
+            )
+        }
+        LazyColumn(Modifier.weight(1f)) {
+            itemsIndexed(vm.upNext, key = { _, item -> item.key }) { index, item ->
+                UpNextRow(
+                    number = index + 1,
+                    item = item,
+                    onRemove = { vm.removeFromUpNext(item.key) },
+                    modifier = Modifier.animateItem(),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Where the mix picks songs from: everything, or one or more playlists together.
+ * Ticking a playlist keeps the dialog open so several can be chosen, and Up Next updates straight away.
+ */
+@Composable
+private fun SourcePicker(vm: PrototypeViewModel, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        OutlinedButton(onClick = { open = true }, contentPadding = PaddingValues(start = 12.dp, end = 4.dp)) {
+            Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                vm.sourceName().replaceFirstChar { it.uppercase() },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Icon(Icons.Filled.ArrowDropDown, contentDescription = "Choose what to play")
+        }
+    }
+    if (open) SourceDialog(vm, onDismiss = { open = false })
+}
+
+@Composable
+private fun SourceDialog(vm: PrototypeViewModel, onDismiss: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    PanelDialog(
+        title = "Play songs from",
+        icon = Icons.AutoMirrored.Filled.QueueMusic,
+        onDismiss = onDismiss,
+        width = 480.dp,
+        placement = DialogPlacement.Left,
+    ) {
+        Column {
+            SourceRow(
+                name = "Everything",
+                count = vm.library.count { !it.hidden },
+                selected = vm.source == PlaySource.Everything,
+                isCheckbox = false,
+                onClick = {
+                    vm.chooseSource(PlaySource.Everything, announce = false)
+                    onDismiss()
+                },
+            )
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Text(
+                "Or tick one or more playlists. Up Next changes straight away.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+            vm.playlists.forEach { playlist ->
+                SourceRow(
+                    name = playlist.name,
+                    count = playlist.trackIds.size + playlist.youTubeCount,
+                    selected = vm.isSourcePlaylist(playlist.id),
+                    isCheckbox = true,
+                    onClick = { vm.toggleSourcePlaylist(playlist.id) },
+                )
+            }
+        }
+        Row {
+            Spacer(Modifier.weight(1f))
+            Button(onClick = onDismiss) { Text("Done") }
+        }
+    }
+}
+
+@Composable
+private fun SourceRow(name: String, count: Int, selected: Boolean, isCheckbox: Boolean, onClick: () -> Unit) {
+    val rowModifier = if (isCheckbox) {
+        Modifier.toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() })
+    } else {
+        Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .then(rowModifier)
+            .padding(end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.padding(horizontal = 12.dp)) {
+            if (isCheckbox) Checkbox(checked = selected, onCheckedChange = null) else RadioButton(selected = selected, onClick = null)
+        }
+        Text(
+            name,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            if (count == 1) "1 song" else "$count songs",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun UpNextRow(number: Int, item: QueueItem, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+    val track = item.track
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(56.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "$number",
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.width(32.dp),
+        )
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (track.isYouTube) Tag("YT", colors.tertiary, colors.onTertiary)
+                Text(
+                    track.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                if (track.isYouTube) track.artist else "${track.artist} · ${shortYear(track)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (item.isRequest) Tag("REQUEST", colors.primaryContainer, colors.onPrimaryContainer)
+        IconButton(onClick = onRemove) {
+            Icon(Icons.Filled.Close, contentDescription = "Remove ${track.title} from up next")
+        }
+    }
+}

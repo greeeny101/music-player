@@ -1,0 +1,28 @@
+# Gradle
+.gradle/
+build/
+
+# Local config (SDK path, signing keys, secrets)
+local.properties
+*.keystore
+*.jks
+keystore.properties
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Kotlin
+.kotlin/
+
+# macOS
+.DS_Store
+
+# Claude Code personal settings
+.claude/settings.local.json
+
+# VS Code Local History extension
+.history/

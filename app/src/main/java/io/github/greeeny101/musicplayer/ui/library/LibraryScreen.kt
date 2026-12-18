@@ -1,0 +1,508 @@
+package io.github.greeeny101.musicplayer.ui.library
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.greeeny101.musicplayer.model.COMMON_GENRES
+import io.github.greeeny101.musicplayer.model.Decade
+import io.github.greeeny101.musicplayer.model.Playlist
+import io.github.greeeny101.musicplayer.model.Track
+import io.github.greeeny101.musicplayer.model.formatDuration
+import io.github.greeeny101.musicplayer.prototype.PrototypeViewModel
+import io.github.greeeny101.musicplayer.ui.Screen
+import io.github.greeeny101.musicplayer.ui.components.ArtworkTile
+import io.github.greeeny101.musicplayer.ui.components.DropdownButton
+import io.github.greeeny101.musicplayer.ui.components.LockedLabel
+import io.github.greeeny101.musicplayer.ui.components.Panel
+import io.github.greeeny101.musicplayer.ui.components.Tag
+
+private enum class LibraryTab(val label: String, val singular: String) {
+    SONGS("Songs", "Song"),
+    ALBUMS("Albums", "Album"),
+    ARTISTS("Artists", "Artist"),
+    GENRES("Genres", "Genre"),
+    DECADES("Decades", "Decade"),
+}
+
+private data class LibraryFilter(val tab: LibraryTab, val value: String)
+
+private fun groupKey(tab: LibraryTab, track: Track): String = when (tab) {
+    LibraryTab.SONGS -> track.title
+    LibraryTab.ALBUMS -> track.album ?: "Unknown album"
+    LibraryTab.ARTISTS -> track.artist
+    LibraryTab.GENRES -> track.effectiveGenre ?: "No genre"
+    LibraryTab.DECADES -> if (track.decade == Decade.UNKNOWN) "No year" else track.decade.label
+}
+
+private fun matches(track: Track, query: String): Boolean =
+    query.isBlank() || listOfNotNull(track.title, track.artist, track.album).any { it.contains(query.trim(), ignoreCase = true) }
+
+fun genreChoices(vm: PrototypeViewModel): List<String> = (vm.genres + COMMON_GENRES).distinct().sorted()
+
+@Composable
+fun LibraryScreen(vm: PrototypeViewModel) {
+    var tab by remember { mutableStateOf(LibraryTab.SONGS) }
+    var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf<LibraryFilter?>(null) }
+    var infoTarget by remember { mutableStateOf<Set<String>?>(null) }
+    var playlistTarget by remember { mutableStateOf<Set<String>?>(null) }
+
+    val searched = vm.library.filter { matches(it, query) }
+    val songs = searched.filter { t -> filter?.let { groupKey(it.tab, t) == it.value } ?: true }
+    val missingCount = vm.library.count { it.needsInfo }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LibraryTab.entries.forEach { t ->
+                FilterChip(
+                    selected = tab == t,
+                    onClick = { tab = t },
+                    label = { Text(t.label, style = MaterialTheme.typography.titleSmall) },
+                    modifier = Modifier.height(44.dp),
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Search library", maxLines = 1) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, contentDescription = "Clear search") }
+                    }
+                },
+                singleLine = true,
+                modifier = Modifier.width(320.dp),
+            )
+            FilledTonalButton(onClick = { vm.open(Screen.FIX_INFO) }, modifier = Modifier.height(52.dp)) {
+                Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Fix song info ($missingCount)")
+            }
+        }
+
+        filter?.let { f ->
+            InputChip(
+                selected = true,
+                onClick = { filter = null },
+                label = { Text("${f.tab.singular}: ${f.value}") },
+                trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Clear filter", modifier = Modifier.size(18.dp)) },
+            )
+        }
+
+        Panel(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            padding = 8.dp,
+        ) {
+            if (tab == LibraryTab.SONGS) {
+                SongTable(
+                    songs = songs,
+                    vm = vm,
+                    onEditInfo = { infoTarget = it },
+                    onAddToPlaylist = { playlistTarget = it },
+                )
+            } else {
+                GroupList(tab, searched) { value ->
+                    filter = LibraryFilter(tab, value)
+                    tab = LibraryTab.SONGS
+                }
+            }
+        }
+
+        if (vm.selection.isNotEmpty()) {
+            SelectionBar(
+                vm = vm,
+                onEditInfo = { infoTarget = vm.selection },
+                onAddToPlaylist = { playlistTarget = vm.selection },
+            )
+        }
+    }
+
+    infoTarget?.let { ids ->
+        SetInfoDialog(
+            title = if (ids.size == 1) "Set decade and genre" else "Set decade and genre for ${ids.size} songs",
+            tracks = vm.library.filter { it.id in ids },
+            genres = genreChoices(vm),
+            onApply = { decade, genre ->
+                vm.setInfo(ids, decade, genre)
+                vm.clearSelection()
+                infoTarget = null
+            },
+            onDismiss = { infoTarget = null },
+        )
+    }
+    playlistTarget?.let { ids ->
+        ChoosePlaylistDialog(
+            playlists = vm.playlists,
+            onChoose = {
+                vm.addToPlaylist(ids, it.id)
+                vm.clearSelection()
+                playlistTarget = null
+            },
+            onDismiss = { playlistTarget = null },
+        )
+    }
+}
+
+// ------------------------------------------------------------------ songs
+
+@Composable
+private fun SongTable(
+    songs: List<Track>,
+    vm: PrototypeViewModel,
+    onEditInfo: (Set<String>) -> Unit,
+    onAddToPlaylist: (Set<String>) -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val allSelected = songs.isNotEmpty() && songs.all { it.id in vm.selection }
+            Checkbox(
+                checked = allSelected,
+                onCheckedChange = { if (it) vm.selectAll(songs.map { s -> s.id }) else vm.clearSelection() },
+            )
+            HeaderCell("Title", 3f)
+            HeaderCell("Artist", 2f)
+            HeaderCell("Album", 2f)
+            HeaderCell("Year", 0.8f)
+            HeaderCell("Genre", 1.2f)
+            HeaderCell("Time", 0.7f)
+            Spacer(Modifier.width(48.dp))
+        }
+        HorizontalDivider()
+        LazyColumn(Modifier.weight(1f)) {
+            items(songs, key = { it.id }) { song ->
+                SongRow(song, selected = song.id in vm.selection, vm = vm, onEditInfo = onEditInfo, onAddToPlaylist = onAddToPlaylist)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.HeaderCell(text: String, weight: Float) {
+    Text(
+        text,
+        modifier = Modifier.weight(weight),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun RowScope.Cell(text: String, weight: Float, missing: Boolean = false) {
+    Text(
+        text,
+        modifier = Modifier
+            .weight(weight)
+            .padding(end = 8.dp),
+        style = MaterialTheme.typography.bodyLarge,
+        color = if (missing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun SongRow(
+    song: Track,
+    selected: Boolean,
+    vm: PrototypeViewModel,
+    onEditInfo: (Set<String>) -> Unit,
+    onAddToPlaylist: (Set<String>) -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clickable { vm.toggleSelected(song.id) }
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = selected, onCheckedChange = { vm.toggleSelected(song.id) })
+        Row(
+            Modifier
+                .weight(3f)
+                .padding(end = 8.dp)
+                .alpha(if (song.hidden) 0.5f else 1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                song.title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (song.hidden) Tag("HIDDEN", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Cell(song.artist, 2f)
+        Cell(song.album ?: "—", 2f)
+        Cell(song.year?.toString() ?: song.decadeOverride?.label ?: "??", 0.8f, missing = song.decade == Decade.UNKNOWN)
+        Cell(song.effectiveGenre ?: "??", 1.2f, missing = song.effectiveGenre == null)
+        Cell(formatDuration(song.durationSec), 0.7f)
+        SongMenu(song, vm, onEditInfo, onAddToPlaylist)
+    }
+}
+
+@Composable
+private fun SongMenu(
+    song: Track,
+    vm: PrototypeViewModel,
+    onEditInfo: (Set<String>) -> Unit,
+    onAddToPlaylist: (Set<String>) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${song.title}") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            MenuItem("Play now", Icons.Filled.PlayArrow) { open = false; vm.playNow(song) }
+            MenuItem("Play next", Icons.Filled.SkipNext) { open = false; vm.playNext(song) }
+            MenuItem("Add to queue", Icons.AutoMirrored.Filled.QueueMusic) { open = false; vm.addToQueue(song) }
+            MenuItem("Add to playlist…", Icons.AutoMirrored.Filled.PlaylistAdd) { open = false; onAddToPlaylist(setOf(song.id)) }
+            if (song.hidden) {
+                MenuItem("Put back in the mix", Icons.Filled.Visibility) { open = false; vm.setHidden(setOf(song.id), false) }
+            } else {
+                MenuItem("Hide from mix", Icons.Filled.VisibilityOff) { open = false; vm.setHidden(setOf(song.id), true) }
+            }
+            MenuItem("Set decade / genre…", Icons.Filled.Edit) { open = false; onEditInfo(setOf(song.id)) }
+        }
+    }
+}
+
+@Composable
+private fun MenuItem(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    DropdownMenuItem(text = { Text(text) }, leadingIcon = { Icon(icon, contentDescription = null) }, onClick = onClick)
+}
+
+@Composable
+private fun SelectionBar(vm: PrototypeViewModel, onEditInfo: () -> Unit, onAddToPlaylist: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val ids = vm.selection
+    val buttonColors = ButtonDefaults.textButtonColors(contentColor = colors.onPrimaryContainer)
+    Surface(shape = RoundedCornerShape(16.dp), color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text("${ids.size} selected", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = {
+                vm.queueTracks(vm.library.filter { it.id in ids }, next = true)
+                vm.clearSelection()
+            }, colors = buttonColors) { LockedLabel(Icons.Filled.SkipNext, "Play next", locked = false) }
+            TextButton(onClick = onAddToPlaylist, colors = buttonColors) {
+                LockedLabel(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to playlist", locked = false)
+            }
+            TextButton(onClick = {
+                vm.setHidden(ids, true)
+                vm.clearSelection()
+            }, colors = buttonColors) { LockedLabel(Icons.Filled.VisibilityOff, "Hide from mix", locked = false) }
+            TextButton(onClick = onEditInfo, colors = buttonColors) {
+                LockedLabel(Icons.Filled.Edit, "Set decade / genre", locked = false)
+            }
+            TextButton(onClick = { vm.deleteSongs(ids) }, colors = buttonColors) {
+                LockedLabel(Icons.Filled.Delete, "Delete", locked = !vm.isUnlocked)
+            }
+            IconButton(onClick = vm::clearSelection) { Icon(Icons.Filled.Close, contentDescription = "Clear selection") }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ albums, artists, genres, decades
+
+@Composable
+private fun GroupList(tab: LibraryTab, songs: List<Track>, onOpen: (String) -> Unit) {
+    val groups = songs.groupBy { groupKey(tab, it) }.toList().let { list ->
+        if (tab == LibraryTab.DECADES) {
+            list.sortedBy { (name, _) -> Decade.entries.indexOfFirst { it.label == name }.let { i -> if (i < 0) 99 else i } }
+        } else {
+            list.sortedBy { it.first.lowercase() }
+        }
+    }
+    LazyColumn(Modifier.fillMaxSize()) {
+        items(groups, key = { it.first }) { (name, tracks) ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .clickable { onOpen(name) }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ArtworkTile(seed = name, modifier = Modifier.size(44.dp))
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (tab == LibraryTab.ALBUMS) {
+                        Text(
+                            tracks.map { it.artist }.distinct().joinToString(", "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Text(
+                    if (tracks.size == 1) "1 song" else "${tracks.size} songs",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ dialogs
+
+@Composable
+fun SetInfoDialog(
+    title: String,
+    tracks: List<Track>,
+    genres: List<String>,
+    onApply: (Decade?, String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var decade by remember { mutableStateOf<Decade?>(null) }
+    var genre by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                SongsForReference(tracks)
+                Text("Saved in the app only. Your music files aren't changed.")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Decade", modifier = Modifier.width(80.dp))
+                    DropdownButton(decade?.label ?: "Keep as is", Decade.known, { it.label }, { decade = it })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Genre", modifier = Modifier.width(80.dp))
+                    DropdownButton(genre ?: "Keep as is", genres, { it }, { genre = it })
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onApply(decade, genre) }, enabled = decade != null || genre != null) { Text("Apply") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** The songs being changed, with what they're set to now, so staff can check they picked the right ones. */
+@Composable
+private fun SongsForReference(tracks: List<Track>, max: Int = 4) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(12.dp), color = colors.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            tracks.take(max).forEach { track ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ArtworkTile(seed = track.album ?: track.title, modifier = Modifier.size(40.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            track.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            listOfNotNull(track.artist, track.album).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    val year = track.year?.toString() ?: track.decadeOverride?.label
+                    val trackGenre = track.effectiveGenre
+                    Text(
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(color = if (year == null) colors.error else colors.onSurface)) {
+                                append(year ?: "No year")
+                            }
+                            append(" · ")
+                            withStyle(SpanStyle(color = if (trackGenre == null) colors.error else colors.onSurface)) {
+                                append(trackGenre ?: "No genre")
+                            }
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                    )
+                }
+            }
+            if (tracks.size > max) {
+                Text(
+                    "and ${tracks.size - max} more",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChoosePlaylistDialog(playlists: List<Playlist>, onChoose: (Playlist) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add to playlist") },
+        text = {
+            Column {
+                playlists.forEach { playlist ->
+                    TextButton(onClick = { onChoose(playlist) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(playlist.name, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}

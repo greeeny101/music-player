@@ -1,0 +1,160 @@
+package io.github.greeeny101.musicplayer.ui
+
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.OndemandVideo
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.greeeny101.musicplayer.prototype.PrototypeViewModel
+import io.github.greeeny101.musicplayer.ui.components.Tag
+import io.github.greeeny101.musicplayer.ui.fixinfo.FixInfoScreen
+import io.github.greeeny101.musicplayer.ui.library.LibraryScreen
+import io.github.greeeny101.musicplayer.ui.nowplaying.NowPlayingScreen
+import io.github.greeeny101.musicplayer.ui.pin.PinDialog
+import io.github.greeeny101.musicplayer.ui.playlists.PlaylistsScreen
+import io.github.greeeny101.musicplayer.ui.settings.SettingsScreen
+import io.github.greeeny101.musicplayer.ui.theme.MusicPlayerTheme
+import io.github.greeeny101.musicplayer.ui.youtube.YouTubeScreen
+
+@Composable
+fun MusicPlayerApp(vm: PrototypeViewModel = viewModel()) {
+    MusicPlayerTheme(darkTheme = vm.darkTheme) {
+        SystemBarsMatchTheme(vm.darkTheme)
+
+        val snackbarHostState = remember { SnackbarHostState() }
+        val message = vm.message
+        LaunchedEffect(message) {
+            if (message != null) {
+                snackbarHostState.showSnackbar(message)
+                vm.consumeMessage()
+            }
+        }
+        BackHandler(enabled = vm.screen != Screen.NOW_PLAYING) { vm.back() }
+
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = { TopBar(vm) },
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+        ) { padding ->
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+            ) {
+                when (vm.screen) {
+                    Screen.NOW_PLAYING -> NowPlayingScreen(vm)
+                    Screen.LIBRARY -> LibraryScreen(vm)
+                    Screen.FIX_INFO -> FixInfoScreen(vm)
+                    Screen.PLAYLISTS -> PlaylistsScreen(vm)
+                    Screen.YOUTUBE -> YouTubeScreen(vm)
+                    Screen.SETTINGS -> SettingsScreen(vm)
+                }
+            }
+        }
+
+        vm.pinRequest?.let { request ->
+            PinDialog(reason = request.reason, onSubmit = vm::submitPin, onDismiss = vm::cancelPin)
+        }
+    }
+}
+
+@Composable
+private fun TopBar(vm: PrototypeViewModel) {
+    val colors = MaterialTheme.colorScheme
+    Surface(color = colors.surfaceContainerLow) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .height(68.dp)
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.MusicNote, contentDescription = null, tint = colors.primary, modifier = Modifier.size(30.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("MusicPlayer", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(8.dp))
+            Tag("PROTOTYPE", colors.secondaryContainer, colors.onSecondaryContainer)
+            Spacer(Modifier.width(20.dp))
+            NavTab("Now Playing", Icons.Filled.PlayCircle, vm.screen == Screen.NOW_PLAYING) { vm.open(Screen.NOW_PLAYING) }
+            NavTab("Library", Icons.Filled.LibraryMusic, vm.screen == Screen.LIBRARY || vm.screen == Screen.FIX_INFO) {
+                vm.open(Screen.LIBRARY)
+            }
+            NavTab("Playlists", Icons.AutoMirrored.Filled.QueueMusic, vm.screen == Screen.PLAYLISTS) { vm.open(Screen.PLAYLISTS) }
+            NavTab("YouTube", Icons.Filled.OndemandVideo, vm.screen == Screen.YOUTUBE) { vm.open(Screen.YOUTUBE) }
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { if (vm.isUnlocked) vm.lockNow() else vm.unlock() }) {
+                Icon(
+                    if (vm.isUnlocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
+                    contentDescription = if (vm.isUnlocked) "Lock owner actions" else "Unlock owner actions",
+                    tint = if (vm.isUnlocked) colors.primary else colors.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = { vm.open(Screen.SETTINGS) }) {
+                Icon(
+                    Icons.Filled.Settings,
+                    contentDescription = "Settings",
+                    tint = if (vm.screen == Screen.SETTINGS) colors.primary else colors.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavTab(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) colors.primaryContainer else Color.Transparent,
+        contentColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 2.dp),
+    ) {
+        Row(
+            Modifier
+                .height(48.dp)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            )
+        }
+    }
+}
+
+/** Keeps the status/navigation bar icons readable when the in-app theme switches. */
+@Composable
+private fun SystemBarsMatchTheme(dark: Boolean) {
+    val activity = LocalActivity.current as? ComponentActivity
+    LaunchedEffect(activity, dark) {
+        val transparent = android.graphics.Color.TRANSPARENT
+        val style = if (dark) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent)
+        activity?.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+    }
+}

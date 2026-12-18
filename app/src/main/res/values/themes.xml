@@ -1,0 +1,6 @@
+<resources>
+    <!-- Window theme only; the app's look comes from Compose (ui/theme). Dark background avoids a white flash on launch. -->
+    <style name="Theme.MusicPlayer" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+</resources>
