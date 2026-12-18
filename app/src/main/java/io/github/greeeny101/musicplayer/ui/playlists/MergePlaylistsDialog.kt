@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.greeeny101.musicplayer.model.Playlist
-import io.github.greeeny101.musicplayer.prototype.PrototypeViewModel
+import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.components.DropdownButton
 
 /**
@@ -28,7 +28,7 @@ import io.github.greeeny101.musicplayer.ui.components.DropdownButton
  * The originals are kept, and a song that's in more than one appears once.
  */
 @Composable
-fun MergePlaylistsDialog(vm: PrototypeViewModel, initialId: String?, onDismiss: () -> Unit) {
+fun MergePlaylistsDialog(vm: AppViewModel, initialId: String?, onDismiss: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     var chosenIds by remember { mutableStateOf(setOfNotNull(initialId)) }
     var intoExisting by remember { mutableStateOf(false) }

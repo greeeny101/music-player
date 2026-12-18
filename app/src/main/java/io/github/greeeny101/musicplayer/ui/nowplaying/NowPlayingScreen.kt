@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -46,7 +47,7 @@ import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.model.formatDuration
 import io.github.greeeny101.musicplayer.model.formatTrim
 import io.github.greeeny101.musicplayer.model.shortYear
-import io.github.greeeny101.musicplayer.prototype.PrototypeViewModel
+import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.components.ArtworkTile
 import io.github.greeeny101.musicplayer.ui.components.DialogPlacement
 import io.github.greeeny101.musicplayer.ui.components.DropdownButton
@@ -60,7 +61,7 @@ import io.github.greeeny101.musicplayer.ui.components.YouTubeVideoBox
 import kotlin.math.roundToInt
 
 @Composable
-fun NowPlayingScreen(vm: PrototypeViewModel) {
+fun NowPlayingScreen(vm: AppViewModel) {
     var showSound by remember { mutableStateOf(false) }
     Row(
         Modifier
@@ -95,7 +96,7 @@ fun NowPlayingScreen(vm: PrototypeViewModel) {
 // ------------------------------------------------------------------ deck
 
 @Composable
-private fun DeckPanel(vm: PrototypeViewModel, onOpenSound: () -> Unit) {
+private fun DeckPanel(vm: AppViewModel, onOpenSound: () -> Unit) {
     val item = vm.current
     val track = item?.track
     val isYouTube = track?.isYouTube == true
@@ -109,7 +110,12 @@ private fun DeckPanel(vm: PrototypeViewModel, onOpenSound: () -> Unit) {
                         .aspectRatio(16f / 9f),
                 )
             } else {
-                ArtworkTile(seed = track?.album ?: track?.title.orEmpty(), modifier = Modifier.size(128.dp))
+                ArtworkTile(
+                    seed = track?.album ?: track?.title.orEmpty(),
+                    modifier = Modifier.size(128.dp),
+                    artUri = track?.uri,
+                    artSizePx = 256,
+                )
             }
             Column(Modifier.weight(1f)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -118,14 +124,18 @@ private fun DeckPanel(vm: PrototypeViewModel, onOpenSound: () -> Unit) {
                     if (vm.usingRememberedSound) Tag("SAVED SOUND", colors.secondaryContainer, colors.onSecondaryContainer)
                 }
                 Text(
-                    text = track?.title ?: "Nothing playing",
+                    text = track?.title ?: if (vm.libraryLoaded && vm.library.isEmpty()) "No songs on this tablet yet" else "Nothing playing",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = track?.let(::trackSubtitle) ?: "Press play to start the mix",
+                    text = track?.let(::trackSubtitle) ?: when {
+                        !vm.libraryLoaded -> "Loading your music…"
+                        vm.library.isEmpty() -> "Copy music into the tablet's Music folder, then tap Rescan in the Library"
+                        else -> "Press play to start the mix"
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.onSurfaceVariant,
                     maxLines = 1,
@@ -160,19 +170,27 @@ private fun DeckPanel(vm: PrototypeViewModel, onOpenSound: () -> Unit) {
 private fun trackSubtitle(track: Track): String =
     listOfNotNull(
         track.artist,
-        track.year?.toString() ?: track.decadeOverride?.label,
+        track.year?.toString() ?: track.decade.takeIf { it != Decade.UNKNOWN }?.label,
         track.effectiveGenre,
         track.album,
     ).joinToString(" · ")
 
+/** The song's progress. Dragging only moves the slider; the song jumps there when the finger lifts. */
 @Composable
 private fun ProgressRow(position: Int, duration: Int, onSeek: (Int) -> Unit) {
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val max = duration.coerceAtLeast(1).toFloat()
+    val shown = dragging ?: position.toFloat()
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(formatDuration(position), style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(44.dp))
+        Text(formatDuration(shown.roundToInt()), style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(44.dp))
         Slider(
-            value = position.toFloat(),
-            onValueChange = { onSeek(it.roundToInt()) },
-            valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
+            value = shown.coerceIn(0f, max),
+            onValueChange = { dragging = it },
+            onValueChangeFinished = {
+                dragging?.let { onSeek(it.roundToInt()) }
+                dragging = null
+            },
+            valueRange = 0f..max,
             modifier = Modifier.weight(1f),
         )
         Text(
@@ -245,7 +263,7 @@ private fun LimiterIndicator(active: Boolean) {
 // ------------------------------------------------------------------ mixer: decade faders + master volume
 
 @Composable
-private fun MixerPanel(vm: PrototypeViewModel, modifier: Modifier) {
+private fun MixerPanel(vm: AppViewModel, modifier: Modifier) {
     var showSave by remember { mutableStateOf(false) }
     var showGenres by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
@@ -483,7 +501,7 @@ private fun GenreDialog(
 // ------------------------------------------------------------------ up next
 
 @Composable
-private fun UpNextPanel(vm: PrototypeViewModel, modifier: Modifier) {
+private fun UpNextPanel(vm: AppViewModel, modifier: Modifier) {
     Panel(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionLabel("Source")
@@ -502,13 +520,17 @@ private fun UpNextPanel(vm: PrototypeViewModel, modifier: Modifier) {
         }
         if (vm.upNext.isEmpty()) {
             Text(
-                "Nothing matches the mix. Raise a fader or switch a genre back on.",
+                if (vm.library.isEmpty()) "No songs yet." else "Nothing matches the mix. Raise a fader or switch a genre back on.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 24.dp),
             )
         }
-        LazyColumn(Modifier.weight(1f)) {
+        // A song put back at the top (Previous, Play next) would otherwise appear above the visible list.
+        val listState = rememberLazyListState()
+        val firstKey = vm.upNext.firstOrNull()?.key
+        LaunchedEffect(firstKey) { listState.scrollToItem(0) }
+        LazyColumn(Modifier.weight(1f), state = listState) {
             itemsIndexed(vm.upNext, key = { _, item -> item.key }) { index, item ->
                 UpNextRow(
                     number = index + 1,
@@ -526,7 +548,7 @@ private fun UpNextPanel(vm: PrototypeViewModel, modifier: Modifier) {
  * Ticking a playlist keeps the dialog open so several can be chosen, and Up Next updates straight away.
  */
 @Composable
-private fun SourcePicker(vm: PrototypeViewModel, modifier: Modifier = Modifier) {
+private fun SourcePicker(vm: AppViewModel, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         OutlinedButton(onClick = { open = true }, contentPadding = PaddingValues(start = 12.dp, end = 4.dp)) {
@@ -545,7 +567,7 @@ private fun SourcePicker(vm: PrototypeViewModel, modifier: Modifier = Modifier) 
 }
 
 @Composable
-private fun SourceDialog(vm: PrototypeViewModel, onDismiss: () -> Unit) {
+private fun SourceDialog(vm: AppViewModel, onDismiss: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     PanelDialog(
         title = "Play songs from",

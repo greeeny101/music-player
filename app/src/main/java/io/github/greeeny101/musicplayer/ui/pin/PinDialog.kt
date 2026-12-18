@@ -22,9 +22,15 @@ private const val PIN_LENGTH = 4
 private const val BACKSPACE = "back"
 private const val CANCEL = "cancel"
 
-/** Owner PIN keypad. [onSubmit] returns false for a wrong PIN. */
+/** Owner PIN keypad. [onSubmit] returns false for a wrong PIN, and [wrongText] is shown. */
 @Composable
-fun PinDialog(reason: String, onSubmit: (String) -> Boolean, onDismiss: () -> Unit) {
+fun PinDialog(
+    reason: String,
+    onSubmit: (String) -> Boolean,
+    onDismiss: () -> Unit,
+    title: String = "Owner PIN",
+    wrongText: String = "Wrong PIN, try again",
+) {
     var pin by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
@@ -49,7 +55,7 @@ fun PinDialog(reason: String, onSubmit: (String) -> Boolean, onDismiss: () -> Un
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Icon(Icons.Filled.Lock, contentDescription = null, tint = colors.primary, modifier = Modifier.size(32.dp))
-                Text("Owner PIN", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(reason, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     repeat(PIN_LENGTH) { i ->
@@ -62,7 +68,7 @@ fun PinDialog(reason: String, onSubmit: (String) -> Boolean, onDismiss: () -> Un
                     }
                 }
                 Text(
-                    if (wrong) "Wrong PIN, try again" else " ",
+                    if (wrong) wrongText else " ",
                     color = colors.error,
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -95,7 +101,6 @@ fun PinDialog(reason: String, onSubmit: (String) -> Boolean, onDismiss: () -> Un
                         }
                     }
                 }
-                Text("Prototype PIN: 1234", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
         }
     }

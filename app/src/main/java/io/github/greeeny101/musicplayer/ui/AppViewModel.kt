@@ -1,29 +1,38 @@
-package io.github.greeeny101.musicplayer.prototype
+package io.github.greeeny101.musicplayer.ui
 
+import android.app.Application
+import android.content.ComponentName
+import android.content.IntentSender
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import io.github.greeeny101.musicplayer.MusicPlayerApplication
+import io.github.greeeny101.musicplayer.data.SavedSettings
 import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.EQ_BAND_LABELS
 import io.github.greeeny101.musicplayer.model.MixPreset
+import io.github.greeeny101.musicplayer.model.MixSettings
 import io.github.greeeny101.musicplayer.model.PlaySource
 import io.github.greeeny101.musicplayer.model.Playlist
 import io.github.greeeny101.musicplayer.model.QueueItem
 import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.model.TrackSource
 import io.github.greeeny101.musicplayer.model.YouTubeResult
-import io.github.greeeny101.musicplayer.ui.Screen
+import io.github.greeeny101.musicplayer.playback.PlaybackService
+import io.github.greeeny101.musicplayer.playback.QueueController
+import io.github.greeeny101.musicplayer.prototype.FakeData
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
-import kotlin.random.Random
 
 data class PinRequest(val reason: String, val onUnlocked: () -> Unit)
 
+/** Settings that are still made up (they start working in later phases). */
 data class SettingsState(
     val youTubeApiKey: String = "",
     val loudnessTargetLufs: Float = -14f,
@@ -39,17 +48,26 @@ data class TransferProgress(
     val progress: Float,
 )
 
+/** Android's "Allow MusicPlayer to delete these songs?" request, waiting for the screen to show it. */
+data class DeleteRequest(val ids: Set<String>, val intentSender: IntentSender)
+
 /**
- * In-memory stand-in for the real app (phase 1 prototype): made-up songs, a timer instead of
- * audio, and a simple weighted random mix. Nothing is saved. Replaced piece by piece from phase 2.
+ * What the screens show and do. Since phase 2 the library, playback, Up Next, mix, hiding, song info fixes,
+ * deleting and the owner PIN are real (see [QueueController] and the library). Still made up: YouTube (phase 5),
+ * the sound chain and EQ (phase 4), sending songs (phase 7). Playlists and presets work but aren't saved
+ * until phase 3.
  */
-class PrototypeViewModel : ViewModel() {
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val container = (app as MusicPlayerApplication).container
+    private val queue = container.queue
 
     // Navigation and appearance
     var screen by mutableStateOf(Screen.NOW_PLAYING)
         private set
-    var darkTheme by mutableStateOf(true)
-        private set
+    private var saved by mutableStateOf<SavedSettings?>(null)
+    val darkTheme: Boolean get() = saved?.darkTheme ?: true
+    val pinIsDefault: Boolean get() = saved?.pinIsDefault ?: false
 
     // Owner PIN
     var isUnlocked by mutableStateOf(false)
@@ -58,29 +76,40 @@ class PrototypeViewModel : ViewModel() {
     var pinRequest by mutableStateOf<PinRequest?>(null)
         private set
 
-    // Library and playlists
-    var library by mutableStateOf(FakeData.songs)
+    // Library
+    var hasMusicPermission by mutableStateOf(container.library.hasPermission())
         private set
-    var playlists by mutableStateOf(FakeData.playlists)
+    val musicPermission: String get() = container.library.permission
+    var library by mutableStateOf<List<Track>>(emptyList())
+        private set
+    var libraryLoaded by mutableStateOf(false)
+        private set
+    var scanning by mutableStateOf(false)
+        private set
+    var genres by mutableStateOf<List<String>>(emptyList())
         private set
     var selection by mutableStateOf<Set<String>>(emptySet())
         private set
+    var pendingDelete by mutableStateOf<DeleteRequest?>(null)
+        private set
 
-    // Playback
-    var current by mutableStateOf<QueueItem?>(null)
+    // Playlists (in memory until phase 3)
+    var playlists by mutableStateOf<List<Playlist>>(emptyList())
         private set
-    var isPlaying by mutableStateOf(false)
-        private set
+
+    // Playback, Up Next and mix: all held by the QueueController, so they survive the screen closing.
+    private var qs by mutableStateOf(queue.state.value)
+    val current: QueueItem? get() = qs.current
+    val isPlaying: Boolean get() = qs.playing
+    val upNext: List<QueueItem> get() = qs.upNext
+    val source: PlaySource get() = qs.source
+    val mix: MixSettings get() = qs.mix
+    val volume: Float get() = qs.volume
+    val songTrimDb: Int get() = qs.trimDb
     var positionSec by mutableIntStateOf(0)
         private set
-    var upNext by mutableStateOf<List<QueueItem>>(emptyList())
-        private set
-    var source by mutableStateOf<PlaySource>(PlaySource.Everything)
-        private set
 
-    // Mix
-    var mix by mutableStateOf(FakeData.presets.first().mix)
-        private set
+    // Presets (made up until phase 3)
     var presets by mutableStateOf(FakeData.presets)
         private set
     var presetName by mutableStateOf<String?>(FakeData.presets.first().name)
@@ -88,18 +117,12 @@ class PrototypeViewModel : ViewModel() {
     var presetEdited by mutableStateOf(false)
         private set
 
-    // Sound
-    var volume by mutableFloatStateOf(0.7f)
-        private set
-    var songTrimDb by mutableIntStateOf(0)
-        private set
+    // EQ (phase 4: the sliders don't change the sound yet)
     var eqBands by mutableStateOf(flatEq())
         private set
-    var usingRememberedSound by mutableStateOf(false)
-        private set
-    private val rememberedSound = mutableMapOf<String, Pair<Int, List<Float>>>()
+    val usingRememberedSound: Boolean = false
 
-    // YouTube
+    // YouTube (made up until phase 5)
     var youTubeQuery by mutableStateOf("")
         private set
     var youTubeResults by mutableStateOf<List<YouTubeResult>>(emptyList())
@@ -107,7 +130,7 @@ class PrototypeViewModel : ViewModel() {
     var searchesLeft by mutableIntStateOf(92)
         private set
 
-    // Settings and transfers
+    // Settings and transfers (made up)
     var settings by mutableStateOf(SettingsState())
         private set
     var transfer by mutableStateOf<TransferProgress?>(null)
@@ -119,23 +142,51 @@ class PrototypeViewModel : ViewModel() {
     var message by mutableStateOf<String?>(null)
         private set
 
-    private val history = ArrayDeque<QueueItem>()
-    private val recentlyPlayed = ArrayDeque<String>()
-    private var playlistCursor = 0
-    private var nextKey = 0L
-    private val random = Random(17)
+    private var nextPlaylistId = 0
 
-    val genres: List<String> get() = library.mapNotNull { it.effectiveGenre }.distinct().sorted()
+    /** Keeps the playback service running while the app is open (Android starts it when this connects). */
+    private val serviceConnection = MediaController.Builder(
+        app,
+        SessionToken(app, ComponentName(app, PlaybackService::class.java)),
+    ).buildAsync()
 
     init {
-        refillUpNext()
-        advance()
         viewModelScope.launch {
-            while (true) {
-                delay(1_000)
-                tick()
+            var lastKey: Long? = null
+            queue.state.collect {
+                qs = it
+                if (it.current?.key != lastKey) {
+                    lastKey = it.current?.key
+                    eqBands = flatEq()
+                }
             }
         }
+        viewModelScope.launch { queue.messages.collect { message = it } }
+        viewModelScope.launch {
+            container.library.songs.collect { songs ->
+                library = songs.orEmpty()
+                libraryLoaded = songs != null
+                genres = library.mapNotNull { it.effectiveGenre }.distinct().sorted()
+            }
+        }
+        viewModelScope.launch { container.library.scanning.collect { scanning = it } }
+        viewModelScope.launch { container.settings.settings.collect { saved = it } }
+        viewModelScope.launch { container.playlists.collect { playlists = it } }
+        viewModelScope.launch {
+            while (true) {
+                positionSec = (queue.positionMs() / 1000).toInt()
+                if (isUnlocked && System.currentTimeMillis() > unlockedUntil) {
+                    isUnlocked = false
+                    if (screen == Screen.SETTINGS) screen = Screen.NOW_PLAYING
+                }
+                delay(500)
+            }
+        }
+        refreshPermission()
+    }
+
+    override fun onCleared() {
+        MediaController.releaseFuture(serviceConnection)
     }
 
     // ---------------------------------------------------------------- navigation
@@ -149,7 +200,7 @@ class PrototypeViewModel : ViewModel() {
     }
 
     fun changeTheme(dark: Boolean) {
-        darkTheme = dark
+        viewModelScope.launch { container.settings.setDarkTheme(dark) }
     }
 
     fun announce(text: String) {
@@ -158,6 +209,19 @@ class PrototypeViewModel : ViewModel() {
 
     fun consumeMessage() {
         message = null
+    }
+
+    // ---------------------------------------------------------------- permission and scanning
+
+    /** Checked when the app opens and whenever it comes back to the front (the owner may have changed it in Settings). */
+    fun refreshPermission() {
+        hasMusicPermission = container.library.hasPermission()
+        if (hasMusicPermission) container.library.start()
+    }
+
+    fun rescan() {
+        container.library.rescan()
+        message = "Looking for new songs…"
     }
 
     // ---------------------------------------------------------------- owner PIN
@@ -170,7 +234,7 @@ class PrototypeViewModel : ViewModel() {
     /** Returns false if the PIN is wrong. */
     fun submitPin(pin: String): Boolean {
         val request = pinRequest ?: return false
-        if (pin != PROTOTYPE_PIN) return false
+        if (saved?.pinMatches(pin) != true) return false
         unlockedUntil = System.currentTimeMillis() + UNLOCK_MILLIS
         isUnlocked = true
         pinRequest = null
@@ -191,46 +255,35 @@ class PrototypeViewModel : ViewModel() {
         message = "Locked"
     }
 
+    fun changePin(pin: String) {
+        viewModelScope.launch {
+            container.settings.setPin(pin)
+            message = "Owner PIN changed"
+        }
+    }
+
     // ---------------------------------------------------------------- playback
 
-    fun togglePlay() {
-        if (current == null) advance()
-        isPlaying = current != null && !isPlaying
-    }
+    fun togglePlay() = queue.togglePlay()
 
-    fun skipNext() = advance()
+    fun skipNext() = queue.next()
 
-    fun skipPrevious() {
-        if (positionSec > 5 || history.isEmpty()) {
-            positionSec = 0
-            return
-        }
-        val previous = history.removeLast()
-        current?.let {
-            upNext = listOf(it.copy(key = nextKey++)) + upNext
-            trimUpNext()
-        }
-        load(previous)
-    }
+    fun skipPrevious() = queue.previous()
 
     fun seek(sec: Int) {
-        positionSec = sec.coerceIn(0, current?.track?.durationSec ?: 0)
+        positionSec = sec
+        queue.seekTo(sec * 1000L)
     }
 
-    fun removeFromUpNext(key: Long) {
-        upNext = upNext.filterNot { it.key == key }
-        refillUpNext()
-    }
+    fun removeFromUpNext(key: Long) = queue.remove(key)
 
     fun reshuffle() {
-        refillUpNext(regenerate = true)
+        queue.reshuffle()
         message = "Up next reshuffled"
     }
 
     fun chooseSource(newSource: PlaySource, announce: Boolean = true) {
-        source = newSource
-        playlistCursor = 0
-        refillUpNext(regenerate = true)
+        queue.setSource(newSource)
         if (announce) message = "Playing from ${sourceName(newSource)}"
     }
 
@@ -258,8 +311,7 @@ class PrototypeViewModel : ViewModel() {
 
     fun playPlaylist(id: String, shuffle: Boolean) {
         chooseSource(PlaySource.FromPlaylists(listOf(id), shuffle))
-        advance()
-        isPlaying = true
+        queue.next(play = true)
         screen = Screen.NOW_PLAYING
     }
 
@@ -267,11 +319,14 @@ class PrototypeViewModel : ViewModel() {
 
     // ---------------------------------------------------------------- requests
 
-    fun playNow(track: Track) {
-        insertRequests(listOf(track), atFront = true)
-        advance()
-        isPlaying = true
-        message = "Playing ${track.title} now"
+    fun playNow(track: Track) = playNow(listOf(track))
+
+    /** The first song plays straight away; the others follow it, ahead of everything else in Up Next. */
+    fun playNow(tracks: List<Track>) {
+        if (tracks.isEmpty() || tracks.any(::blockYouTube)) return
+        queue.playNow(tracks)
+        message = if (tracks.size == 1) "Playing ${tracks.first().title} now"
+        else "Playing ${tracks.first().title} now, ${tracks.size - 1} more up next"
     }
 
     fun playNext(track: Track) = queueTracks(listOf(track), next = true)
@@ -279,10 +334,16 @@ class PrototypeViewModel : ViewModel() {
     fun addToQueue(track: Track) = queueTracks(listOf(track), next = false)
 
     fun queueTracks(tracks: List<Track>, next: Boolean) {
-        if (tracks.isEmpty()) return
-        insertRequests(tracks, atFront = next)
+        if (tracks.isEmpty() || tracks.any(::blockYouTube)) return
+        queue.queue(tracks, next)
         val what = if (tracks.size == 1) tracks.first().title else "${tracks.size} songs"
         message = if (next) "$what will play next" else "$what added to the queue"
+    }
+
+    private fun blockYouTube(track: Track): Boolean {
+        if (!track.isYouTube) return false
+        message = "Playing YouTube songs comes in phase 5"
+        return true
     }
 
     fun youTubeTrack(result: YouTubeResult) = Track(
@@ -293,44 +354,31 @@ class PrototypeViewModel : ViewModel() {
         source = TrackSource.YOUTUBE,
     )
 
-    private fun insertRequests(tracks: List<Track>, atFront: Boolean) {
-        val ids = tracks.map { it.id }.toSet()
-        val list = upNext.filterNot { !it.isRequest && it.track.id in ids }.toMutableList()
-        val at = if (atFront) 0 else list.indexOfLast { it.isRequest } + 1
-        list.addAll(at, tracks.map { QueueItem(nextKey++, it, isRequest = true) })
-        upNext = list
-        trimUpNext()
-    }
-
     // ---------------------------------------------------------------- mix
 
     fun setFader(decade: Decade, percent: Int) {
         val snapped = ((percent / 5f).roundToInt() * 5).coerceIn(0, 100)
         if (mix.faders[decade] == snapped) return
-        mix = mix.copy(faders = mix.faders + (decade to snapped))
         presetEdited = true
-        refillUpNext(regenerate = true)
+        queue.setMix(mix.copy(faders = mix.faders + (decade to snapped)))
     }
 
     fun toggleGenre(genre: String) {
         val skipped = mix.skippedGenres
-        mix = mix.copy(skippedGenres = if (genre in skipped) skipped - genre else skipped + genre)
         presetEdited = true
-        refillUpNext(regenerate = true)
+        queue.setMix(mix.copy(skippedGenres = if (genre in skipped) skipped - genre else skipped + genre))
     }
 
     fun playAllGenres() {
         if (mix.skippedGenres.isEmpty()) return
-        mix = mix.copy(skippedGenres = emptySet())
         presetEdited = true
-        refillUpNext(regenerate = true)
+        queue.setMix(mix.copy(skippedGenres = emptySet()))
     }
 
     fun applyPreset(preset: MixPreset) {
-        mix = preset.mix
         presetName = preset.name
         presetEdited = false
-        refillUpNext(regenerate = true)
+        queue.setMix(preset.mix)
         message = "Mix: ${preset.name}"
     }
 
@@ -345,15 +393,11 @@ class PrototypeViewModel : ViewModel() {
 
     // ---------------------------------------------------------------- sound
 
-    fun changeVolume(value: Float) {
-        volume = value.coerceIn(0f, 1f)
-    }
+    fun changeVolume(value: Float) = queue.setVolume(value)
 
-    fun nudgeTrim(deltaDb: Int) = setTrim(songTrimDb + deltaDb)
+    fun nudgeTrim(deltaDb: Int) = queue.setTrim(songTrimDb + deltaDb)
 
-    fun setTrim(db: Int) {
-        songTrimDb = db.coerceIn(-12, 6)
-    }
+    fun setTrim(db: Int) = queue.setTrim(db)
 
     fun setEqBand(index: Int, db: Float) {
         val snapped = ((db * 2).roundToInt() / 2f).coerceIn(-12f, 12f)
@@ -365,10 +409,7 @@ class PrototypeViewModel : ViewModel() {
     }
 
     fun rememberSoundForSong() {
-        val track = current?.track ?: return
-        rememberedSound[track.id] = songTrimDb to eqBands
-        usingRememberedSound = true
-        message = "Saved for ${track.title}. It will sound like this every time it plays."
+        message = "Remembering the sound for a song comes in phase 4"
     }
 
     // ---------------------------------------------------------------- library
@@ -386,58 +427,60 @@ class PrototypeViewModel : ViewModel() {
     }
 
     fun setHidden(ids: Set<String>, hidden: Boolean) {
-        library = library.map { if (it.id in ids) it.copy(hidden = hidden) else it }
-        if (hidden) {
-            upNext = upNext.filterNot { !it.isRequest && it.track.id in ids }
-            refillUpNext()
-        }
-        val what = if (ids.size == 1) "1 song" else "${ids.size} songs"
+        viewModelScope.launch { container.library.setHidden(ids, hidden) }
+        val what = songs(ids.size)
         message = if (hidden) "$what hidden from the mix" else "$what back in the mix"
     }
 
-    fun deleteSongs(ids: Set<String>) = requirePin("Delete ${ids.size} song(s) from this tablet") {
-        library = library.filterNot { it.id in ids }
-        playlists = playlists.map { p -> p.copy(trackIds = p.trackIds.filterNot { it in ids }) }
-        upNext = upNext.filterNot { it.track.id in ids }
+    /** Owner PIN first, then Android's own "Allow deleting?" question. */
+    fun deleteSongs(ids: Set<String>) = requirePin("Delete ${songs(ids.size)} from this tablet") {
+        val sender = container.library.deleteRequest(ids)
+        if (sender == null) message = "Deleting songs needs Android 11 or newer" else pendingDelete = DeleteRequest(ids, sender)
+    }
+
+    fun onDeleteAnswered(deleted: Boolean) {
+        val request = pendingDelete ?: return
+        pendingDelete = null
+        if (!deleted) {
+            message = "Nothing was deleted"
+            return
+        }
+        val ids = request.ids
         selection = selection - ids
-        if (current?.track?.id in ids) advance() else refillUpNext()
-        message = "Deleted ${ids.size} song(s)"
+        container.playlists.value = playlists.map { p -> p.copy(trackIds = p.trackIds.filterNot { it in ids }) }
+        viewModelScope.launch { container.library.forgetDeleted(ids) }
+        message = "Deleted ${songs(ids.size)}"
     }
 
     fun setInfo(ids: Set<String>, decade: Decade?, genre: String?, announce: Boolean = true) {
-        library = library.map {
-            if (it.id in ids) {
-                it.copy(decadeOverride = decade ?: it.decadeOverride, genreOverride = genre ?: it.genreOverride)
-            } else {
-                it
-            }
-        }
-        if (announce) message = "Updated ${ids.size} song(s)"
+        viewModelScope.launch { container.library.setInfo(ids, decade, genre) }
+        if (announce) message = "Updated ${songs(ids.size)}"
     }
 
     fun addToPlaylist(ids: Collection<String>, playlistId: String) {
-        playlists = playlists.map { p ->
+        container.playlists.value = playlists.map { p ->
             if (p.id == playlistId) p.copy(trackIds = p.trackIds + ids.filterNot { it in p.trackIds }) else p
         }
-        message = "Added ${ids.size} song(s) to ${playlistName(playlistId)}"
+        message = "Added ${songs(ids.size)} to ${playlistName(playlistId)}"
     }
 
-    // ---------------------------------------------------------------- playlists
+    // ---------------------------------------------------------------- playlists (in memory until phase 3)
 
-    fun createPlaylist(name: String) {
+    fun createPlaylist(name: String, trackIds: List<String> = emptyList()) {
         val clean = name.trim()
         if (clean.isEmpty()) return
-        playlists = playlists + Playlist("p${nextKey++}", clean, emptyList())
-        message = "Created \"$clean\""
+        val ids = trackIds.distinct()
+        container.playlists.value = playlists + Playlist(newPlaylistId(), clean, ids)
+        message = if (ids.isEmpty()) "Created \"$clean\"" else "Created \"$clean\" with ${songs(ids.size)}"
     }
 
     fun deletePlaylist(id: String) = requirePin("Delete a playlist") {
         val name = playlistName(id)
-        playlists = playlists.filterNot { it.id == id }
         (source as? PlaySource.FromPlaylists)?.takeIf { id in it.playlistIds }?.let { s ->
             val rest = s.playlistIds - id
             chooseSource(if (rest.isEmpty()) PlaySource.Everything else s.copy(playlistIds = rest), announce = false)
         }
+        container.playlists.value = playlists.filterNot { it.id == id }
         message = "Deleted \"$name\""
     }
 
@@ -453,33 +496,34 @@ class PrototypeViewModel : ViewModel() {
         val ordered = listOfNotNull(target) + chosen.filter { it !== target }
         val trackIds = ordered.flatMap { it.trackIds }.distinct()
         val youTubeCount = chosen.sumOf { it.youTubeCount }
-        val songs = trackIds.size + youTubeCount
+        val total = trackIds.size + youTubeCount
         if (target != null) {
-            val added = songs - target.trackIds.size - target.youTubeCount
-            playlists = playlists.map { if (it.id == target.id) it.copy(trackIds = trackIds, youTubeCount = youTubeCount) else it }
-            val what = if (added == 1) "1 song" else "$added songs"
-            message = "Added $what to \"${target.name}\". It now has $songs."
+            val added = total - target.trackIds.size - target.youTubeCount
+            container.playlists.value = playlists.map {
+                if (it.id == target.id) it.copy(trackIds = trackIds, youTubeCount = youTubeCount) else it
+            }
+            message = "Added ${songs(added)} to \"${target.name}\". It now has $total."
         } else {
             val clean = newName.trim()
             if (clean.isEmpty()) return
-            playlists = playlists + Playlist("p${nextKey++}", clean, trackIds, youTubeCount = youTubeCount)
-            message = "Created \"$clean\" with $songs songs"
+            container.playlists.value = playlists + Playlist(newPlaylistId(), clean, trackIds, youTubeCount = youTubeCount)
+            message = "Created \"$clean\" with ${songs(total)}"
         }
     }
 
+    private fun newPlaylistId() = "p${nextPlaylistId++}"
+
     fun importVlcPlaylist() {
-        message = "In the real app this opens the file picker to choose a VLC playlist (phase 6)"
+        message = "Importing VLC playlists comes in phase 6"
     }
 
     fun importYouTubePlaylist(link: String): Boolean {
         if (!PLAYLIST_LINK.containsMatchIn(link)) return false
-        val onTablet = library.shuffled(random).take(8).map { it.id }
-        playlists = playlists + Playlist("p${nextKey++}", "Imported from YouTube", onTablet, youTubeCount = 4)
-        message = "Imported 12 songs: 8 are on this tablet, 4 will play from YouTube"
+        message = "Importing YouTube playlists comes in phase 6"
         return true
     }
 
-    // ---------------------------------------------------------------- YouTube
+    // ---------------------------------------------------------------- YouTube (made up until phase 5)
 
     fun changeYouTubeQuery(query: String) {
         youTubeQuery = query
@@ -507,7 +551,7 @@ class PrototypeViewModel : ViewModel() {
         )
     }
 
-    // ---------------------------------------------------------------- settings and transfers
+    // ---------------------------------------------------------------- settings and transfers (made up)
 
     fun updateSettings(newSettings: SettingsState) {
         settings = newSettings
@@ -522,119 +566,12 @@ class PrototypeViewModel : ViewModel() {
                 delay(150)
             }
             transfer = null
-            message = "Sent $songCount songs to $device. They arrive there as a new playlist."
+            message = "Pretend only: sending songs comes in phase 7"
         }
-    }
-
-    // ---------------------------------------------------------------- internals
-
-    private fun tick() {
-        if (isUnlocked && System.currentTimeMillis() > unlockedUntil) {
-            isUnlocked = false
-            if (screen == Screen.SETTINGS) screen = Screen.NOW_PLAYING
-        }
-        val item = current ?: return
-        if (!isPlaying) return
-        if (positionSec + 1 >= item.track.durationSec) advance() else positionSec += 1
-    }
-
-    private fun advance() {
-        current?.let {
-            history.addLast(it)
-            if (history.size > 50) history.removeFirst()
-            recentlyPlayed.addLast(it.track.id)
-            while (recentlyPlayed.size > NO_REPEAT_COUNT) recentlyPlayed.removeFirst()
-        }
-        if (upNext.isEmpty()) refillUpNext()
-        val next = upNext.firstOrNull()
-        upNext = upNext.drop(1)
-        load(next)
-        refillUpNext()
-    }
-
-    private fun load(item: QueueItem?) {
-        current = item
-        positionSec = 0
-        val saved = item?.let { rememberedSound[it.track.id] }
-        songTrimDb = saved?.first ?: 0
-        eqBands = saved?.second ?: flatEq()
-        usingRememberedSound = saved != null
-    }
-
-    private fun pool(): List<Track> {
-        val s = source
-        val base = if (s is PlaySource.FromPlaylists) {
-            s.playlistIds.flatMap { pid -> playlists.find { it.id == pid }?.trackIds.orEmpty() }
-                .distinct()
-                .mapNotNull { id -> library.find { it.id == id } }
-        } else {
-            library
-        }
-        return base.filter { !it.hidden }
-    }
-
-    private fun weight(track: Track): Int {
-        val genre = track.effectiveGenre
-        if (genre != null && genre in mix.skippedGenres) return 0
-        return mix.faders[track.decade] ?: 0
-    }
-
-    private fun pick(exclude: Set<String>): Track? {
-        val s = source
-        val pool = pool()
-        if (pool.isEmpty()) return null
-        if (s is PlaySource.FromPlaylists && !s.shuffle) {
-            repeat(pool.size) {
-                val track = pool[playlistCursor % pool.size]
-                playlistCursor++
-                if (weight(track) > 0 && track.id !in exclude) return track
-            }
-            return null
-        }
-        val weighted = pool.filter { it.id !in exclude }.map { it to weight(it) }.filter { it.second > 0 }
-        if (weighted.isEmpty()) return null
-        var r = random.nextInt(weighted.sumOf { it.second })
-        for ((track, w) in weighted) {
-            if (r < w) return track
-            r -= w
-        }
-        return weighted.last().first
-    }
-
-    /** Tops Up Next back up to 10. [regenerate] replaces the random songs but keeps requests. */
-    private fun refillUpNext(regenerate: Boolean = false) {
-        val result = (if (regenerate) upNext.filter { it.isRequest } else upNext).toMutableList()
-        if (regenerate) {
-            val pool = pool()
-            playlistCursor = pool.indexOfFirst { it.id == current?.track?.id } + 1
-        }
-        while (result.size < UP_NEXT_SIZE) {
-            val taken = buildSet {
-                current?.let { add(it.track.id) }
-                result.forEach { add(it.track.id) }
-            }
-            val track = pick(taken + recentlyPlayed) ?: pick(taken) ?: break
-            result += QueueItem(nextKey++, track, isRequest = false)
-        }
-        upNext = result
-    }
-
-    /** Requests can push Up Next past 10; drop random songs from the end to make room. */
-    private fun trimUpNext() {
-        val list = upNext.toMutableList()
-        while (list.size > UP_NEXT_SIZE) {
-            val i = list.indexOfLast { !it.isRequest }
-            if (i < 0) break
-            list.removeAt(i)
-        }
-        upNext = list
     }
 
     companion object {
-        const val UP_NEXT_SIZE = 10
-        const val PROTOTYPE_PIN = "1234"
         private const val UNLOCK_MILLIS = 5 * 60 * 1000L
-        private const val NO_REPEAT_COUNT = 20
 
         val EQ_PRESETS: Map<String, List<Float>> = linkedMapOf(
             "Flat" to flatEq(),
@@ -645,6 +582,8 @@ class PrototypeViewModel : ViewModel() {
         )
 
         private fun flatEq() = List(EQ_BAND_LABELS.size) { 0f }
+
+        private fun songs(count: Int) = if (count == 1) "1 song" else "$count songs"
 
         private val VIDEO_LINK =
             Regex("""(?:youtube\.com/(?:watch\?(?:\S*&)?v=|shorts/|live/)|youtu\.be/)([A-Za-z0-9_-]{11})""")

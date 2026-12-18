@@ -11,11 +11,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Visibility
@@ -36,13 +39,15 @@ import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.Playlist
 import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.model.formatDuration
-import io.github.greeeny101.musicplayer.prototype.PrototypeViewModel
+import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.Screen
 import io.github.greeeny101.musicplayer.ui.components.ArtworkTile
 import io.github.greeeny101.musicplayer.ui.components.DropdownButton
+import io.github.greeeny101.musicplayer.ui.components.EmptyState
 import io.github.greeeny101.musicplayer.ui.components.LockedLabel
 import io.github.greeeny101.musicplayer.ui.components.Panel
 import io.github.greeeny101.musicplayer.ui.components.Tag
+import io.github.greeeny101.musicplayer.ui.components.TextInputDialog
 
 private enum class LibraryTab(val label: String, val singular: String) {
     SONGS("Songs", "Song"),
@@ -65,10 +70,13 @@ private fun groupKey(tab: LibraryTab, track: Track): String = when (tab) {
 private fun matches(track: Track, query: String): Boolean =
     query.isBlank() || listOfNotNull(track.title, track.artist, track.album).any { it.contains(query.trim(), ignoreCase = true) }
 
-fun genreChoices(vm: PrototypeViewModel): List<String> = (vm.genres + COMMON_GENRES).distinct().sorted()
+/** "1977" when the year can be trusted, otherwise the decade ("80s"), or null if neither is known. */
+private fun yearOrDecade(track: Track): String? = track.year?.toString() ?: track.decade.takeIf { it != Decade.UNKNOWN }?.label
+
+fun genreChoices(vm: AppViewModel): List<String> = (vm.genres + COMMON_GENRES).distinct().sorted()
 
 @Composable
-fun LibraryScreen(vm: PrototypeViewModel) {
+fun LibraryScreen(vm: AppViewModel) {
     var tab by remember { mutableStateOf(LibraryTab.SONGS) }
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf<LibraryFilter?>(null) }
@@ -106,12 +114,18 @@ fun LibraryScreen(vm: PrototypeViewModel) {
                     }
                 },
                 singleLine = true,
-                modifier = Modifier.width(320.dp),
+                modifier = Modifier.width(270.dp),
             )
+            // Songs copied over USB normally appear by themselves; this is for when they don't.
+            if (vm.scanning) {
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
+            } else {
+                IconButton(onClick = vm::rescan) { Icon(Icons.Filled.Refresh, contentDescription = "Look for new songs") }
+            }
             FilledTonalButton(onClick = { vm.open(Screen.FIX_INFO) }, modifier = Modifier.height(52.dp)) {
                 Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Fix song info ($missingCount)")
+                Text("Fix song info ($missingCount)", maxLines = 1)
             }
         }
 
@@ -130,7 +144,14 @@ fun LibraryScreen(vm: PrototypeViewModel) {
                 .fillMaxWidth(),
             padding = 8.dp,
         ) {
-            if (tab == LibraryTab.SONGS) {
+            if (!vm.libraryLoaded) {
+                EmptyState(Icons.Filled.LibraryMusic, "Loading your music…")
+            } else if (vm.library.isEmpty()) {
+                EmptyState(
+                    Icons.Filled.LibraryMusic,
+                    "No songs found on this tablet. Copy music into its Music folder, then tap the refresh button above.",
+                )
+            } else if (tab == LibraryTab.SONGS) {
                 SongTable(
                     songs = songs,
                     vm = vm,
@@ -175,6 +196,11 @@ fun LibraryScreen(vm: PrototypeViewModel) {
                 vm.clearSelection()
                 playlistTarget = null
             },
+            onCreate = { name ->
+                vm.createPlaylist(name, ids.toList())
+                vm.clearSelection()
+                playlistTarget = null
+            },
             onDismiss = { playlistTarget = null },
         )
     }
@@ -185,7 +211,7 @@ fun LibraryScreen(vm: PrototypeViewModel) {
 @Composable
 private fun SongTable(
     songs: List<Track>,
-    vm: PrototypeViewModel,
+    vm: AppViewModel,
     onEditInfo: (Set<String>) -> Unit,
     onAddToPlaylist: (Set<String>) -> Unit,
 ) {
@@ -246,7 +272,7 @@ private fun RowScope.Cell(text: String, weight: Float, missing: Boolean = false)
 private fun SongRow(
     song: Track,
     selected: Boolean,
-    vm: PrototypeViewModel,
+    vm: AppViewModel,
     onEditInfo: (Set<String>) -> Unit,
     onAddToPlaylist: (Set<String>) -> Unit,
 ) {
@@ -279,7 +305,7 @@ private fun SongRow(
         }
         Cell(song.artist, 2f)
         Cell(song.album ?: "—", 2f)
-        Cell(song.year?.toString() ?: song.decadeOverride?.label ?: "??", 0.8f, missing = song.decade == Decade.UNKNOWN)
+        Cell(yearOrDecade(song) ?: "??", 0.8f, missing = song.decade == Decade.UNKNOWN)
         Cell(song.effectiveGenre ?: "??", 1.2f, missing = song.effectiveGenre == null)
         Cell(formatDuration(song.durationSec), 0.7f)
         SongMenu(song, vm, onEditInfo, onAddToPlaylist)
@@ -289,7 +315,7 @@ private fun SongRow(
 @Composable
 private fun SongMenu(
     song: Track,
-    vm: PrototypeViewModel,
+    vm: AppViewModel,
     onEditInfo: (Set<String>) -> Unit,
     onAddToPlaylist: (Set<String>) -> Unit,
 ) {
@@ -317,38 +343,54 @@ private fun MenuItem(text: String, icon: androidx.compose.ui.graphics.vector.Ima
 }
 
 @Composable
-private fun SelectionBar(vm: PrototypeViewModel, onEditInfo: () -> Unit, onAddToPlaylist: () -> Unit) {
+private fun SelectionBar(vm: AppViewModel, onEditInfo: () -> Unit, onAddToPlaylist: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val ids = vm.selection
     val buttonColors = ButtonDefaults.textButtonColors(contentColor = colors.onPrimaryContainer)
+    fun chosen() = vm.library.filter { it.id in ids }
     Surface(shape = RoundedCornerShape(16.dp), color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text("${ids.size} selected", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = {
-                vm.queueTracks(vm.library.filter { it.id in ids }, next = true)
-                vm.clearSelection()
-            }, colors = buttonColors) { LockedLabel(Icons.Filled.SkipNext, "Play next", locked = false) }
-            TextButton(onClick = onAddToPlaylist, colors = buttonColors) {
-                LockedLabel(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to playlist", locked = false)
+        // Two rows: playing the songs on top (what staff use most), changing them underneath.
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    "${ids.size} selected",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = {
+                    vm.playNow(chosen())
+                    vm.clearSelection()
+                }, colors = buttonColors) { LockedLabel(Icons.Filled.PlayArrow, "Play now", locked = false) }
+                TextButton(onClick = {
+                    vm.queueTracks(chosen(), next = true)
+                    vm.clearSelection()
+                }, colors = buttonColors) { LockedLabel(Icons.Filled.SkipNext, "Play next", locked = false) }
+                TextButton(onClick = {
+                    vm.queueTracks(chosen(), next = false)
+                    vm.clearSelection()
+                }, colors = buttonColors) { LockedLabel(Icons.AutoMirrored.Filled.QueueMusic, "Add to queue", locked = false) }
+                IconButton(onClick = vm::clearSelection) { Icon(Icons.Filled.Close, contentDescription = "Clear selection") }
             }
-            TextButton(onClick = {
-                vm.setHidden(ids, true)
-                vm.clearSelection()
-            }, colors = buttonColors) { LockedLabel(Icons.Filled.VisibilityOff, "Hide from mix", locked = false) }
-            TextButton(onClick = onEditInfo, colors = buttonColors) {
-                LockedLabel(Icons.Filled.Edit, "Set decade / genre", locked = false)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onAddToPlaylist, colors = buttonColors) {
+                    LockedLabel(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to playlist", locked = false)
+                }
+                TextButton(onClick = {
+                    vm.setHidden(ids, true)
+                    vm.clearSelection()
+                }, colors = buttonColors) { LockedLabel(Icons.Filled.VisibilityOff, "Hide from mix", locked = false) }
+                TextButton(onClick = onEditInfo, colors = buttonColors) {
+                    LockedLabel(Icons.Filled.Edit, "Set decade / genre", locked = false)
+                }
+                TextButton(onClick = { vm.deleteSongs(ids) }, colors = buttonColors) {
+                    LockedLabel(Icons.Filled.Delete, "Delete", locked = !vm.isUnlocked)
+                }
+                // Lines the buttons up with the ones above, which end before the ✕.
+                Spacer(Modifier.width(48.dp))
             }
-            TextButton(onClick = { vm.deleteSongs(ids) }, colors = buttonColors) {
-                LockedLabel(Icons.Filled.Delete, "Delete", locked = !vm.isUnlocked)
-            }
-            IconButton(onClick = vm::clearSelection) { Icon(Icons.Filled.Close, contentDescription = "Clear selection") }
         }
     }
 }
@@ -374,7 +416,7 @@ private fun GroupList(tab: LibraryTab, songs: List<Track>, onOpen: (String) -> U
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ArtworkTile(seed = name, modifier = Modifier.size(44.dp))
+                ArtworkTile(seed = name, modifier = Modifier.size(44.dp), artUri = tracks.first().uri)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -443,7 +485,7 @@ private fun SongsForReference(tracks: List<Track>, max: Int = 4) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             tracks.take(max).forEach { track ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ArtworkTile(seed = track.album ?: track.title, modifier = Modifier.size(40.dp))
+                    ArtworkTile(seed = track.album ?: track.title, modifier = Modifier.size(40.dp), artUri = track.uri)
                     Column(Modifier.weight(1f)) {
                         Text(
                             track.title,
@@ -460,7 +502,7 @@ private fun SongsForReference(tracks: List<Track>, max: Int = 4) {
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    val year = track.year?.toString() ?: track.decadeOverride?.label
+                    val year = yearOrDecade(track)
                     val trackGenre = track.effectiveGenre
                     Text(
                         buildAnnotatedString {
@@ -488,16 +530,39 @@ private fun SongsForReference(tracks: List<Track>, max: Int = 4) {
     }
 }
 
+/** Pick a playlist for the chosen songs, or make a new one with them in it. */
 @Composable
-private fun ChoosePlaylistDialog(playlists: List<Playlist>, onChoose: (Playlist) -> Unit, onDismiss: () -> Unit) {
+private fun ChoosePlaylistDialog(
+    playlists: List<Playlist>,
+    onChoose: (Playlist) -> Unit,
+    onCreate: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var naming by remember { mutableStateOf(false) }
+    if (naming) {
+        TextInputDialog(
+            title = "New playlist",
+            label = "Name",
+            confirm = "Create",
+            onConfirm = onCreate,
+            onDismiss = { naming = false },
+        )
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add to playlist") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                TextButton(onClick = { naming = true }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.Add, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("New playlist…", modifier = Modifier.weight(1f), maxLines = 1)
+                }
+                if (playlists.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = 4.dp))
                 playlists.forEach { playlist ->
                     TextButton(onClick = { onChoose(playlist) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(playlist.name, modifier = Modifier.fillMaxWidth())
+                        Text(playlist.name, modifier = Modifier.fillMaxWidth(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

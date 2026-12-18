@@ -1,0 +1,70 @@
+package io.github.greeeny101.musicplayer.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
+
+private val Context.settingsDataStore by preferencesDataStore(name = "settings")
+
+/** Settings saved on the tablet. More move here from the prototype in later phases. */
+data class SavedSettings(
+    val darkTheme: Boolean = true,
+    /** Null while the owner PIN is still the starting one, [DEFAULT_PIN]. */
+    val pinHash: String? = null,
+    val pinSalt: String? = null,
+) {
+    /** True while 0000 still unlocks, including when the owner sets 0000 again. */
+    val pinIsDefault: Boolean get() = pinMatches(DEFAULT_PIN)
+
+    fun pinMatches(pin: String): Boolean =
+        if (pinHash == null || pinSalt == null) pin == DEFAULT_PIN else hash(pinSalt, pin) == pinHash
+
+    companion object {
+        /** Decided 2026-12-18: the PIN starts as 0000 and the owner changes it in Settings. */
+        const val DEFAULT_PIN = "0000"
+    }
+}
+
+class SettingsStore(private val context: Context, scope: CoroutineScope) {
+
+    private val darkThemeKey = booleanPreferencesKey("dark_theme")
+    private val pinHashKey = stringPreferencesKey("pin_hash")
+    private val pinSaltKey = stringPreferencesKey("pin_salt")
+
+    /** Null until loaded from storage, so a changed PIN is never mistaken for the starting one. */
+    val settings: StateFlow<SavedSettings?> = context.settingsDataStore.data
+        .map { prefs ->
+            SavedSettings(
+                darkTheme = prefs[darkThemeKey] ?: true,
+                pinHash = prefs[pinHashKey],
+                pinSalt = prefs[pinSaltKey],
+            )
+        }
+        .stateIn(scope, SharingStarted.Eagerly, null)
+
+    suspend fun setDarkTheme(dark: Boolean) {
+        context.settingsDataStore.edit { it[darkThemeKey] = dark }
+    }
+
+    /** Only a salted hash is saved, never the PIN itself. */
+    suspend fun setPin(pin: String) {
+        val salt = ByteArray(16).also(SecureRandom()::nextBytes).let(Base64.getEncoder()::encodeToString)
+        context.settingsDataStore.edit {
+            it[pinSaltKey] = salt
+            it[pinHashKey] = hash(salt, pin)
+        }
+    }
+}
+
+private fun hash(salt: String, pin: String): String =
+    MessageDigest.getInstance("SHA-256").digest((salt + pin).toByteArray()).joinToString("") { "%02x".format(it) }

@@ -20,14 +20,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.greeeny101.musicplayer.model.YouTubeResult
 import io.github.greeeny101.musicplayer.model.formatDuration
-import io.github.greeeny101.musicplayer.prototype.PrototypeViewModel
+import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.Screen
 import io.github.greeeny101.musicplayer.ui.components.ArtworkTile
 import io.github.greeeny101.musicplayer.ui.components.EmptyState
 import io.github.greeeny101.musicplayer.ui.components.Panel
+import io.github.greeeny101.musicplayer.ui.components.TestVersionNote
 
 @Composable
-fun YouTubeScreen(vm: PrototypeViewModel) {
+fun YouTubeScreen(vm: AppViewModel) {
     var showPaste by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
     val search = {
@@ -58,11 +59,7 @@ fun YouTubeScreen(vm: PrototypeViewModel) {
                 Text("Paste link")
             }
         }
-        Text(
-            "Searches left today: about ${vm.searchesLeft}. Pasting a link doesn't use one. (Prototype: results are made up.)",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        TestVersionNote("Test version: these search results are made up, and YouTube songs can't play yet (phase 5).")
         Panel(
             Modifier
                 .weight(1f)
@@ -131,7 +128,7 @@ private fun ResultRow(result: YouTubeResult, onPlayNow: () -> Unit, onNext: () -
 }
 
 @Composable
-private fun PasteLinkDialog(vm: PrototypeViewModel, onDismiss: () -> Unit) {
+private fun PasteLinkDialog(vm: AppViewModel, onDismiss: () -> Unit) {
     var link by remember { mutableStateOf("") }
     val track = vm.trackFromLink(link)
     AlertDialog(

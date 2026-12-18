@@ -1,0 +1,222 @@
+package io.github.greeeny101.musicplayer.library
+
+import android.Manifest
+import android.content.ContentUris
+import android.content.Context
+import android.content.IntentSender
+import android.content.pm.PackageManager
+import android.database.ContentObserver
+import android.media.MediaScannerConnection
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import androidx.core.content.ContextCompat
+import io.github.greeeny101.musicplayer.data.AppDatabase
+import io.github.greeeny101.musicplayer.data.SongEntity
+import io.github.greeeny101.musicplayer.data.toTrack
+import io.github.greeeny101.musicplayer.model.Decade
+import io.github.greeeny101.musicplayer.model.Track
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.time.Year
+
+/**
+ * The songs on this tablet. Android keeps a list of every audio file (its "media list"); this reads it,
+ * works out decade and genre with [SongInfoRules], and saves the result with anything set in the app
+ * (hidden, fixed decade or genre, play counts). It rescans by itself when songs are added or removed.
+ */
+class LibraryRepository(
+    private val context: Context,
+    private val db: AppDatabase,
+    private val scope: CoroutineScope,
+) {
+    /** Null until the saved library has been read, so the screens can tell "loading" from "no songs". */
+    val songs: StateFlow<List<Track>?> = db.songs().observeAll()
+        .map { list -> list.map { it.toTrack() } }
+        .flowOn(Dispatchers.Default)
+        .stateIn(scope, SharingStarted.Eagerly, null)
+
+    private val _scanning = MutableStateFlow(false)
+    val scanning: StateFlow<Boolean> = _scanning.asStateFlow()
+
+    private val scanLock = Mutex()
+    private var pendingScan: Job? = null
+    private var watching = false
+
+    private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) = scheduleScan()
+    }
+
+    /** The permission Android needs before an app can see the music on the tablet. */
+    val permission: String =
+        if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+
+    fun hasPermission(): Boolean = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+    /** Scans now, then again whenever Android's media list changes. Call once the permission is granted. */
+    fun start() {
+        if (watching || !hasPermission()) return
+        watching = true
+        context.contentResolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, observer)
+        scope.launch { scan() }
+    }
+
+    /** Several changes often arrive together (a whole album copied), so wait for them to settle. */
+    private fun scheduleScan() {
+        pendingScan?.cancel()
+        pendingScan = scope.launch {
+            delay(2_000)
+            scan()
+        }
+    }
+
+    /**
+     * The Rescan button: first asks Android to look in the Music folder for files it hasn't listed yet
+     * (copying over USB usually lists them straight away, but not always), then scans.
+     */
+    fun rescan() {
+        val music = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
+        _scanning.value = true
+        MediaScannerConnection.scanFile(context, arrayOf(music.absolutePath), null) { _, _ -> scheduleScan() }
+    }
+
+    suspend fun scan() = scanLock.withLock {
+        if (!hasPermission()) return@withLock
+        _scanning.value = true
+        try {
+            withContext(Dispatchers.IO) {
+                val found = readMediaList()
+                val saved = db.songs().all().associateBy { it.id }
+                val changed = found.mapNotNull { row ->
+                    val old = saved[row.id]
+                    // Keep what was set in the app; refresh everything that comes from the file.
+                    val merged = row.copy(
+                        decadeOverride = old?.decadeOverride,
+                        genreOverride = old?.genreOverride,
+                        hidden = old?.hidden ?: false,
+                        playCount = old?.playCount ?: 0,
+                        lastPlayedAt = old?.lastPlayedAt,
+                    )
+                    merged.takeIf { it != old }
+                }
+                val gone = saved.keys - found.map { it.id }.toSet()
+                if (changed.isNotEmpty() || gone.isNotEmpty()) db.songs().applyScan(changed, gone.toList())
+            }
+        } finally {
+            _scanning.value = false
+        }
+    }
+
+    private fun readMediaList(): List<SongEntity> {
+        val columns = buildList {
+            add(MediaStore.Audio.Media._ID)
+            add(MediaStore.Audio.Media.TITLE)
+            add(MediaStore.Audio.Media.ARTIST)
+            add(MediaStore.Audio.Media.ALBUM)
+            add(MediaStore.Audio.Media.ALBUM_ARTIST)
+            add(MediaStore.Audio.Media.RELATIVE_PATH)
+            add(MediaStore.Audio.Media.DISPLAY_NAME)
+            add(MediaStore.Audio.Media.DURATION)
+            add(MediaStore.Audio.Media.SIZE)
+            add(MediaStore.Audio.Media.DATE_MODIFIED)
+            add(MediaStore.Audio.Media.YEAR)
+            if (Build.VERSION.SDK_INT >= 30) add(MediaStore.Audio.Media.GENRE)
+        }.toTypedArray()
+        val thisYear = Year.now().value
+        val rows = mutableListOf<SongEntity>()
+        context.contentResolver.query(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            columns,
+            "${MediaStore.Audio.Media.IS_MUSIC} != 0",
+            null,
+            null,
+        )?.use { c ->
+            fun string(col: String) = c.getColumnIndex(col).takeIf { it >= 0 && !c.isNull(it) }?.let(c::getString)
+                ?.takeUnless { it.isBlank() || it == MediaStore.UNKNOWN_STRING }
+            fun long(col: String) = c.getColumnIndex(col).takeIf { it >= 0 && !c.isNull(it) }?.let(c::getLong)
+            while (c.moveToNext()) {
+                val id = long(MediaStore.Audio.Media._ID) ?: continue
+                val fileName = string(MediaStore.Audio.Media.DISPLAY_NAME).orEmpty()
+                val album = string(MediaStore.Audio.Media.ALBUM)
+                val albumArtist = string(MediaStore.Audio.Media.ALBUM_ARTIST)
+                val folder = string(MediaStore.Audio.Media.RELATIVE_PATH).orEmpty()
+                val yearTag = long(MediaStore.Audio.Media.YEAR)?.toInt()?.takeIf { it > 0 }
+                val genreTag = if (Build.VERSION.SDK_INT >= 30) string(MediaStore.Audio.Media.GENRE) else genreBefore30(id)
+                val info = SongInfoRules.analyse(album, albumArtist, folder, yearTag, genreTag, thisYear)
+                rows += SongEntity(
+                    id = id,
+                    title = string(MediaStore.Audio.Media.TITLE) ?: fileName.substringBeforeLast('.'),
+                    artist = string(MediaStore.Audio.Media.ARTIST),
+                    album = album,
+                    albumArtist = albumArtist,
+                    folder = folder,
+                    fileName = fileName,
+                    durationMs = long(MediaStore.Audio.Media.DURATION) ?: 0,
+                    sizeBytes = long(MediaStore.Audio.Media.SIZE) ?: 0,
+                    dateModified = long(MediaStore.Audio.Media.DATE_MODIFIED) ?: 0,
+                    yearTag = yearTag,
+                    genreTag = genreTag,
+                    decade = info.decade?.name,
+                    decadeSource = info.source.name,
+                    year = info.year,
+                    genre = info.genre,
+                )
+            }
+        }
+        return rows
+    }
+
+    /** Android 10 keeps genres in a separate list. */
+    @Suppress("DEPRECATION")
+    private fun genreBefore30(audioId: Long): String? =
+        context.contentResolver.query(
+            MediaStore.Audio.Genres.getContentUriForAudioId("external", audioId.toInt()),
+            arrayOf(MediaStore.Audio.Genres.NAME),
+            null,
+            null,
+            null,
+        )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+
+    // ------------------------------------------------------------------ changes made in the app
+
+    suspend fun setHidden(ids: Collection<String>, hidden: Boolean) = db.songs().setHidden(ids.toLongs(), hidden)
+
+    suspend fun setInfo(ids: Collection<String>, decade: Decade?, genre: String?) {
+        if (decade != null) db.songs().setDecadeOverride(ids.toLongs(), decade.name)
+        if (genre != null) db.songs().setGenreOverride(ids.toLongs(), genre)
+    }
+
+    suspend fun recordPlay(id: String) {
+        id.toLongOrNull()?.let { db.songs().recordPlay(it, System.currentTimeMillis()) }
+    }
+
+    /**
+     * Android asks the user to confirm before an app deletes music files. This builds that request
+     * (Android 11 and newer); null on older versions.
+     */
+    fun deleteRequest(ids: Collection<String>): IntentSender? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        val uris = ids.toLongs().map { ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it) }
+        return MediaStore.createDeleteRequest(context.contentResolver, uris).intentSender
+    }
+
+    /** After Android has deleted the files: drop them straight away rather than waiting for the rescan. */
+    suspend fun forgetDeleted(ids: Collection<String>) = db.songs().delete(ids.toLongs())
+
+    private fun Collection<String>.toLongs(): List<Long> = mapNotNull { it.toLongOrNull() }
+}

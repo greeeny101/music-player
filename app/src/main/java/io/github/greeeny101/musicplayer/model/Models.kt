@@ -45,8 +45,12 @@ data class Track(
     val genreOverride: String? = null,
     /** Hidden songs stay in the library but never play in the mix. */
     val hidden: Boolean = false,
+    /** Where the file is (a content:// address from Android's media list); null for YouTube. */
+    val uri: String? = null,
+    /** The decade worked out from names and tags (see SongInfoRules); [year] is only set when it can be trusted. */
+    val guessedDecade: Decade? = null,
 ) {
-    val decade: Decade get() = decadeOverride ?: Decade.of(year)
+    val decade: Decade get() = decadeOverride ?: guessedDecade ?: Decade.of(year)
     val effectiveGenre: String? get() = genreOverride ?: genre
     val isYouTube: Boolean get() = source == TrackSource.YOUTUBE
     val needsInfo: Boolean get() = !isYouTube && (decade == Decade.UNKNOWN || effectiveGenre == null)

@@ -1,9 +1,13 @@
 package io.github.greeeny101.musicplayer.ui
 
+import android.app.Activity
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,8 +28,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
-import io.github.greeeny101.musicplayer.prototype.PrototypeViewModel
 import io.github.greeeny101.musicplayer.ui.components.Tag
 import io.github.greeeny101.musicplayer.ui.fixinfo.FixInfoScreen
 import io.github.greeeny101.musicplayer.ui.library.LibraryScreen
@@ -37,7 +41,7 @@ import io.github.greeeny101.musicplayer.ui.theme.MusicPlayerTheme
 import io.github.greeeny101.musicplayer.ui.youtube.YouTubeScreen
 
 @Composable
-fun MusicPlayerApp(vm: PrototypeViewModel = viewModel()) {
+fun MusicPlayerApp(vm: AppViewModel = viewModel()) {
     MusicPlayerTheme(darkTheme = vm.darkTheme) {
         SystemBarsMatchTheme(vm.darkTheme)
 
@@ -51,6 +55,20 @@ fun MusicPlayerApp(vm: PrototypeViewModel = viewModel()) {
         }
         BackHandler(enabled = vm.screen != Screen.NOW_PLAYING) { vm.back() }
 
+        // The owner may allow or remove the music permission in Android's settings while the app is open.
+        LifecycleResumeEffect(Unit) {
+            vm.refreshPermission()
+            onPauseOrDispose { }
+        }
+
+        // Android's own "Allow MusicPlayer to delete these songs?" question.
+        val deleteLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            vm.onDeleteAnswered(result.resultCode == Activity.RESULT_OK)
+        }
+        LaunchedEffect(vm.pendingDelete) {
+            vm.pendingDelete?.let { deleteLauncher.launch(IntentSenderRequest.Builder(it.intentSender).build()) }
+        }
+
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = { TopBar(vm) },
@@ -61,13 +79,10 @@ fun MusicPlayerApp(vm: PrototypeViewModel = viewModel()) {
                     .fillMaxSize()
                     .padding(padding),
             ) {
-                when (vm.screen) {
-                    Screen.NOW_PLAYING -> NowPlayingScreen(vm)
-                    Screen.LIBRARY -> LibraryScreen(vm)
-                    Screen.FIX_INFO -> FixInfoScreen(vm)
-                    Screen.PLAYLISTS -> PlaylistsScreen(vm)
-                    Screen.YOUTUBE -> YouTubeScreen(vm)
-                    Screen.SETTINGS -> SettingsScreen(vm)
+                when {
+                    !vm.hasMusicPermission && vm.screen != Screen.SETTINGS ->
+                        PermissionScreen(vm.musicPermission, onResult = vm::refreshPermission)
+                    else -> AppScreen(vm)
                 }
             }
         }
@@ -79,7 +94,19 @@ fun MusicPlayerApp(vm: PrototypeViewModel = viewModel()) {
 }
 
 @Composable
-private fun TopBar(vm: PrototypeViewModel) {
+private fun AppScreen(vm: AppViewModel) {
+    when (vm.screen) {
+        Screen.NOW_PLAYING -> NowPlayingScreen(vm)
+        Screen.LIBRARY -> LibraryScreen(vm)
+        Screen.FIX_INFO -> FixInfoScreen(vm)
+        Screen.PLAYLISTS -> PlaylistsScreen(vm)
+        Screen.YOUTUBE -> YouTubeScreen(vm)
+        Screen.SETTINGS -> SettingsScreen(vm)
+    }
+}
+
+@Composable
+private fun TopBar(vm: AppViewModel) {
     val colors = MaterialTheme.colorScheme
     Surface(color = colors.surfaceContainerLow) {
         Row(
@@ -94,7 +121,7 @@ private fun TopBar(vm: PrototypeViewModel) {
             Spacer(Modifier.width(6.dp))
             Text("MusicPlayer", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(8.dp))
-            Tag("PROTOTYPE", colors.secondaryContainer, colors.onSecondaryContainer)
+            Tag("TEST VERSION", colors.secondaryContainer, colors.onSecondaryContainer)
             Spacer(Modifier.width(20.dp))
             NavTab("Now Playing", Icons.Filled.PlayCircle, vm.screen == Screen.NOW_PLAYING) { vm.open(Screen.NOW_PLAYING) }
             NavTab("Library", Icons.Filled.LibraryMusic, vm.screen == Screen.LIBRARY || vm.screen == Screen.FIX_INFO) {

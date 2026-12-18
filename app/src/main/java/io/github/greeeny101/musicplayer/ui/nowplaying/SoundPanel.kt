@@ -13,13 +13,13 @@ import androidx.compose.ui.unit.dp
 import io.github.greeeny101.musicplayer.model.EQ_BAND_LABELS
 import io.github.greeeny101.musicplayer.model.formatDb
 import io.github.greeeny101.musicplayer.model.formatTrim
-import io.github.greeeny101.musicplayer.prototype.PrototypeViewModel
+import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.components.PanelDialog
 import io.github.greeeny101.musicplayer.ui.components.VerticalFader
 
 /** Volume and 10-band EQ for the song that's playing now. */
 @Composable
-fun SoundPanel(vm: PrototypeViewModel, onDismiss: () -> Unit) {
+fun SoundPanel(vm: AppViewModel, onDismiss: () -> Unit) {
     val track = vm.current?.track
     val colors = MaterialTheme.colorScheme
     PanelDialog(
@@ -81,7 +81,7 @@ fun SoundPanel(vm: PrototypeViewModel, onDismiss: () -> Unit) {
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Quick", style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(72.dp))
-            PrototypeViewModel.EQ_PRESETS.forEach { (name, values) ->
+            AppViewModel.EQ_PRESETS.forEach { (name, values) ->
                 AssistChip(onClick = { vm.applyEqPreset(values) }, label = { Text(name) })
             }
         }
@@ -92,7 +92,14 @@ fun SoundPanel(vm: PrototypeViewModel, onDismiss: () -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 Text("Remember for this song")
             }
-            Spacer(Modifier.weight(1f))
+            Text(
+                "Test version: the volume buttons work; the EQ and Remember start working in phase 4.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 16.dp),
+            )
             TextButton(onClick = onDismiss) { Text("Close") }
         }
     }

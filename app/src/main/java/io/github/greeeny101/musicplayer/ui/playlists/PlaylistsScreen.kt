@@ -22,16 +22,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.greeeny101.musicplayer.model.Playlist
-import io.github.greeeny101.musicplayer.prototype.PrototypeViewModel
+import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.components.ArtworkTile
 import io.github.greeeny101.musicplayer.ui.components.LockedLabel
+import io.github.greeeny101.musicplayer.ui.components.TestVersionNote
 import io.github.greeeny101.musicplayer.ui.components.Panel
 import io.github.greeeny101.musicplayer.ui.components.Tag
 import io.github.greeeny101.musicplayer.ui.components.TextInputDialog
 import io.github.greeeny101.musicplayer.ui.transfer.TransferDialog
 
 @Composable
-fun PlaylistsScreen(vm: PrototypeViewModel) {
+fun PlaylistsScreen(vm: AppViewModel) {
     var showNew by remember { mutableStateOf(false) }
     var showYouTubeImport by remember { mutableStateOf(false) }
     var showTransfer by remember { mutableStateOf(false) }
@@ -67,6 +68,10 @@ fun PlaylistsScreen(vm: PrototypeViewModel) {
                 }
             }) { LockedLabel(Icons.AutoMirrored.Filled.Send, "Send / receive", locked = locked) }
         }
+        TestVersionNote(
+            "Test version: playlists use your real songs but are lost when the app closes (saving comes in phase 3). " +
+                "Importing and sending are still pretend.",
+        )
         Panel(
             Modifier
                 .weight(1f)
@@ -200,7 +205,7 @@ private fun playlistSubtitle(playlist: Playlist): String {
 }
 
 @Composable
-private fun YouTubeImportDialog(vm: PrototypeViewModel, onDismiss: () -> Unit) {
+private fun YouTubeImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
     var link by remember { mutableStateOf("") }
     var invalid by remember { mutableStateOf(false) }
     AlertDialog(

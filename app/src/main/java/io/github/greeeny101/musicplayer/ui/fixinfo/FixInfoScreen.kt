@@ -15,7 +15,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.Track
-import io.github.greeeny101.musicplayer.prototype.PrototypeViewModel
+import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.Screen
 import io.github.greeeny101.musicplayer.ui.components.DropdownButton
 import io.github.greeeny101.musicplayer.ui.components.EmptyState
@@ -32,7 +32,7 @@ private fun groupName(groupBy: GroupBy, track: Track): String = when (groupBy) {
 
 /** Bulk-set decade and genre for songs whose tags are missing them. */
 @Composable
-fun FixInfoScreen(vm: PrototypeViewModel) {
+fun FixInfoScreen(vm: AppViewModel) {
     var groupBy by remember { mutableStateOf(GroupBy.ALBUM) }
     val choices = remember { mutableStateMapOf<String, Pair<Decade?, String?>>() }
     var checked by remember { mutableStateOf<Set<String>>(emptySet()) }

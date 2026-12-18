@@ -21,12 +21,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import io.github.greeeny101.musicplayer.prototype.PrototypeViewModel
+import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.components.DropdownButton
 
 /** Send songs to, or receive songs from, another tablet on the same Wi-Fi (phase 7). */
 @Composable
-fun TransferDialog(vm: PrototypeViewModel, initialPlaylistId: String?, onDismiss: () -> Unit) {
+fun TransferDialog(vm: AppViewModel, initialPlaylistId: String?, onDismiss: () -> Unit) {
     var receiving by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
@@ -70,7 +70,7 @@ fun TransferDialog(vm: PrototypeViewModel, initialPlaylistId: String?, onDismiss
 }
 
 @Composable
-private fun SendPane(vm: PrototypeViewModel, initialPlaylistId: String?) {
+private fun SendPane(vm: AppViewModel, initialPlaylistId: String?) {
     val selectionSize = vm.selection.size
     var useSelection by remember { mutableStateOf(initialPlaylistId == null && selectionSize > 0) }
     var playlistId by remember { mutableStateOf(initialPlaylistId ?: vm.playlists.firstOrNull()?.id) }
@@ -148,7 +148,7 @@ private fun SendPane(vm: PrototypeViewModel, initialPlaylistId: String?) {
 }
 
 @Composable
-private fun ReceivePane(vm: PrototypeViewModel) {
+private fun ReceivePane(vm: AppViewModel) {
     Column(
         Modifier
             .fillMaxWidth()

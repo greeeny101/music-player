@@ -1,5 +1,6 @@
 package io.github.greeeny101.musicplayer.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayCircle
@@ -40,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -145,9 +148,13 @@ private val artworkGradients = listOf(
     Color(0xFF8E2DE2) to Color(0xFF4A00E0),
 )
 
-/** Placeholder album art: a gradient picked from [seed] so the same album always looks the same. */
+/**
+ * Album art: the picture inside the song file when there is one ([artUri]), otherwise a gradient picked
+ * from [seed] so the same album always looks the same. [artSizePx] is the thumbnail size to load.
+ */
 @Composable
-fun ArtworkTile(seed: String, modifier: Modifier = Modifier) {
+fun ArtworkTile(seed: String, modifier: Modifier = Modifier, artUri: String? = null, artSizePx: Int = 128) {
+    val art by rememberArtwork(artUri, artSizePx)
     val (start, end) = artworkGradients[abs(seed.hashCode()) % artworkGradients.size]
     Box(
         modifier
@@ -155,12 +162,17 @@ fun ArtworkTile(seed: String, modifier: Modifier = Modifier) {
             .background(Brush.linearGradient(listOf(start, end))),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            Icons.Filled.MusicNote,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.85f),
-            modifier = Modifier.fillMaxSize(0.45f),
-        )
+        val picture = art
+        if (picture != null) {
+            Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            Icon(
+                Icons.Filled.MusicNote,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.85f),
+                modifier = Modifier.fillMaxSize(0.45f),
+            )
+        }
     }
 }
 
@@ -222,4 +234,17 @@ fun TextInputDialog(
         confirmButton = { Button(onClick = { onConfirm(text) }, enabled = text.isNotBlank()) { Text(confirm) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** A one-line note on a screen that isn't fully working yet in this test version. */
+@Composable
+fun TestVersionNote(text: String, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Surface(modifier = modifier, shape = RoundedCornerShape(12.dp), color = colors.tertiaryContainer, contentColor = colors.onTertiaryContainer) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
 }

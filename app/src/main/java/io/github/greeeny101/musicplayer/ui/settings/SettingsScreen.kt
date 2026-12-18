@@ -20,16 +20,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.greeeny101.musicplayer.model.formatDb
-import io.github.greeeny101.musicplayer.prototype.PrototypeViewModel
+import io.github.greeeny101.musicplayer.ui.AppViewModel
+import io.github.greeeny101.musicplayer.ui.pin.PinDialog
 import io.github.greeeny101.musicplayer.ui.components.Panel
 import io.github.greeeny101.musicplayer.ui.components.SectionLabel
 import kotlin.math.roundToInt
 
 /** Owner-only settings (behind the PIN). */
 @Composable
-fun SettingsScreen(vm: PrototypeViewModel) {
+fun SettingsScreen(vm: AppViewModel) {
     val s = vm.settings
     var showKeyHelp by remember { mutableStateOf(false) }
+    var showChangePin by remember { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxSize()
@@ -111,8 +113,16 @@ fun SettingsScreen(vm: PrototypeViewModel) {
                     "Needed to delete songs, open Settings, delete playlists, and send or receive songs. Unlocking lasts 5 minutes.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                if (vm.pinIsDefault) {
+                    Text(
+                        "The PIN is still 0000, which staff could guess. Change it to one only you know.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { vm.announce("In the real app you choose your PIN the first time it opens") }) {
+                    OutlinedButton(onClick = { showChangePin = true }) {
                         Text("Change PIN")
                     }
                     OutlinedButton(onClick = vm::lockNow) { Text("Lock now") }
@@ -129,11 +139,24 @@ fun SettingsScreen(vm: PrototypeViewModel) {
                 Hint("Shown to other tablets on the same Wi-Fi.")
             }
             SettingsPanel("About", Icons.Filled.Info) {
-                Text("MusicPlayer 0.1.0: prototype with made-up songs. Nothing is saved yet.", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "MusicPlayer 0.2.0, test version. Playing your songs works. Still to come: playlists and presets being " +
+                        "saved (phase 3), the sound settings above (phase 4), YouTube (phase 5) and transfers (phase 7).",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
         }
     }
     if (showKeyHelp) KeyHelpDialog(onDismiss = { showKeyHelp = false })
+    if (showChangePin) {
+        ChangePinDialogs(
+            onChosen = {
+                vm.changePin(it)
+                showChangePin = false
+            },
+            onDismiss = { showChangePin = false },
+        )
+    }
 }
 
 @Composable
@@ -190,4 +213,36 @@ private fun KeyHelpDialog(onDismiss: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Got it") } },
     )
+}
+
+/** The new PIN is typed twice, so a slip of the finger can't lock the owner out. */
+@Composable
+private fun ChangePinDialogs(onChosen: (String) -> Unit, onDismiss: () -> Unit) {
+    var first by remember { mutableStateOf<String?>(null) }
+    val chosen = first
+    if (chosen == null) {
+        PinDialog(
+            title = "New PIN",
+            reason = "Type the new 4-digit owner PIN",
+            onSubmit = {
+                first = it
+                true
+            },
+            onDismiss = onDismiss,
+        )
+    } else {
+        // A new key so the keypad starts empty for the second go.
+        key(chosen) {
+            PinDialog(
+                title = "New PIN",
+                reason = "Type the new PIN again to check it",
+                wrongText = "That didn't match, try again",
+                onSubmit = { second ->
+                    if (second == chosen) onChosen(second)
+                    second == chosen
+                },
+                onDismiss = onDismiss,
+            )
+        }
+    }
 }
