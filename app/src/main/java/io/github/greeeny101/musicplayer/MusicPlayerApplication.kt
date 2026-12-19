@@ -3,13 +3,19 @@ package io.github.greeeny101.musicplayer
 import android.app.Application
 import androidx.room.Room
 import io.github.greeeny101.musicplayer.data.AppDatabase
+import io.github.greeeny101.musicplayer.data.CoverStore
+import io.github.greeeny101.musicplayer.data.Http
+import io.github.greeeny101.musicplayer.data.PlaylistRepository
+import io.github.greeeny101.musicplayer.data.PresetRepository
+import io.github.greeeny101.musicplayer.data.SavedSettings
+import io.github.greeeny101.musicplayer.data.SessionStore
 import io.github.greeeny101.musicplayer.data.SettingsStore
 import io.github.greeeny101.musicplayer.library.LibraryRepository
-import io.github.greeeny101.musicplayer.model.Playlist
+import io.github.greeeny101.musicplayer.library.OnlineLookup
 import io.github.greeeny101.musicplayer.playback.QueueController
-import io.github.greeeny101.musicplayer.prototype.FakeData
 import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 class MusicPlayerApplication : Application() {
@@ -26,17 +32,40 @@ class MusicPlayerApplication : Application() {
 class AppContainer(app: Application) {
     val scope = MainScope()
     val database: AppDatabase = Room.databaseBuilder(app, AppDatabase::class.java, "musicplayer.db").build()
+    val http = Http(app)
     val library = LibraryRepository(app, database, scope)
     val settings = SettingsStore(app, scope)
-
-    /** Phase 2: playlists hold real songs but live in memory only; saving them comes in phase 3. */
-    val playlists = MutableStateFlow<List<Playlist>>(emptyList())
+    val session = SessionStore(app)
+    val playlists = PlaylistRepository(database, scope, library.songs)
+    val presets = PresetRepository(database, scope)
+    val lookup = OnlineLookup(database, http, scope, library.songs)
+    val covers = CoverStore(app, http)
 
     val queue = QueueController(
         scope = scope,
         songs = library.songs,
-        playlists = playlists,
-        initialMix = FakeData.presets.first().mix,
+        playlists = playlists.playlists,
+        firstMix = PresetRepository.STARTING.first(),
+        loadSession = { session.load() },
+        noRepeatHours = { settings.settings.value?.noRepeatHours ?: SavedSettings.DEFAULT_NO_REPEAT_HOURS },
         onTrackStarted = { track -> scope.launch { library.recordPlay(track.id) } },
     )
+
+    init {
+        scope.launch { presets.addStartingPresets(session) }
+        // Save where the music is, so the app carries on from there: soon after any change,
+        // and every 15 seconds while playing (for how far into the song it is).
+        scope.launch {
+            queue.state.collectLatest {
+                delay(1_000)
+                queue.snapshot()?.let { session.save(it) }
+            }
+        }
+        scope.launch {
+            while (true) {
+                delay(15_000)
+                if (queue.state.value.playing) queue.snapshot()?.let { session.save(it) }
+            }
+        }
+    }
 }

@@ -6,10 +6,11 @@ import org.junit.Test
 class FormatAndDecadeTest {
 
     @Test
-    fun `years map to decade buckets, with pre-1970 counted as 60s`() {
-        assertEquals(Decade.SIXTIES, Decade.of(1957))
-        assertEquals(Decade.SIXTIES, Decade.of(1942))
+    fun `years map to decade buckets, with pre-1960 counted as 50s`() {
+        assertEquals(Decade.FIFTIES, Decade.of(1957))
+        assertEquals(Decade.FIFTIES, Decade.of(1942))
         assertEquals(Decade.SIXTIES, Decade.of(1960))
+        assertEquals(Decade.SIXTIES, Decade.of(1969))
         assertEquals(Decade.EIGHTIES, Decade.of(1989))
         assertEquals(Decade.TWO_THOUSANDS, Decade.of(2000))
         assertEquals(Decade.TWENTY_TWENTIES, Decade.of(2024))

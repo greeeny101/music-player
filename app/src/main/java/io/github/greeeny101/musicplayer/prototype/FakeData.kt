@@ -1,23 +1,12 @@
 package io.github.greeeny101.musicplayer.prototype
 
-import io.github.greeeny101.musicplayer.model.Decade
-import io.github.greeeny101.musicplayer.model.MixPreset
-import io.github.greeeny101.musicplayer.model.MixSettings
 import io.github.greeeny101.musicplayer.model.YouTubeResult
 
 /**
- * What's still made up while the app is being built: mix presets (saved from phase 3),
- * YouTube search results (phase 5) and other tablets on the Wi-Fi (phase 7).
+ * What's still made up while the app is being built: YouTube search results (phase 5)
+ * and other tablets on the Wi-Fi (phase 7).
  */
 object FakeData {
-
-    private fun faders(vararg values: Int): Map<Decade, Int> = Decade.entries.zip(values.toList()).toMap()
-
-    val presets: List<MixPreset> = listOf(
-        MixPreset("Afternoon 50+", MixSettings(faders(70, 90, 80, 40, 20, 10, 0, 30), setOf("Hip-Hop"))),
-        MixPreset("Friday night", MixSettings(faders(30, 60, 90, 80, 60, 40, 20, 50), emptySet())),
-        MixPreset("Everything equal", MixSettings(faders(50, 50, 50, 50, 50, 50, 50, 50), emptySet())),
-    )
 
     val otherDevices = listOf("Bar tablet 2", "Office tablet")
 

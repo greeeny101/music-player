@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.greeeny101.musicplayer.model.COMMON_GENRES
 import io.github.greeeny101.musicplayer.model.Decade
+import io.github.greeeny101.musicplayer.model.InfoChange
 import io.github.greeeny101.musicplayer.model.Playlist
 import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.model.formatDuration
@@ -181,7 +182,7 @@ fun LibraryScreen(vm: AppViewModel) {
             tracks = vm.library.filter { it.id in ids },
             genres = genreChoices(vm),
             onApply = { decade, genre ->
-                vm.setInfo(ids, decade, genre)
+                vm.changeInfo(ids, decade, genre)
                 vm.clearSelection()
                 infoTarget = null
             },
@@ -416,7 +417,7 @@ private fun GroupList(tab: LibraryTab, songs: List<Track>, onOpen: (String) -> U
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ArtworkTile(seed = name, modifier = Modifier.size(44.dp), artUri = tracks.first().uri)
+                ArtworkTile(seed = name, modifier = Modifier.size(44.dp), artUri = tracks.first().uri, coverUrl = tracks.first().coverUrl)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -448,25 +449,41 @@ fun SetInfoDialog(
     title: String,
     tracks: List<Track>,
     genres: List<String>,
-    onApply: (Decade?, String?) -> Unit,
+    onApply: (InfoChange<Decade>?, InfoChange<String>?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var decade by remember { mutableStateOf<Decade?>(null) }
-    var genre by remember { mutableStateOf<String?>(null) }
+    // Null: keep as is. InfoChange(null): back to what the app works out itself ("Automatic").
+    var decade by remember { mutableStateOf<InfoChange<Decade>?>(null) }
+    var genre by remember { mutableStateOf<InfoChange<String>?>(null) }
+    fun <T : Any> label(change: InfoChange<T>?, name: (T) -> String) = when {
+        change == null -> "Keep as is"
+        change.value == null -> "Automatic"
+        else -> name(change.value)
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 SongsForReference(tracks)
-                Text("Saved in the app only. Your music files aren't changed.")
+                Text("Saved in the app only. Your music files aren't changed. Automatic undoes a decade or genre set here.")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Decade", modifier = Modifier.width(80.dp))
-                    DropdownButton(decade?.label ?: "Keep as is", Decade.known, { it.label }, { decade = it })
+                    DropdownButton(
+                        label(decade) { it.label },
+                        listOf(InfoChange<Decade>(null)) + Decade.known.map { InfoChange(it) },
+                        { label(it) { d -> d.label } },
+                        { decade = it },
+                    )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Genre", modifier = Modifier.width(80.dp))
-                    DropdownButton(genre ?: "Keep as is", genres, { it }, { genre = it })
+                    DropdownButton(
+                        label(genre) { it },
+                        listOf(InfoChange<String>(null)) + genres.map { InfoChange(it) },
+                        { label(it) { g -> g } },
+                        { genre = it },
+                    )
                 }
             }
         },
@@ -485,7 +502,7 @@ private fun SongsForReference(tracks: List<Track>, max: Int = 4) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             tracks.take(max).forEach { track ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ArtworkTile(seed = track.album ?: track.title, modifier = Modifier.size(40.dp), artUri = track.uri)
+                    ArtworkTile(seed = track.album ?: track.title, modifier = Modifier.size(40.dp), artUri = track.uri, coverUrl = track.coverUrl)
                     Column(Modifier.weight(1f)) {
                         Text(
                             track.title,

@@ -93,6 +93,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     steps = 6,
                     onChange = { vm.updateSettings(s.copy(noRepeatHours = it.roundToInt())) },
                 )
+                Hint("For the random mix. Requests, and playlists played in order, can repeat sooner.")
             }
         }
         Column(
@@ -140,8 +141,8 @@ fun SettingsScreen(vm: AppViewModel) {
             }
             SettingsPanel("About", Icons.Filled.Info) {
                 Text(
-                    "MusicPlayer 0.2.0, test version. Playing your songs works. Still to come: playlists and presets being " +
-                        "saved (phase 3), the sound settings above (phase 4), YouTube (phase 5) and transfers (phase 7).",
+                    "MusicPlayer 0.3.0, test version. Playing your songs, the mix, presets and playlists work. Still to come: " +
+                        "the sound settings above (phase 4), YouTube (phase 5), importing playlists (phase 6) and transfers (phase 7).",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }

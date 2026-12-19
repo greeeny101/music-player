@@ -1,0 +1,71 @@
+package io.github.greeeny101.musicplayer.data
+
+import android.content.Context
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * The app's few internet requests (the online year lookup and cover pictures). Every request names the app
+ * and the owner's GitHub page, as MusicBrainz asks; nothing else about the owner is sent (decided 2026-12-18).
+ */
+class Http(context: Context) {
+
+    val userAgent: String = run {
+        val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
+        "MusicPlayer/${version ?: "0"} (https://github.com/greeeny101)"
+    }
+
+    class HttpError(val code: Int) : IOException("HTTP $code")
+
+    /** The body as text; [HttpError] for a refusal, other IOExceptions when offline. */
+    fun getText(url: String, accept: String = "application/json"): String =
+        open(url, accept).use { it.bufferedReader().readText() }
+
+    /** Saves the body to [target] (via a temporary file, so a half download is never used). */
+    fun download(url: String, target: File, maxBytes: Long = 5L * 1024 * 1024) {
+        val part = File(target.parentFile, target.name + ".part")
+        open(url, "image/*").use { input ->
+            part.outputStream().use { out ->
+                val buffer = ByteArray(16 * 1024)
+                var total = 0L
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    total += n
+                    if (total > maxBytes) throw IOException("Too large")
+                    out.write(buffer, 0, n)
+                }
+            }
+        }
+        if (!part.renameTo(target)) throw IOException("Couldn't save")
+    }
+
+    private fun open(url: String, accept: String): java.io.InputStream {
+        var address = URL(url)
+        // Cover pictures are redirected to another server; follow up to a few hops (https only).
+        repeat(5) {
+            val c = address.openConnection() as HttpURLConnection
+            c.connectTimeout = 15_000
+            c.readTimeout = 20_000
+            c.instanceFollowRedirects = false
+            c.setRequestProperty("User-Agent", userAgent)
+            c.setRequestProperty("Accept", accept)
+            val code = c.responseCode
+            if (code in 300..399) {
+                val next = c.getHeaderField("Location")
+                c.disconnect()
+                address = URL(address, next ?: throw HttpError(code))
+                if (address.protocol != "https") throw HttpError(code)
+                return@repeat
+            }
+            if (code !in 200..299) {
+                c.disconnect()
+                throw HttpError(code)
+            }
+            return c.inputStream
+        }
+        throw IOException("Too many redirects")
+    }
+}

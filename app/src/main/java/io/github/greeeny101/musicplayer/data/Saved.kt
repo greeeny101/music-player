@@ -1,0 +1,157 @@
+package io.github.greeeny101.musicplayer.data
+
+import androidx.room.Dao
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+// ---------------------------------------------------------------------------------------------- playlists
+
+@Entity(tableName = "playlists")
+data class PlaylistEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val createdAt: Long,
+    /** Name of the tablet it came from (phase 7), null when made here. */
+    val receivedFrom: String? = null,
+    val receivedAt: Long? = null,
+)
+
+/** One song in a playlist, in order. [songId] is text so YouTube entries (phase 6) can share the table. */
+@Entity(
+    tableName = "playlist_songs",
+    primaryKeys = ["playlistId", "position"],
+    indices = [Index("songId")],
+)
+data class PlaylistSongEntity(
+    val playlistId: Long,
+    val position: Int,
+    val songId: String,
+)
+
+@Dao
+abstract class PlaylistDao {
+    @Query("SELECT * FROM playlists ORDER BY name COLLATE NOCASE")
+    abstract fun observePlaylists(): Flow<List<PlaylistEntity>>
+
+    @Query("SELECT * FROM playlist_songs ORDER BY playlistId, position")
+    abstract fun observeEntries(): Flow<List<PlaylistSongEntity>>
+
+    @Insert
+    abstract suspend fun insert(playlist: PlaylistEntity): Long
+
+    @Query("UPDATE playlists SET name = :name WHERE id = :id")
+    abstract suspend fun rename(id: Long, name: String)
+
+    @Query("DELETE FROM playlists WHERE id = :id")
+    abstract suspend fun deletePlaylist(id: Long)
+
+    @Query("SELECT songId FROM playlist_songs WHERE playlistId = :id ORDER BY position")
+    abstract suspend fun songIds(id: Long): List<String>
+
+    @Query("DELETE FROM playlist_songs WHERE playlistId = :id")
+    abstract suspend fun clearSongs(id: Long)
+
+    @Insert
+    abstract suspend fun insertEntries(entries: List<PlaylistSongEntity>)
+
+    @Query("DELETE FROM playlist_songs WHERE songId IN (:songIds)")
+    abstract suspend fun removeSongsEverywhere(songIds: List<String>)
+
+    /** Replaces a playlist's songs, keeping their order. */
+    @Transaction
+    open suspend fun setSongs(id: Long, songIds: List<String>) {
+        clearSongs(id)
+        insertEntries(songIds.mapIndexed { i, song -> PlaylistSongEntity(id, i, song) })
+    }
+
+    @Transaction
+    open suspend fun create(playlist: PlaylistEntity, songIds: List<String>): Long {
+        val id = insert(playlist)
+        insertEntries(songIds.mapIndexed { i, song -> PlaylistSongEntity(id, i, song) })
+        return id
+    }
+
+    @Transaction
+    open suspend fun delete(id: Long) {
+        clearSongs(id)
+        deletePlaylist(id)
+    }
+
+    /** Removes songs from every playlist (deleted from the tablet), closing the gaps in each. */
+    @Transaction
+    open suspend fun forgetSongs(songIds: List<String>) {
+        if (songIds.isEmpty()) return
+        val gone = songIds.toSet()
+        val affected = allEntries().filter { it.songId in gone }.map { it.playlistId }.toSet()
+        affected.forEach { id -> setSongs(id, songIds(id).filterNot { it in gone }) }
+    }
+
+    @Query("SELECT * FROM playlist_songs")
+    abstract suspend fun allEntries(): List<PlaylistSongEntity>
+}
+
+// ---------------------------------------------------------------------------------------------- mix presets
+
+/** A saved mix. Faders and genres are stored as text by MixCodec. */
+@Entity(tableName = "mix_presets")
+data class PresetEntity(
+    @PrimaryKey val name: String,
+    val faders: String,
+    val skippedGenres: String,
+    val createdAt: Long,
+)
+
+@Dao
+interface PresetDao {
+    @Query("SELECT * FROM mix_presets ORDER BY createdAt")
+    fun observeAll(): Flow<List<PresetEntity>>
+
+    @Query("SELECT COUNT(*) FROM mix_presets")
+    suspend fun count(): Int
+
+    @Upsert
+    suspend fun upsert(preset: PresetEntity)
+
+    @Query("DELETE FROM mix_presets WHERE name = :name")
+    suspend fun delete(name: String)
+}
+
+// ---------------------------------------------------------------------------------------------- the owner's song list
+
+/**
+ * One song from the owner's song list (playlist.json), kept so songs added to the tablet later still get
+ * their year and cover. [key] is SongMatch's "artist|title".
+ */
+@Entity(tableName = "song_list", primaryKeys = ["key"])
+data class SongListEntry(
+    val key: String,
+    val year: Int?,
+    val coverUrl: String?,
+)
+
+@Dao
+abstract class SongListDao {
+    @Query("SELECT * FROM song_list")
+    abstract suspend fun all(): List<SongListEntry>
+
+    @Query("SELECT COUNT(*) FROM song_list")
+    abstract fun observeCount(): Flow<Int>
+
+    @Query("DELETE FROM song_list")
+    abstract suspend fun clear()
+
+    @Insert
+    abstract suspend fun insert(entries: List<SongListEntry>)
+
+    @Transaction
+    open suspend fun replace(entries: List<SongListEntry>) {
+        clear()
+        entries.chunked(500).forEach { insert(it) }
+    }
+}

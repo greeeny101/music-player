@@ -3,6 +3,7 @@ package io.github.greeeny101.musicplayer.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +23,8 @@ data class SavedSettings(
     /** Null while the owner PIN is still the starting one, [DEFAULT_PIN]. */
     val pinHash: String? = null,
     val pinSalt: String? = null,
+    /** A song doesn't play again within this many hours (Settings, default 3). */
+    val noRepeatHours: Int = DEFAULT_NO_REPEAT_HOURS,
 ) {
     /** True while 0000 still unlocks, including when the owner sets 0000 again. */
     val pinIsDefault: Boolean get() = pinMatches(DEFAULT_PIN)
@@ -32,6 +35,7 @@ data class SavedSettings(
     companion object {
         /** Decided 2026-12-18: the PIN starts as 0000 and the owner changes it in Settings. */
         const val DEFAULT_PIN = "0000"
+        const val DEFAULT_NO_REPEAT_HOURS = 3
     }
 }
 
@@ -40,6 +44,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
     private val darkThemeKey = booleanPreferencesKey("dark_theme")
     private val pinHashKey = stringPreferencesKey("pin_hash")
     private val pinSaltKey = stringPreferencesKey("pin_salt")
+    private val noRepeatKey = intPreferencesKey("no_repeat_hours")
 
     /** Null until loaded from storage, so a changed PIN is never mistaken for the starting one. */
     val settings: StateFlow<SavedSettings?> = context.settingsDataStore.data
@@ -48,12 +53,17 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
                 darkTheme = prefs[darkThemeKey] ?: true,
                 pinHash = prefs[pinHashKey],
                 pinSalt = prefs[pinSaltKey],
+                noRepeatHours = prefs[noRepeatKey] ?: SavedSettings.DEFAULT_NO_REPEAT_HOURS,
             )
         }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
     suspend fun setDarkTheme(dark: Boolean) {
         context.settingsDataStore.edit { it[darkThemeKey] = dark }
+    }
+
+    suspend fun setNoRepeatHours(hours: Int) {
+        context.settingsDataStore.edit { it[noRepeatKey] = hours.coerceIn(1, 8) }
     }
 
     /** Only a salted hash is saved, never the PIN itself. */

@@ -43,7 +43,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,6 +114,8 @@ fun <T> DropdownButton(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     leadingIcon: ImageVector? = null,
+    /** Something at the end of each option, e.g. a delete button; call `close` to shut the menu. */
+    optionTrailing: (@Composable (option: T, close: () -> Unit) -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
@@ -132,6 +136,7 @@ fun <T> DropdownButton(
                         open = false
                         onSelect(option)
                     },
+                    trailingIcon = optionTrailing?.let { trailing -> { trailing(option) { open = false } } },
                 )
             }
         }
@@ -153,8 +158,14 @@ private val artworkGradients = listOf(
  * from [seed] so the same album always looks the same. [artSizePx] is the thumbnail size to load.
  */
 @Composable
-fun ArtworkTile(seed: String, modifier: Modifier = Modifier, artUri: String? = null, artSizePx: Int = 128) {
-    val art by rememberArtwork(artUri, artSizePx)
+fun ArtworkTile(
+    seed: String,
+    modifier: Modifier = Modifier,
+    artUri: String? = null,
+    artSizePx: Int = 128,
+    coverUrl: String? = null,
+) {
+    val art by rememberArtwork(artUri, artSizePx, coverUrl)
     val (start, end) = artworkGradients[abs(seed.hashCode()) % artworkGradients.size]
     Box(
         modifier
@@ -218,7 +229,8 @@ fun TextInputDialog(
     initial: String = "",
     keyboardType: KeyboardType = KeyboardType.Text,
 ) {
-    var text by remember { mutableStateOf(initial) }
+    // The cursor starts at the end, so renaming can carry on from the old name.
+    var text by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -231,7 +243,7 @@ fun TextInputDialog(
                 keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             )
         },
-        confirmButton = { Button(onClick = { onConfirm(text) }, enabled = text.isNotBlank()) { Text(confirm) } },
+        confirmButton = { Button(onClick = { onConfirm(text.text) }, enabled = text.text.isNotBlank()) { Text(confirm) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

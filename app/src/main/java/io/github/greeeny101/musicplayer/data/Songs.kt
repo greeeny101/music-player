@@ -2,6 +2,8 @@ package io.github.greeeny101.musicplayer.data
 
 import android.content.ContentUris
 import android.provider.MediaStore
+import androidx.room.AutoMigration
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -10,6 +12,9 @@ import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
+import io.github.greeeny101.musicplayer.library.DecadeSource
+import io.github.greeeny101.musicplayer.library.SongInfoRules
+import io.github.greeeny101.musicplayer.library.YearSource
 import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.Track
 import kotlinx.coroutines.flow.Flow
@@ -48,25 +53,64 @@ data class SongEntity(
     val hidden: Boolean = false,
     val playCount: Int = 0,
     val lastPlayedAt: Long? = null,
-)
 
-fun SongEntity.toTrack() = Track(
-    id = id.toString(),
-    title = title,
-    artist = artist ?: "Unknown artist",
-    album = album,
-    year = year,
-    genre = genre,
-    durationSec = (durationMs / 1000).toInt(),
-    folder = "/" + folder.trimEnd('/'),
-    decadeOverride = decadeOverride?.let(::decadeNamed),
-    genreOverride = genreOverride,
-    hidden = hidden,
-    uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id).toString(),
-    guessedDecade = decade?.let(::decadeNamed),
-)
+    // From the owner's song list (matched by artist and title when the list is imported or the song is scanned).
+    val listYear: Int? = null,
+    val listCoverUrl: String? = null,
 
-/** Tolerant of decades that no longer exist (the 50s were folded into the 60s). */
+    // The online lookup (only for songs nothing else gives a decade to).
+    val onlineYear: Int? = null,
+    /** [ONLINE_FOUND] or [ONLINE_NOT_FOUND]; null until looked up. */
+    val onlineStatus: String? = null,
+    val onlineCheckedAt: Long? = null,
+    /** Staff confirmed the year found online ("Right" in Fix song info). */
+    @ColumnInfo(defaultValue = "0") val onlineConfirmed: Boolean = false,
+) {
+    /** The year and decade the app uses, from the file, the song list and the online lookup. */
+    fun songYear() = SongInfoRules.choose(
+        decade = decade?.let(::decadeNamed),
+        source = DecadeSource.entries.find { it.name == decadeSource } ?: DecadeSource.NONE,
+        year = year,
+        listYear = listYear,
+        onlineYear = onlineYear.takeIf { onlineStatus == ONLINE_FOUND },
+    )
+
+    /** Whether to ask the music database: nothing else gave this song a decade. */
+    val needsLookup: Boolean
+        get() = decadeOverride == null && songYear().decade == null
+
+    companion object {
+        const val ONLINE_FOUND = "FOUND"
+        const val ONLINE_NOT_FOUND = "NOT_FOUND"
+    }
+}
+
+fun SongEntity.toTrack(): Track {
+    val chosen = songYear()
+    val override = decadeOverride?.let(::decadeNamed)
+    return Track(
+        id = id.toString(),
+        title = title,
+        artist = artist ?: "Unknown artist",
+        album = album,
+        // A year from another decade than the one staff chose would only confuse ("70s" but "1986").
+        year = chosen.year?.takeIf { override == null || Decade.of(it) == override },
+        genre = genre,
+        durationSec = (durationMs / 1000).toInt(),
+        folder = "/" + folder.trimEnd('/'),
+        decadeOverride = override,
+        genreOverride = genreOverride,
+        hidden = hidden,
+        uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id).toString(),
+        guessedDecade = chosen.decade,
+        lastPlayedAt = lastPlayedAt,
+        coverUrl = listCoverUrl,
+        foundOnlineToCheck = chosen.source == YearSource.ONLINE && !onlineConfirmed && decadeOverride == null,
+        inSongList = listYear != null || listCoverUrl != null,
+    )
+}
+
+/** Tolerant of decade names it doesn't know. */
 private fun decadeNamed(name: String): Decade? = Decade.entries.find { it.name == name }
 
 @Dao
@@ -86,24 +130,59 @@ abstract class SongDao {
     @Query("UPDATE songs SET hidden = :hidden WHERE id IN (:ids)")
     abstract suspend fun setHidden(ids: List<Long>, hidden: Boolean)
 
+    /** Null puts the decade back to what the app works out by itself. */
     @Query("UPDATE songs SET decadeOverride = :decade WHERE id IN (:ids)")
-    abstract suspend fun setDecadeOverride(ids: List<Long>, decade: String)
+    abstract suspend fun setDecadeOverride(ids: List<Long>, decade: String?)
 
+    /** Null puts the genre back to the one in the file. */
     @Query("UPDATE songs SET genreOverride = :genre WHERE id IN (:ids)")
-    abstract suspend fun setGenreOverride(ids: List<Long>, genre: String)
+    abstract suspend fun setGenreOverride(ids: List<Long>, genre: String?)
+
+    @Query("UPDATE songs SET onlineYear = :year, onlineStatus = :status, onlineCheckedAt = :at WHERE id = :id")
+    abstract suspend fun setOnlineResult(id: Long, year: Int?, status: String, at: Long)
+
+    @Query("UPDATE songs SET onlineConfirmed = 1 WHERE id IN (:ids)")
+    abstract suspend fun confirmOnline(ids: List<Long>)
+
+    @Query("UPDATE songs SET listYear = :year, listCoverUrl = :cover WHERE id = :id")
+    abstract suspend fun setListInfo(id: Long, year: Int?, cover: String?)
+
+    /** Keeps playlists pointing at a song whose media-list id changed (see LibraryRepository.scan). */
+    @Query("UPDATE playlist_songs SET songId = :newId WHERE songId = :oldId")
+    abstract suspend fun movePlaylistEntries(oldId: String, newId: String)
 
     @Query("UPDATE songs SET playCount = playCount + 1, lastPlayedAt = :at WHERE id = :id")
     abstract suspend fun recordPlay(id: Long, at: Long)
 
-    /** Applies a scan in one go, so the library never shows half a scan. */
+    /** Applies a scan in one go, so the library never shows half a scan. [moved] maps old ids to new ones. */
     @Transaction
-    open suspend fun applyScan(changed: List<SongEntity>, gone: List<Long>) {
+    open suspend fun applyScan(changed: List<SongEntity>, gone: List<Long>, moved: Map<Long, Long> = emptyMap()) {
         changed.chunked(500).forEach { upsert(it) }
         gone.chunked(500).forEach { delete(it) }
+        moved.forEach { (old, new) -> movePlaylistEntries(old.toString(), new.toString()) }
+    }
+
+    @Transaction
+    open suspend fun setListInfo(updates: List<Triple<Long, Int?, String?>>) {
+        updates.forEach { (id, year, cover) -> setListInfo(id, year, cover) }
     }
 }
 
-@Database(entities = [SongEntity::class], version = 1, exportSchema = true)
+@Database(
+    entities = [
+        SongEntity::class,
+        PlaylistEntity::class,
+        PlaylistSongEntity::class,
+        PresetEntity::class,
+        SongListEntry::class,
+    ],
+    version = 2,
+    exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun songs(): SongDao
+    abstract fun playlists(): PlaylistDao
+    abstract fun presets(): PresetDao
+    abstract fun songList(): SongListDao
 }

@@ -39,6 +39,7 @@ fun PlaylistsScreen(vm: AppViewModel) {
     var transferPlaylistId by remember { mutableStateOf<String?>(null) }
     var showMerge by remember { mutableStateOf(false) }
     var mergePlaylistId by remember { mutableStateOf<String?>(null) }
+    var renaming by remember { mutableStateOf<Playlist?>(null) }
     val locked = !vm.isUnlocked
 
     Column(
@@ -68,10 +69,7 @@ fun PlaylistsScreen(vm: AppViewModel) {
                 }
             }) { LockedLabel(Icons.AutoMirrored.Filled.Send, "Send / receive", locked = locked) }
         }
-        TestVersionNote(
-            "Test version: playlists use your real songs but are lost when the app closes (saving comes in phase 3). " +
-                "Importing and sending are still pretend.",
-        )
+        TestVersionNote("Test version: playlists are saved on this tablet. Importing and sending are still pretend.")
         Panel(
             Modifier
                 .weight(1f)
@@ -96,7 +94,7 @@ fun PlaylistsScreen(vm: AppViewModel) {
                             mergePlaylistId = playlist.id
                             showMerge = true
                         },
-                        onRename = { vm.announce("Renaming arrives with real playlists in phase 6") },
+                        onRename = { renaming = playlist },
                         onDelete = { vm.deletePlaylist(playlist.id) },
                     )
                     HorizontalDivider()
@@ -105,6 +103,19 @@ fun PlaylistsScreen(vm: AppViewModel) {
         }
     }
 
+    renaming?.let { playlist ->
+        TextInputDialog(
+            title = "Rename playlist",
+            label = "Name",
+            confirm = "Rename",
+            initial = playlist.name,
+            onConfirm = {
+                vm.renamePlaylist(playlist.id, it)
+                renaming = null
+            },
+            onDismiss = { renaming = null },
+        )
+    }
     if (showNew) {
         TextInputDialog(
             title = "New playlist",

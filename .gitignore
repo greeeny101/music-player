@@ -26,3 +26,7 @@ captures/
 
 # VS Code Local History extension
 .history/
+
+# The owner's song lists (e.g. playlist.json): personal data, kept out of git.
+# Only the top folder: app/schemas/*.json (database layouts) must stay committed.
+/*.json

@@ -13,9 +13,15 @@ enum class DecadeSource {
     /** The year tag, on an album that isn't a compilation or best-of. */
     YEAR_TAG,
 
-    /** Nothing usable: shown as No year until looked up online (phase 3) or fixed by hand. */
+    /** Nothing usable: shown as No year until looked up online or fixed by hand. */
     NONE,
 }
+
+/** Where the year (or decade) the app finally uses came from. */
+enum class YearSource { NAME, GENRE_TAG, YEAR_TAG, SONG_LIST, ONLINE, NONE }
+
+/** The decade the mix uses and the year shown (null when only the decade is known). */
+data class SongYear(val decade: Decade?, val year: Int?, val source: YearSource)
 
 /**
  * Turns messy tags into the decade and genre the mix uses (decided 2026-12-18):
@@ -61,12 +67,51 @@ object SongInfoRules {
         return Result(decade, source, shownYear, genre)
     }
 
+    /**
+     * Combines what the file says ([analyse]) with the owner's song list and the online lookup
+     * (decided 2026-12-18):
+     * - the song list and the file: the **earliest** year wins. The list sometimes has a re-release year
+     *   (Thriller 2008), which is always later than the original; and a genuine 1979 song on an
+     *   "80s" compilation moves to the 70s;
+     * - the online lookup only fills a gap, when nothing else gave a decade.
+     */
+    fun choose(
+        decade: Decade?,
+        source: DecadeSource,
+        year: Int?,
+        listYear: Int?,
+        onlineYear: Int?,
+    ): SongYear {
+        val fromFile = source.toYearSource()
+        if (listYear != null) {
+            val listDecade = Decade.of(listYear)
+            return when {
+                decade == null -> SongYear(listDecade, listYear, YearSource.SONG_LIST)
+                year != null -> if (listYear < year) SongYear(listDecade, listYear, YearSource.SONG_LIST) else SongYear(decade, year, fromFile)
+                listDecade.ordinal < decade.ordinal -> SongYear(listDecade, listYear, YearSource.SONG_LIST)
+                // The list agrees with the name's decade, so its year can be shown too.
+                listDecade == decade -> SongYear(decade, listYear, YearSource.SONG_LIST)
+                else -> SongYear(decade, null, fromFile)
+            }
+        }
+        if (decade != null) return SongYear(decade, year, fromFile)
+        if (onlineYear != null) return SongYear(Decade.of(onlineYear), onlineYear, YearSource.ONLINE)
+        return SongYear(null, null, YearSource.NONE)
+    }
+
+    private fun DecadeSource.toYearSource() = when (this) {
+        DecadeSource.NAME -> YearSource.NAME
+        DecadeSource.GENRE_TAG -> YearSource.GENRE_TAG
+        DecadeSource.YEAR_TAG -> YearSource.YEAR_TAG
+        DecadeSource.NONE -> YearSource.NONE
+    }
+
     // ------------------------------------------------------------------ decades in names
 
     private val decadeNumber = Regex("""(?<![0-9])(?:19)?([4-9])0\s?'?s\b""", RegexOption.IGNORE_CASE)
     private val decadeNumber2000 = Regex("""(?<![0-9])(?:20([0-2])0\s?'?s|00\s?'?s)\b""", RegexOption.IGNORE_CASE)
     private val decadeWords = mapOf(
-        "fifties" to Decade.SIXTIES,
+        "fifties" to Decade.FIFTIES,
         "sixties" to Decade.SIXTIES,
         "seventies" to Decade.SEVENTIES,
         "eighties" to Decade.EIGHTIES,
@@ -83,7 +128,8 @@ object SongInfoRules {
         val found = mutableSetOf<Decade>()
         decadeNumber.findAll(text).forEach { m ->
             found += when (m.groupValues[1]) {
-                "4", "5", "6" -> Decade.SIXTIES // anything before 1970 counts as 60s
+                "4", "5" -> Decade.FIFTIES // anything before 1960 counts as 50s
+                "6" -> Decade.SIXTIES
                 "7" -> Decade.SEVENTIES
                 "8" -> Decade.EIGHTIES
                 else -> Decade.NINETIES

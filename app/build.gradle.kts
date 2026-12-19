@@ -18,12 +18,27 @@ android {
         minSdk = 29
         // 35, not 36: apps targeting 36 can't lock orientation on Android 16+ tablets.
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
+    }
+
+    // The release key and its password live outside the project, in ~/.gradle/gradle.properties
+    // (backed up in Bitwarden; see CLAUDE.md). Without them, release builds come out unsigned.
+    val releaseKey = providers.gradleProperty("MUSICPLAYER_KEYSTORE").orNull
+    signingConfigs {
+        if (releaseKey != null) {
+            create("release") {
+                storeFile = file(releaseKey)
+                storePassword = providers.gradleProperty("MUSICPLAYER_KEYSTORE_PASSWORD").get()
+                keyAlias = providers.gradleProperty("MUSICPLAYER_KEY_ALIAS").get()
+                keyPassword = storePassword
+            }
+        }
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

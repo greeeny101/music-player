@@ -1,7 +1,8 @@
 package io.github.greeeny101.musicplayer.model
 
-/** Decade buckets used by the mix faders. Anything before 1970 counts as 60s. */
+/** Decade buckets used by the mix faders. Anything before 1960 counts as 50s. */
 enum class Decade(val label: String) {
+    FIFTIES("50s"),
     SIXTIES("60s"),
     SEVENTIES("70s"),
     EIGHTIES("80s"),
@@ -14,6 +15,7 @@ enum class Decade(val label: String) {
     companion object {
         fun of(year: Int?): Decade = when {
             year == null -> UNKNOWN
+            year < 1960 -> FIFTIES
             year < 1970 -> SIXTIES
             year < 1980 -> SEVENTIES
             year < 1990 -> EIGHTIES
@@ -47,8 +49,19 @@ data class Track(
     val hidden: Boolean = false,
     /** Where the file is (a content:// address from Android's media list); null for YouTube. */
     val uri: String? = null,
-    /** The decade worked out from names and tags (see SongInfoRules); [year] is only set when it can be trusted. */
+    /**
+     * The decade worked out from names, tags, the owner's song list or the online lookup (see SongInfoRules);
+     * [year] is only set when it can be trusted.
+     */
     val guessedDecade: Decade? = null,
+    /** When it last started playing (milliseconds since 1970), for the "don't repeat within N hours" rule. */
+    val lastPlayedAt: Long? = null,
+    /** A cover picture from the owner's song list, used when the file has none. */
+    val coverUrl: String? = null,
+    /** The year was found online and nobody has confirmed it yet (listed in Fix song info). */
+    val foundOnlineToCheck: Boolean = false,
+    /** The owner's song list has this song (its year, cover or both). */
+    val inSongList: Boolean = false,
 ) {
     val decade: Decade get() = decadeOverride ?: guessedDecade ?: Decade.of(year)
     val effectiveGenre: String? get() = genreOverride ?: genre
@@ -57,6 +70,12 @@ data class Track(
 }
 
 /** One entry in Up Next. [key] is unique even when the same song is queued twice. */
+/**
+ * A change to a song's decade or genre made in the app: [value] sets it, null goes back to what the app
+ * works out by itself ("Automatic").
+ */
+data class InfoChange<T : Any>(val value: T?)
+
 data class QueueItem(val key: Long, val track: Track, val isRequest: Boolean)
 
 data class Playlist(

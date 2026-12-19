@@ -1,0 +1,84 @@
+package io.github.greeeny101.musicplayer.playback
+
+import io.github.greeeny101.musicplayer.model.QueueItem
+import io.github.greeeny101.musicplayer.model.Track
+
+/**
+ * Putting requested songs into Up Next without a song appearing twice (decided 2026-12-19):
+ * - a song not in Up Next goes at the top (Play next, Play now) or at the bottom (Add to queue);
+ * - a song already in Up Next isn't added again: it's marked as a request, and Play next / Play now
+ *   move it to the top. Add to queue leaves it where it is, since it's coming up anyway;
+ * - the song playing now isn't added again either: it's marked as a request.
+ */
+object Requests {
+
+    data class Outcome(
+        val current: QueueItem?,
+        val upNext: List<QueueItem>,
+        /** New to Up Next. */
+        val added: Int = 0,
+        /** Already in Up Next, moved to the top. */
+        val moved: Int = 0,
+        /** Already in Up Next as a random song: now a request, in the same place. */
+        val marked: Int = 0,
+        /** Already a request in Up Next: nothing changed. */
+        val unchanged: Int = 0,
+        /** The song playing now was asked for. */
+        val playing: Boolean = false,
+    )
+
+    fun insert(
+        current: QueueItem?,
+        upNext: List<QueueItem>,
+        tracks: List<Track>,
+        atFront: Boolean,
+        newKey: () -> Long,
+    ): Outcome {
+        val currentId = current?.track?.id
+        val wanted = tracks.distinctBy { it.id }
+        val playing = currentId != null && wanted.any { it.id == currentId }
+        val asked = wanted.filterNot { it.id == currentId }
+        val list = upNext.toMutableList()
+        var added = 0
+        var moved = 0
+        var marked = 0
+        var unchanged = 0
+        if (atFront) {
+            val top = asked.map { track ->
+                // Keeping the song's key means the player doesn't reload it if it was already next.
+                val existing = list.firstOrNull { it.track.id == track.id }
+                list.removeAll { it.track.id == track.id }
+                if (existing != null) {
+                    moved++
+                    existing.copy(isRequest = true)
+                } else {
+                    added++
+                    QueueItem(newKey(), track, isRequest = true)
+                }
+            }
+            list.addAll(0, top)
+        } else {
+            for (track in asked) {
+                val i = list.indexOfFirst { it.track.id == track.id }
+                if (i < 0) {
+                    added++
+                    list += QueueItem(newKey(), track, isRequest = true)
+                    continue
+                }
+                val kept = list[i]
+                if (kept.isRequest) unchanged++ else marked++
+                list[i] = kept.copy(isRequest = true)
+                list.removeAll { it.track.id == track.id && it.key != kept.key }
+            }
+        }
+        return Outcome(
+            current = if (playing) current?.copy(isRequest = true) else current,
+            upNext = list,
+            added = added,
+            moved = moved,
+            marked = marked,
+            unchanged = unchanged,
+            playing = playing,
+        )
+    }
+}

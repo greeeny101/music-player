@@ -19,7 +19,9 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -35,7 +37,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,7 +61,6 @@ import io.github.greeeny101.musicplayer.ui.components.Panel
 import io.github.greeeny101.musicplayer.ui.components.PanelDialog
 import io.github.greeeny101.musicplayer.ui.components.SectionLabel
 import io.github.greeeny101.musicplayer.ui.components.Tag
-import io.github.greeeny101.musicplayer.ui.components.TextInputDialog
 import io.github.greeeny101.musicplayer.ui.components.VerticalFader
 import io.github.greeeny101.musicplayer.ui.components.YouTubeVideoBox
 import kotlin.math.roundToInt
@@ -115,6 +120,7 @@ private fun DeckPanel(vm: AppViewModel, onOpenSound: () -> Unit) {
                     modifier = Modifier.size(128.dp),
                     artUri = track?.uri,
                     artSizePx = 256,
+                    coverUrl = track?.coverUrl,
                 )
             }
             Column(Modifier.weight(1f)) {
@@ -124,7 +130,11 @@ private fun DeckPanel(vm: AppViewModel, onOpenSound: () -> Unit) {
                     if (vm.usingRememberedSound) Tag("SAVED SOUND", colors.secondaryContainer, colors.onSecondaryContainer)
                 }
                 Text(
-                    text = track?.title ?: if (vm.libraryLoaded && vm.library.isEmpty()) "No songs on this tablet yet" else "Nothing playing",
+                    text = track?.title ?: when {
+                        vm.loading -> "Loading your music…"
+                        vm.library.isEmpty() -> "No songs on this tablet yet"
+                        else -> "Nothing playing"
+                    },
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -132,7 +142,7 @@ private fun DeckPanel(vm: AppViewModel, onOpenSound: () -> Unit) {
                 )
                 Text(
                     text = track?.let(::trackSubtitle) ?: when {
-                        !vm.libraryLoaded -> "Loading your music…"
+                        vm.loading -> "Carrying on from where it left off"
                         vm.library.isEmpty() -> "Copy music into the tablet's Music folder, then tap Rescan in the Library"
                         else -> "Press play to start the mix"
                     },
@@ -276,6 +286,18 @@ private fun MixerPanel(vm: AppViewModel, modifier: Modifier) {
                 optionLabel = { it.name },
                 onSelect = vm::applyPreset,
                 leadingIcon = Icons.Filled.Tune,
+                optionTrailing = { preset, close ->
+                    // Deleting needs the owner PIN (the lock says so).
+                    IconButton(onClick = {
+                        close()
+                        vm.deletePreset(preset.name)
+                    }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Delete the preset ${preset.name}", modifier = Modifier.size(20.dp))
+                            if (!vm.isUnlocked) Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(12.dp))
+                        }
+                    }
+                },
             )
             // A dot on Save shows the faders or genres have been changed since the preset was chosen.
             // (Writing "(edited)" in the preset button squeezed the genres out of the row.)
@@ -340,16 +362,9 @@ private fun MixerPanel(vm: AppViewModel, modifier: Modifier) {
         }
     }
     if (showSave) {
-        TextInputDialog(
-            title = "Save mix preset",
-            label = "Preset name",
-            confirm = "Save",
-            initial = vm.presetName.orEmpty(),
-            onConfirm = {
-                vm.savePreset(it)
-                showSave = false
-            },
-            onDismiss = { showSave = false },
+        SavePresetDialog(
+            vm = vm,
+            onDone = { showSave = false },
         )
     }
     if (showGenres) {
@@ -361,6 +376,51 @@ private fun MixerPanel(vm: AppViewModel, modifier: Modifier) {
             onDismiss = { showGenres = false },
         )
     }
+}
+
+/** Anyone can save a new preset; replacing one needs the owner PIN, so the button says so. */
+@Composable
+private fun SavePresetDialog(vm: AppViewModel, onDone: () -> Unit) {
+    val start = vm.presetName.orEmpty()
+    var field by remember { mutableStateOf(TextFieldValue(start, TextRange(start.length))) }
+    val name = field.text
+    val exists = vm.presetExists(name)
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("Save mix preset") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = field,
+                    onValueChange = { field = it },
+                    label = { Text("Preset name") },
+                    singleLine = true,
+                )
+                Text(
+                    if (exists) "A preset with this name exists. Replacing it needs the owner PIN; or type a new name."
+                    else "Saved on this tablet for everyone to use.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    vm.savePreset(name)
+                    onDone()
+                },
+                enabled = name.isNotBlank(),
+            ) {
+                if (exists && !vm.isUnlocked) {
+                    Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(if (exists) "Replace" else "Save")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } },
+    )
 }
 
 @Composable
@@ -520,7 +580,11 @@ private fun UpNextPanel(vm: AppViewModel, modifier: Modifier) {
         }
         if (vm.upNext.isEmpty()) {
             Text(
-                if (vm.library.isEmpty()) "No songs yet." else "Nothing matches the mix. Raise a fader or switch a genre back on.",
+                when {
+                    vm.loading -> "Loading…"
+                    vm.library.isEmpty() -> "No songs yet."
+                    else -> "Nothing matches the mix. Raise a fader or switch a genre back on."
+                },
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 24.dp),
@@ -665,6 +729,15 @@ private fun UpNextRow(number: Int, item: QueueItem, onRemove: () -> Unit, modifi
         )
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // "R" rather than "REQUEST", so more of the title fits (the deck above still says REQUEST).
+                if (item.isRequest) {
+                    Tag(
+                        "R",
+                        colors.primary,
+                        colors.onPrimary,
+                        Modifier.semantics { contentDescription = "Request" },
+                    )
+                }
                 if (track.isYouTube) Tag("YT", colors.tertiary, colors.onTertiary)
                 Text(
                     track.title,
@@ -682,7 +755,6 @@ private fun UpNextRow(number: Int, item: QueueItem, onRemove: () -> Unit, modifi
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (item.isRequest) Tag("REQUEST", colors.primaryContainer, colors.onPrimaryContainer)
         IconButton(onClick = onRemove) {
             Icon(Icons.Filled.Close, contentDescription = "Remove ${track.title} from up next")
         }

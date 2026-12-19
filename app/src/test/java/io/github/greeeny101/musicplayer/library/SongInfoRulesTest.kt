@@ -81,7 +81,10 @@ class SongInfoRulesTest {
         assertEquals(Decade.TWO_THOUSANDS, SongInfoRules.decadeIn("2000s Club Classics"))
         assertEquals(Decade.TWO_THOUSANDS, SongInfoRules.decadeIn("00s Party Anthems"))
         assertEquals(Decade.TWENTY_TENS, SongInfoRules.decadeIn("Hits of the 2010s"))
-        assertEquals(Decade.SIXTIES, SongInfoRules.decadeIn("Fifties Rock"))
+        assertEquals(Decade.FIFTIES, SongInfoRules.decadeIn("Fifties Rock"))
+        assertEquals(Decade.FIFTIES, SongInfoRules.decadeIn("1950s Rock 'n' Roll"))
+        assertEquals(Decade.FIFTIES, SongInfoRules.decadeIn("40s Swing"))
+        assertEquals(Decade.SIXTIES, SongInfoRules.decadeIn("60s Gold"))
         assertNull("two decades", SongInfoRules.decadeIn("70s & 80s Hits"))
         assertNull(SongInfoRules.decadeIn("Welcome To Rock Heaven Vol_ 198 (2025)"))
         assertNull(SongInfoRules.decadeIn("Disco_ 1973-1980(2025)"))
@@ -109,5 +112,50 @@ class SongInfoRulesTest {
         assertNull(SongInfoRules.cleanGenre("Slow"))
         assertNull(SongInfoRules.cleanGenre(" "))
         assertNull(SongInfoRules.cleanGenre(null))
+    }
+
+    // ------------------------------------------------------------------ earliest year wins (song list, online)
+
+    @Test
+    fun `the song list fills in songs with no decade`() {
+        val r = SongInfoRules.choose(null, DecadeSource.NONE, null, listYear = 1986, onlineYear = null)
+        assertEquals(Decade.EIGHTIES, r.decade)
+        assertEquals(1986, r.year)
+        assertEquals(YearSource.SONG_LIST, r.source)
+    }
+
+    @Test
+    fun `an earlier list year moves a song out of a compilation's decade`() {
+        // A 1979 song on an "80s Top Hits" compilation.
+        val r = SongInfoRules.choose(Decade.EIGHTIES, DecadeSource.NAME, null, listYear = 1979, onlineYear = null)
+        assertEquals(Decade.SEVENTIES, r.decade)
+        assertEquals(1979, r.year)
+    }
+
+    @Test
+    fun `a later list year is a re-release and loses`() {
+        // Thriller is listed as 2008, on an 80s compilation.
+        val r = SongInfoRules.choose(Decade.EIGHTIES, DecadeSource.NAME, null, listYear = 2008, onlineYear = null)
+        assertEquals(Decade.EIGHTIES, r.decade)
+        assertNull(r.year)
+        // Against a year tag, the earlier one wins either way.
+        assertEquals(1982, SongInfoRules.choose(Decade.EIGHTIES, DecadeSource.YEAR_TAG, 1982, 1992, null).year)
+        assertEquals(1979, SongInfoRules.choose(Decade.EIGHTIES, DecadeSource.YEAR_TAG, 1982, 1979, null).year)
+    }
+
+    @Test
+    fun `a list year in the same decade is shown`() {
+        val r = SongInfoRules.choose(Decade.EIGHTIES, DecadeSource.NAME, null, listYear = 1984, onlineYear = null)
+        assertEquals(Decade.EIGHTIES, r.decade)
+        assertEquals(1984, r.year)
+    }
+
+    @Test
+    fun `online years only fill gaps`() {
+        assertEquals(Decade.NINETIES, SongInfoRules.choose(null, DecadeSource.NONE, null, null, onlineYear = 1994).decade)
+        assertEquals(YearSource.ONLINE, SongInfoRules.choose(null, DecadeSource.NONE, null, null, 1994).source)
+        // A folder-name decade is never overridden by the lookup.
+        assertEquals(Decade.EIGHTIES, SongInfoRules.choose(Decade.EIGHTIES, DecadeSource.NAME, null, null, 1994).decade)
+        assertNull(SongInfoRules.choose(null, DecadeSource.NONE, null, null, null).decade)
     }
 }

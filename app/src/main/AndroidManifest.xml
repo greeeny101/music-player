@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Phase 3: the online year lookup (MusicBrainz) and cover pictures from the owner's song list. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:name=".MusicPlayerApplication"

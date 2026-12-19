@@ -150,7 +150,7 @@ that doesn't mean I don;t want any 2010's for example its just I dont want all 2
   - Google doesn't let other apps use your Premium login, so ads may appear.
   - Search needs a free YouTube API key (about 100 searches a day). Pasted links always work.
   - Videos that block playing in other apps get an "Open in YouTube" button and are skipped.
-- **Mix:** DJ-style faders for each decade (60s to 20s, plus "No year"; anything before 1970 counts as 60s), genre switches and saved presets. The mix applies to "everything" or to the chosen playlist.
+- **Mix:** DJ-style faders for each decade (50s to 20s, plus "No year"; anything before 1960 counts as 50s), genre switches and saved presets. The mix applies to "everything" or to the chosen playlist.
 - **Song info:** your files are tagged inconsistently, so the app reads what's there and guesses from folders and albums. A "Fix song info" screen lets you set decade and genre for many songs at once. Your music files are never changed.
 - **Sound:**
   - a peak limiter that's always on

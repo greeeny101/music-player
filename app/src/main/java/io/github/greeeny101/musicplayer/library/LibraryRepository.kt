@@ -15,8 +15,10 @@ import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import io.github.greeeny101.musicplayer.data.AppDatabase
 import io.github.greeeny101.musicplayer.data.SongEntity
+import io.github.greeeny101.musicplayer.data.SongListEntry
 import io.github.greeeny101.musicplayer.data.toTrack
 import io.github.greeeny101.musicplayer.model.Decade
+import io.github.greeeny101.musicplayer.model.InfoChange
 import io.github.greeeny101.musicplayer.model.Track
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.Reader
 import java.time.Year
 
 /**
@@ -54,7 +57,13 @@ class LibraryRepository(
     private val _scanning = MutableStateFlow(false)
     val scanning: StateFlow<Boolean> = _scanning.asStateFlow()
 
+    /** How many songs the owner's song list has (0 until one is imported). */
+    val songListSize: StateFlow<Int> = db.songList().observeCount().stateIn(scope, SharingStarted.Eagerly, 0)
+
     private val scanLock = Mutex()
+
+    /** The owner's song list by song key, loaded on the first scan. */
+    private var listIndex: Map<String, SongListEntry>? = null
     private var pendingScan: Job? = null
     private var watching = false
 
@@ -102,20 +111,32 @@ class LibraryRepository(
             withContext(Dispatchers.IO) {
                 val found = readMediaList()
                 val saved = db.songs().all().associateBy { it.id }
+                val foundIds = found.mapTo(HashSet()) { it.id }
+                // Android sometimes gives a file a new id (e.g. copied over again): match those by where the file is.
+                val goneByPath = saved.values.filter { it.id !in foundIds }.associateBy { it.folder + it.fileName }
+                val moved = HashMap<Long, Long>()
+                val index = songListIndex()
                 val changed = found.mapNotNull { row ->
-                    val old = saved[row.id]
-                    // Keep what was set in the app; refresh everything that comes from the file.
+                    val old = saved[row.id] ?: goneByPath[row.folder + row.fileName]?.also { moved[it.id] = row.id }
+                    val listed = SongList.find(index, row.artist, row.title)
+                    // Keep what was set in the app or found online; refresh everything that comes from the file.
                     val merged = row.copy(
                         decadeOverride = old?.decadeOverride,
                         genreOverride = old?.genreOverride,
                         hidden = old?.hidden ?: false,
                         playCount = old?.playCount ?: 0,
                         lastPlayedAt = old?.lastPlayedAt,
+                        listYear = listed?.year,
+                        listCoverUrl = listed?.coverUrl,
+                        onlineYear = old?.onlineYear,
+                        onlineStatus = old?.onlineStatus,
+                        onlineCheckedAt = old?.onlineCheckedAt,
+                        onlineConfirmed = old?.onlineConfirmed ?: false,
                     )
-                    merged.takeIf { it != old }
+                    merged.takeIf { it != saved[row.id] }
                 }
-                val gone = saved.keys - found.map { it.id }.toSet()
-                if (changed.isNotEmpty() || gone.isNotEmpty()) db.songs().applyScan(changed, gone.toList())
+                val gone = saved.keys - foundIds
+                if (changed.isNotEmpty() || gone.isNotEmpty()) db.songs().applyScan(changed, gone.toList(), moved)
             }
         } finally {
             _scanning.value = false
@@ -158,10 +179,14 @@ class LibraryRepository(
                 val yearTag = long(MediaStore.Audio.Media.YEAR)?.toInt()?.takeIf { it > 0 }
                 val genreTag = if (Build.VERSION.SDK_INT >= 30) string(MediaStore.Audio.Media.GENRE) else genreBefore30(id)
                 val info = SongInfoRules.analyse(album, albumArtist, folder, yearTag, genreTag, thisYear)
+                val titleTag = string(MediaStore.Audio.Media.TITLE) ?: fileName.substringBeforeLast('.')
+                val artistTag = string(MediaStore.Audio.Media.ARTIST)
+                // A file with no artist tag is often named "Artist - Title".
+                val fromName = if (artistTag == null) SongMatch.fromName(titleTag) else null
                 rows += SongEntity(
                     id = id,
-                    title = string(MediaStore.Audio.Media.TITLE) ?: fileName.substringBeforeLast('.'),
-                    artist = string(MediaStore.Audio.Media.ARTIST),
+                    title = fromName?.second ?: titleTag,
+                    artist = fromName?.first ?: artistTag,
                     album = album,
                     albumArtist = albumArtist,
                     folder = folder,
@@ -196,9 +221,47 @@ class LibraryRepository(
 
     suspend fun setHidden(ids: Collection<String>, hidden: Boolean) = db.songs().setHidden(ids.toLongs(), hidden)
 
-    suspend fun setInfo(ids: Collection<String>, decade: Decade?, genre: String?) {
-        if (decade != null) db.songs().setDecadeOverride(ids.toLongs(), decade.name)
-        if (genre != null) db.songs().setGenreOverride(ids.toLongs(), genre)
+    /** Null leaves that field as it is. */
+    suspend fun setInfo(ids: Collection<String>, decade: InfoChange<Decade>?, genre: InfoChange<String>?) {
+        if (decade != null) db.songs().setDecadeOverride(ids.toLongs(), decade.value?.name)
+        if (genre != null) db.songs().setGenreOverride(ids.toLongs(), genre.value)
+    }
+
+    /** "Right" on a year found online: it stops being listed to check. */
+    suspend fun confirmOnline(ids: Collection<String>) = db.songs().confirmOnline(ids.toLongs())
+
+    // ------------------------------------------------------------------ the owner's song list
+
+    data class ImportResult(val listSongs: Int, val matched: Int, val decadeChanged: Int)
+
+    private suspend fun songListIndex(): Map<String, SongListEntry> =
+        listIndex ?: db.songList().all().associateBy { it.key }.also { listIndex = it }
+
+    /**
+     * Replaces the saved song list with a new one (e.g. playlist.json) and applies it to the songs on the
+     * tablet straight away. The list is kept, so songs added later get their year too.
+     */
+    suspend fun importSongList(open: () -> Reader): ImportResult = scanLock.withLock {
+        withContext(Dispatchers.IO) {
+            val rows = open().use { SongList.read(it) }
+            val entries = SongList.entries(rows, Year.now().value)
+            require(entries.isNotEmpty()) { "No songs with a year or cover were found in that file" }
+            db.songList().replace(entries)
+            val index = entries.associateBy { it.key }
+            listIndex = index
+            var matched = 0
+            var decadeChanged = 0
+            val updates = db.songs().all().mapNotNull { song ->
+                val listed = SongList.find(index, song.artist, song.title)
+                if (listed != null) matched++
+                val updated = song.copy(listYear = listed?.year, listCoverUrl = listed?.coverUrl)
+                if (updated == song) return@mapNotNull null
+                if (song.decadeOverride == null && updated.songYear().decade != song.songYear().decade) decadeChanged++
+                Triple(song.id, listed?.year, listed?.coverUrl)
+            }
+            db.songs().setListInfo(updates)
+            ImportResult(listSongs = rows.size, matched = matched, decadeChanged = decadeChanged)
+        }
     }
 
     suspend fun recordPlay(id: String) {

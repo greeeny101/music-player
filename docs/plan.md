@@ -19,9 +19,9 @@ Target device: the Relndoo T10P (Android 15, 800 × 1280, density 186, 3 GB RAM)
 | Music source | Audio files on the tablet, plus **YouTube / YouTube Music** links and search. No Spotify. |
 | YouTube | **In-app embedded player** in a small video window, queued like any song. It may show ads, because Premium can't be used inside other apps. Search shows only videos that allow embedding. A pasted link that can't be embedded gets an "Open in YouTube" button and is skipped automatically. |
 | YouTube search | Uses a free YouTube Data API key, entered once in Settings (Claude will walk you through getting one). About 100 searches a day. Pasted links don't use any of the allowance. |
-| Mix | **DJ-style faders per decade** (60s … 20s, plus "Unknown"), genre chips (✓ include / ✕ skip) and saved presets. The mix applies to "Everything" or to the chosen playlist. |
+| Mix | **DJ-style faders per decade** (50s … 20s, plus "No year"; anything before 1960 counts as 50s), genre chips (✓ include / ✕ skip) and saved presets. The mix applies to "Everything" or to the chosen playlist. |
 | Song info | Files are tagged inconsistently, so: read tags, then guess from folder names and from other tracks on the same album, then a **"Fix song info" screen** for bulk-setting decade and genre. Fixes are saved in the app's database; music files are never changed. |
-| Queue | Shows the next 10. ✕ removes a song. Requests: Play now / Play next / Add to queue (after other requests, before the random mix). |
+| Queue | Shows the next 10. ✕ removes a song. Requests: Play now / Play next (top of Up Next) / Add to queue (bottom of Up Next; changed 2026-12-19). Requests make Up Next longer instead of pushing random songs out, and are marked **R**. A song already in Up Next isn't added twice: it's marked as a request and, for Play next / Play now, moved up (2026-12-19). |
 | Sound | Peak **limiter** (always on). **Auto-level loudness** (each song measured once in the background). **"Quieter/louder until next song"** buttons. **10-band EQ** for the current song. A **"Remember for this song"** button saves the volume/EQ for next time. These don't apply to YouTube; the YouTube video's own volume still works. No crossfade. |
 | Transfer | **Same Wi-Fi, on demand.** Send a playlist or selected songs to another device running the app. They arrive as a new playlist. A 4-digit pairing code is required. No automatic sync. |
 | Playlist import | **VLC files** (.m3u/.m3u8/.xspf) and **YouTube playlist links**. Songs already on the tablet play from the tablet, the rest from YouTube. Missing songs are only looked up on YouTube just before they play, to save the daily search allowance. |
@@ -154,7 +154,8 @@ The ⋮ menu has: Play now · Play next · Add to queue · Add to playlist · Hi
 5. **YouTube.** API key screen and guide, search, paste link, embedded player in the queue, and the fallback for videos that can't be embedded.
 6. **Playlists.** Create and edit playlists, VLC import, and YouTube playlist import with on-demand lookup of missing songs.
 7. **Transfer.** Discovery, pairing code, send and receive, arriving as a new playlist.
-8. **Release.** Create a signing key (kept outside git, with a backup reminder), build the release APK, publish it on GitHub releases, and install it on the tablet.
+8. **Release.** Create a signing key (kept outside git, with a backup reminder; **done early, 2026-12-19**), build the release APK, publish it on GitHub releases, and install it on the tablet.
+9. **Song list from GitHub** (proposed 2026-12-19, not yet planned). The owner keeps the master song list (playlist.json) in a GitHub repository, and the app fetches updates by itself instead of having them imported by hand. New music on the tablet is already matched against the saved list on every scan; this phase is about keeping the list itself up to date. Plan it with questions first (public or private repository, how often to check, what happens offline, whether staff see when it updated).
 
 Commits: Claude offers a commit at the end of each phase, but only makes it when you say so.
 
