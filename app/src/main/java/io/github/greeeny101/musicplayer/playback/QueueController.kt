@@ -4,6 +4,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import io.github.greeeny101.musicplayer.audio.SoundControl
 import io.github.greeeny101.musicplayer.data.Session
 import io.github.greeeny101.musicplayer.mix.MixEngine
 import io.github.greeeny101.musicplayer.model.MixPreset
@@ -21,7 +22,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlin.math.pow
 
 /**
  * What's playing, what plays next, and the player itself. It lives as long as the app (not a screen),
@@ -31,6 +31,9 @@ import kotlin.math.pow
  * when the next song starts, this moves the queue along and lines up the one after.
  *
  * When the app opens it carries on where it left off ([loadSession]), paused.
+ *
+ * It also tells the sound chain ([SoundControl]) how to treat the song playing and the next one:
+ * their loudness for auto-level, "this song" volume and EQ. A song with a remembered sound starts with it.
  */
 class QueueController(
     scope: CoroutineScope,
@@ -41,6 +44,7 @@ class QueueController(
     /** The "don't repeat a song within" setting. */
     private val noRepeatHours: () -> Int,
     private val onTrackStarted: (Track) -> Unit,
+    private val sound: SoundControl,
     private val engine: MixEngine = MixEngine(),
 ) {
     data class State(
@@ -55,8 +59,13 @@ class QueueController(
         val source: PlaySource = PlaySource.Everything,
         /** The VOLUME fader, 0–1. */
         val volume: Float = 0.7f,
-        /** "Quieter/louder until the next song", in dB. Back to 0 when the song changes. */
+        /**
+         * "Quieter/louder until the next song", in dB (−12 to +6; + can go past full volume). Back to 0, or
+         * to the song's remembered volume, when the song changes.
+         */
         val trimDb: Int = 0,
+        /** The EQ for the song playing, in dB per band; flat or remembered when the song changes. */
+        val eqBands: List<Float> = SoundControl.FLAT,
         /** False until the last session has been put back (the screens show "Loading" until then). */
         val restored: Boolean = false,
     )
@@ -92,7 +101,31 @@ class QueueController(
     }
 
     private fun edit(block: (State) -> State) {
-        _state.value = block(_state.value)
+        val s = block(_state.value)
+        _state.value = s
+        pushSound(s)
+    }
+
+    /** The sound chain only needs the song playing and the next one (the player holds no others). */
+    private fun pushSound(s: State) {
+        val songs = HashMap<String, SoundControl.SongSound>(4)
+        s.current?.let { songs[it.key.toString()] = SoundControl.SongSound(it.track.loudnessLufs, s.trimDb.toFloat(), s.eqBands) }
+        s.upNext.firstOrNull()?.let { next ->
+            val saved = next.track.savedSound
+            songs[next.key.toString()] = SoundControl.SongSound(
+                next.track.loudnessLufs,
+                (saved?.trimDb ?: 0).toFloat(),
+                saved?.eq ?: SoundControl.FLAT,
+            )
+        }
+        sound.songs = songs
+        sound.currentKey = s.current?.key?.toString()
+    }
+
+    /** A song starts with its remembered volume and EQ, or with none. */
+    private fun State.startingSound(): State {
+        val saved = current?.track?.savedSound
+        return copy(trimDb = saved?.trimDb ?: 0, eqBands = saved?.eq ?: SoundControl.FLAT)
     }
 
     // ------------------------------------------------------------------ the player (PlaybackService)
@@ -141,8 +174,7 @@ class QueueController(
             return
         }
         val previous = history.removeLast()
-        edit { it.copy(current = previous, upNext = withoutLastRandom(listOf(current.copy(key = nextKey++)) + it.upNext), trimDb = 0) }
-        applyVolume()
+        edit { it.copy(current = previous, upNext = withoutLastRandom(listOf(current.copy(key = nextKey++)) + it.upNext)).startingSound() }
         loadIntoPlayer(0, s.playing)
     }
 
@@ -208,17 +240,29 @@ class QueueController(
     }
 
     fun setTrim(db: Int) {
-        edit { it.copy(trimDb = db.coerceIn(-12, 6)) }
-        applyVolume()
+        edit { it.copy(trimDb = db.coerceIn(MIN_TRIM_DB, MAX_TRIM_DB)) }
+    }
+
+    fun setEqBand(index: Int, db: Float) {
+        edit { it.copy(eqBands = it.eqBands.toMutableList().also { bands -> bands[index] = db }) }
+    }
+
+    fun setEq(bands: List<Float>) {
+        edit { it.copy(eqBands = bands) }
+    }
+
+    /** Back to normal volume and a flat EQ (after "Forget saved sound"). */
+    fun resetSound() {
+        edit { it.copy(trimDb = 0, eqBands = SoundControl.FLAT) }
     }
 
     /**
-     * The fader is squared so it feels even across its travel, like a mixing desk. Phase 4's sound chain
-     * takes over the "this song" part (and can then boost past full volume).
+     * The fader is squared so it feels even across its travel, like a mixing desk. "This song" volume is
+     * applied in the sound chain instead, which can also turn up (the player's volume can only turn down).
      */
     private fun applyVolume() {
         val s = _state.value
-        player?.volume = (s.volume * s.volume * 10f.pow(s.trimDb / 20f)).coerceIn(0f, 1f)
+        player?.volume = s.volume * s.volume
     }
 
     // ------------------------------------------------------------------ internals
@@ -235,9 +279,8 @@ class QueueController(
             if (history.size > HISTORY_SIZE) history.removeFirst()
         }
         if (_state.value.upNext.isEmpty()) refill(sync = false)
-        edit { it.copy(current = it.upNext.firstOrNull(), upNext = it.upNext.drop(1), trimDb = 0) }
+        edit { it.copy(current = it.upNext.firstOrNull(), upNext = it.upNext.drop(1)).startingSound() }
         refill(sync = false)
-        applyVolume()
     }
 
     private fun loadIntoPlayer(startMs: Long, play: Boolean) {
@@ -350,7 +393,7 @@ class QueueController(
                 source = saved.source,
                 volume = saved.volume,
                 playing = false,
-            )
+            ).startingSound()
         }
         applyVolume()
         if (current == null) {
@@ -490,5 +533,7 @@ class QueueController(
         private const val HISTORY_SIZE = 50
         private const val HOUR_MS = 3_600_000L
         private const val MAX_ERRORS_IN_A_ROW = 5
+        const val MIN_TRIM_DB = -12
+        const val MAX_TRIM_DB = 6
     }
 }

@@ -16,6 +16,8 @@ import io.github.greeeny101.musicplayer.library.DecadeSource
 import io.github.greeeny101.musicplayer.library.SongInfoRules
 import io.github.greeeny101.musicplayer.library.YearSource
 import io.github.greeeny101.musicplayer.model.Decade
+import io.github.greeeny101.musicplayer.model.EQ_BAND_LABELS
+import io.github.greeeny101.musicplayer.model.SavedSound
 import io.github.greeeny101.musicplayer.model.Track
 import kotlinx.coroutines.flow.Flow
 
@@ -65,6 +67,22 @@ data class SongEntity(
     val onlineCheckedAt: Long? = null,
     /** Staff confirmed the year found online ("Right" in Fix song info). */
     @ColumnInfo(defaultValue = "0") val onlineConfirmed: Boolean = false,
+
+    // Measured from the file for auto-level (phase 4); measured again if the file changes.
+    val loudnessLufs: Float? = null,
+    val peakDb: Float? = null,
+    /** When it was measured. Set with no loudness when the file couldn't be measured, so it isn't tried again. */
+    val loudnessCheckedAt: Long? = null,
+
+    // "Remember for this song": the "this song" volume and the EQ (10 values in dB, comma-separated).
+    val savedTrimDb: Int? = null,
+    val savedEq: String? = null,
+
+    /**
+     * When the file stopped being in Android's list (e.g. its SD card is out); null while it's there.
+     * Missing songs are kept, hidden everywhere, for 90 days in case they come back (see ScanPlan).
+     */
+    val missingSince: Long? = null,
 ) {
     /** The year and decade the app uses, from the file, the song list and the online lookup. */
     fun songYear() = SongInfoRules.choose(
@@ -107,17 +125,33 @@ fun SongEntity.toTrack(): Track {
         coverUrl = listCoverUrl,
         foundOnlineToCheck = chosen.source == YearSource.ONLINE && !onlineConfirmed && decadeOverride == null,
         inSongList = listYear != null || listCoverUrl != null,
+        loudnessLufs = loudnessLufs,
+        loudnessMeasured = loudnessCheckedAt != null,
+        savedSound = savedTrimDb?.let { SavedSound(it, decodeEq(savedEq)) },
     )
 }
+
+/** The saved EQ as stored: "0,0,1.5,…"; anything unreadable counts as flat. */
+fun encodeEq(bands: List<Float>): String = bands.joinToString(",")
+
+fun decodeEq(text: String?): List<Float> {
+    val values = text?.split(',')?.map { it.toFloatOrNull() ?: 0f }.orEmpty()
+    return List(EQ_BAND_LABELS.size) { values.getOrElse(it) { 0f } }
+}
+
+/** One song's measurement; [lufs] and [peakDb] are null when it couldn't be measured. */
+data class LoudnessResult(val id: Long, val lufs: Float?, val peakDb: Float?, val at: Long)
 
 /** Tolerant of decade names it doesn't know. */
 private fun decadeNamed(name: String): Decade? = Decade.entries.find { it.name == name }
 
 @Dao
 abstract class SongDao {
-    @Query("SELECT * FROM songs ORDER BY title COLLATE NOCASE")
+    /** The songs that are on the tablet now (not missing). */
+    @Query("SELECT * FROM songs WHERE missingSince IS NULL ORDER BY title COLLATE NOCASE")
     abstract fun observeAll(): Flow<List<SongEntity>>
 
+    /** Every saved song, including missing ones. */
     @Query("SELECT * FROM songs")
     abstract suspend fun all(): List<SongEntity>
 
@@ -154,6 +188,19 @@ abstract class SongDao {
     @Query("UPDATE songs SET playCount = playCount + 1, lastPlayedAt = :at WHERE id = :id")
     abstract suspend fun recordPlay(id: Long, at: Long)
 
+    @Query("UPDATE songs SET loudnessLufs = :lufs, peakDb = :peak, loudnessCheckedAt = :at WHERE id = :id")
+    abstract suspend fun setLoudness(id: Long, lufs: Float?, peak: Float?, at: Long)
+
+    /** Several measurements in one go, so the library (and every screen showing it) updates once. */
+    @Transaction
+    open suspend fun setLoudness(results: List<LoudnessResult>) {
+        results.forEach { setLoudness(it.id, it.lufs, it.peakDb, it.at) }
+    }
+
+    /** Null [trimDb] forgets the saved sound. */
+    @Query("UPDATE songs SET savedTrimDb = :trimDb, savedEq = :eq WHERE id = :id")
+    abstract suspend fun setSavedSound(id: Long, trimDb: Int?, eq: String?)
+
     /** Applies a scan in one go, so the library never shows half a scan. [moved] maps old ids to new ones. */
     @Transaction
     open suspend fun applyScan(changed: List<SongEntity>, gone: List<Long>, moved: Map<Long, Long> = emptyMap()) {
@@ -176,9 +223,9 @@ abstract class SongDao {
         PresetEntity::class,
         SongListEntry::class,
     ],
-    version = 2,
+    version = 4,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun songs(): SongDao

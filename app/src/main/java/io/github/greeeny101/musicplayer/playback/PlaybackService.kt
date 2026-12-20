@@ -1,18 +1,23 @@
 package io.github.greeeny101.musicplayer.playback
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import io.github.greeeny101.musicplayer.MainActivity
 import io.github.greeeny101.musicplayer.MusicPlayerApplication
 import io.github.greeeny101.musicplayer.R
+import io.github.greeeny101.musicplayer.audio.SoundProcessor
 
 /**
  * Plays the music in the background, so it carries on when staff switch apps or the screen turns off.
@@ -23,13 +28,24 @@ class PlaybackService : MediaSessionService() {
 
     private var session: MediaSession? = null
 
-    private val queue: QueueController get() = (application as MusicPlayerApplication).container.queue
+    private val container get() = (application as MusicPlayerApplication).container
+    private val queue: QueueController get() = container.queue
 
-    // The notification's small icon is set through a Media3 call marked as "may change in later versions".
+    // The notification's small icon and the audio sink are set through Media3 calls marked as
+    // "may change in later versions".
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
-        val player = ExoPlayer.Builder(this)
+        val sound = container.sound
+        // The sound chain (auto-level, this-song volume, EQ, limiter) sits in the player's audio path.
+        val renderers = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
+            ): AudioSink = DefaultAudioSink.Builder(context).setAudioProcessors(arrayOf(SoundProcessor(sound))).build()
+        }
+        val player = ExoPlayer.Builder(this, renderers)
             // Pause when another app starts playing sound, and when Bluetooth speakers or headphones disconnect
             // (so music doesn't suddenly come out of the tablet's own speaker).
             .setAudioAttributes(

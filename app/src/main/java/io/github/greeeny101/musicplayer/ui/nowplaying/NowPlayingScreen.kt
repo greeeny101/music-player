@@ -1,5 +1,6 @@
 package io.github.greeeny101.musicplayer.ui.nowplaying
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -171,7 +172,7 @@ private fun DeckPanel(vm: AppViewModel, onOpenSound: () -> Unit) {
                 Text("EQ")
             }
             Spacer(Modifier.width(16.dp))
-            LimiterIndicator(active = !isYouTube)
+            LimiterIndicator(active = !isYouTube, working = vm.limiterWorking)
         }
     }
 }
@@ -251,17 +252,36 @@ private fun ThisSongTrim(trimDb: Int, enabled: Boolean, onNudge: (Int) -> Unit) 
     }
 }
 
+/** Always on for songs on the tablet; the light glows while the limiter is turning peaks down (decided 2026-12-19). */
 @Composable
-private fun LimiterIndicator(active: Boolean) {
+private fun LimiterIndicator(active: Boolean, working: Boolean) {
     val colors = MaterialTheme.colorScheme
+    val lit = active && working
+    val dot by animateColorAsState(
+        when {
+            !active -> colors.outline
+            lit -> colors.secondary
+            else -> colors.secondary.copy(alpha = 0.45f)
+        },
+        label = "limiter light",
+    )
+    val glow by animateColorAsState(if (lit) colors.secondary.copy(alpha = 0.35f) else Color.Transparent, label = "limiter glow")
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier
-                .size(10.dp)
-                .clip(CircleShape)
-                .background(if (active) colors.secondary else colors.outline),
-        )
-        Spacer(Modifier.width(6.dp))
+        Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .background(glow),
+            )
+            Box(
+                Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(dot),
+            )
+        }
+        Spacer(Modifier.width(4.dp))
         Text(
             if (active) "Limiter\non" else "No limiter\non YouTube",
             style = MaterialTheme.typography.labelMedium,

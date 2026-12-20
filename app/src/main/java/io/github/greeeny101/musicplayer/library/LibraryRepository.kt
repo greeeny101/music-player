@@ -14,11 +14,14 @@ import android.os.Looper
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import io.github.greeeny101.musicplayer.data.AppDatabase
+import io.github.greeeny101.musicplayer.data.LoudnessResult
 import io.github.greeeny101.musicplayer.data.SongEntity
+import io.github.greeeny101.musicplayer.data.encodeEq
 import io.github.greeeny101.musicplayer.data.SongListEntry
 import io.github.greeeny101.musicplayer.data.toTrack
 import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.InfoChange
+import io.github.greeeny101.musicplayer.model.SavedSound
 import io.github.greeeny101.musicplayer.model.Track
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +44,8 @@ import java.time.Year
 /**
  * The songs on this tablet. Android keeps a list of every audio file (its "media list"); this reads it,
  * works out decade and genre with [SongInfoRules], and saves the result with anything set in the app
- * (hidden, fixed decade or genre, play counts). It rescans by itself when songs are added or removed.
+ * (hidden, fixed decade or genre, play counts, remembered sound, loudness). It rescans by itself when
+ * songs are added or removed. Songs that disappear are kept, hidden, for a while ([ScanPlan]).
  */
 class LibraryRepository(
     private val context: Context,
@@ -111,32 +115,9 @@ class LibraryRepository(
             withContext(Dispatchers.IO) {
                 val found = readMediaList()
                 val saved = db.songs().all().associateBy { it.id }
-                val foundIds = found.mapTo(HashSet()) { it.id }
-                // Android sometimes gives a file a new id (e.g. copied over again): match those by where the file is.
-                val goneByPath = saved.values.filter { it.id !in foundIds }.associateBy { it.folder + it.fileName }
-                val moved = HashMap<Long, Long>()
                 val index = songListIndex()
-                val changed = found.mapNotNull { row ->
-                    val old = saved[row.id] ?: goneByPath[row.folder + row.fileName]?.also { moved[it.id] = row.id }
-                    val listed = SongList.find(index, row.artist, row.title)
-                    // Keep what was set in the app or found online; refresh everything that comes from the file.
-                    val merged = row.copy(
-                        decadeOverride = old?.decadeOverride,
-                        genreOverride = old?.genreOverride,
-                        hidden = old?.hidden ?: false,
-                        playCount = old?.playCount ?: 0,
-                        lastPlayedAt = old?.lastPlayedAt,
-                        listYear = listed?.year,
-                        listCoverUrl = listed?.coverUrl,
-                        onlineYear = old?.onlineYear,
-                        onlineStatus = old?.onlineStatus,
-                        onlineCheckedAt = old?.onlineCheckedAt,
-                        onlineConfirmed = old?.onlineConfirmed ?: false,
-                    )
-                    merged.takeIf { it != saved[row.id] }
-                }
-                val gone = saved.keys - foundIds
-                if (changed.isNotEmpty() || gone.isNotEmpty()) db.songs().applyScan(changed, gone.toList(), moved)
+                val plan = ScanPlan.plan(found, saved, { SongList.find(index, it.artist, it.title) }, System.currentTimeMillis())
+                if (plan.changed.isNotEmpty() || plan.gone.isNotEmpty()) db.songs().applyScan(plan.changed, plan.gone, plan.moved)
             }
         } finally {
             _scanning.value = false
@@ -263,6 +244,14 @@ class LibraryRepository(
             ImportResult(listSongs = rows.size, matched = matched, decadeChanged = decadeChanged)
         }
     }
+
+    /** "Remember for this song"; null forgets it. */
+    suspend fun setSavedSound(id: String, sound: SavedSound?) {
+        val songId = id.toLongOrNull() ?: return
+        db.songs().setSavedSound(songId, sound?.trimDb, sound?.eq?.let(::encodeEq))
+    }
+
+    suspend fun saveLoudness(results: List<LoudnessResult>) = db.songs().setLoudness(results)
 
     suspend fun recordPlay(id: String) {
         id.toLongOrNull()?.let { db.songs().recordPlay(it, System.currentTimeMillis()) }

@@ -106,7 +106,7 @@ class OnlineLookup(
     }
 
     private fun due(song: SongEntity): Boolean {
-        if (!song.needsLookup || song.artist.isNullOrBlank()) return false
+        if (!song.needsLookup || song.artist.isNullOrBlank() || song.missingSince != null) return false
         return when (song.onlineStatus) {
             null -> true
             SongEntity.ONLINE_NOT_FOUND -> System.currentTimeMillis() - (song.onlineCheckedAt ?: 0) > RETRY_NOT_FOUND_MS

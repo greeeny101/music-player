@@ -116,7 +116,7 @@ The ⋮ menu has: Play now · Play next · Add to queue · Add to playlist · Hi
 **Stack:** Kotlin, Jetpack Compose + Material 3, a single activity, MVVM (ViewModel + StateFlow), Navigation Compose and Gradle Kotlin DSL with `gradle/libs.versions.toml`. Dependencies are wired by hand through an `AppContainer` (no Hilt). minSdk 29 (Android 10), targetSdk 36, compileSdk 37 (already installed). App ID `io.github.greeeny101.musicplayer`. Locked to landscape (`sensorLandscape`). Use the latest stable AGP/Gradle that supports compileSdk 37, building with Android Studio's bundled JDK.
 
 **Dependencies:**
-- **AndroidX:** Media3 (ExoPlayer + session), Room, DataStore, WorkManager, Navigation, Lifecycle
+- **AndroidX:** Media3 (ExoPlayer + session), Room, DataStore, Navigation, Lifecycle (WorkManager dropped 2026-12-19: loudness measuring runs inside the app)
 - **Coil:** artwork loading, with a small memory cache because the tablet has 3 GB RAM
 - **Ktor:** a CIO server for receiving transfers (also the future web remote), and a client for the YouTube API and sending transfers, with kotlinx.serialization
 - **`android-youtube-player` core (PierfrancescoSoffritti):** use v13 or later, which includes the 2025 fix for the referrer YouTube now requires. Check the latest release at scaffold time.
@@ -135,7 +135,7 @@ The ⋮ menu has: Play now · Play next · Add to queue · Add to playlist · Hi
   - `GainProcessor`: loudness auto-level, plus "this song" and remembered adjustments
   - `EqualizerProcessor`: 10 peaking filters
   - `LimiterProcessor`: lookahead peak limiter, ceiling −1 dBFS
-  - `LoudnessAnalyzer`, run by a WorkManager job: decodes with MediaExtractor/MediaCodec and measures loudness the standard broadcast way (BS.1770, K-weighted). The default target is close to YouTube's level, so switching between local songs and YouTube doesn't jump in volume.
+  - `LoudnessAnalyzer`, run inside the app at low priority (the song playing and the next one first): decodes with MediaExtractor/MediaCodec and measures loudness the standard broadcast way (BS.1770, K-weighted). The default target is close to YouTube's level, so switching between local songs and YouTube doesn't jump in volume.
 - `youtube/`:
   - `YouTubeApi.kt`: search with `videoEmbeddable=true`, embeddable check on video details, YouTube playlist items, and oEmbed for titles of pasted links (no API key needed)
   - `YouTubeUrl.kt`: parses video and playlist links

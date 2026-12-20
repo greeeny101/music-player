@@ -3,9 +3,12 @@ package io.github.greeeny101.musicplayer.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import io.github.greeeny101.musicplayer.audio.Limiter
+import io.github.greeeny101.musicplayer.audio.SoundControl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -17,7 +20,7 @@ import java.util.Base64
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
 
-/** Settings saved on the tablet. More move here from the prototype in later phases. */
+/** Settings saved on the tablet. The YouTube key and device name move here in their phases. */
 data class SavedSettings(
     val darkTheme: Boolean = true,
     /** Null while the owner PIN is still the starting one, [DEFAULT_PIN]. */
@@ -25,6 +28,10 @@ data class SavedSettings(
     val pinSalt: String? = null,
     /** A song doesn't play again within this many hours (Settings, default 3). */
     val noRepeatHours: Int = DEFAULT_NO_REPEAT_HOURS,
+    /** Auto-level brings songs to this loudness. */
+    val loudnessTargetLufs: Float = SoundControl.DEFAULT_TARGET_LUFS,
+    /** The limiter keeps peaks at or below this. */
+    val limiterCeilingDb: Float = Limiter.DEFAULT_CEILING_DB,
 ) {
     /** True while 0000 still unlocks, including when the owner sets 0000 again. */
     val pinIsDefault: Boolean get() = pinMatches(DEFAULT_PIN)
@@ -45,6 +52,8 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
     private val pinHashKey = stringPreferencesKey("pin_hash")
     private val pinSaltKey = stringPreferencesKey("pin_salt")
     private val noRepeatKey = intPreferencesKey("no_repeat_hours")
+    private val loudnessTargetKey = floatPreferencesKey("loudness_target_lufs")
+    private val limiterCeilingKey = floatPreferencesKey("limiter_ceiling_db")
 
     /** Null until loaded from storage, so a changed PIN is never mistaken for the starting one. */
     val settings: StateFlow<SavedSettings?> = context.settingsDataStore.data
@@ -54,6 +63,8 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
                 pinHash = prefs[pinHashKey],
                 pinSalt = prefs[pinSaltKey],
                 noRepeatHours = prefs[noRepeatKey] ?: SavedSettings.DEFAULT_NO_REPEAT_HOURS,
+                loudnessTargetLufs = prefs[loudnessTargetKey] ?: SoundControl.DEFAULT_TARGET_LUFS,
+                limiterCeilingDb = prefs[limiterCeilingKey] ?: Limiter.DEFAULT_CEILING_DB,
             )
         }
         .stateIn(scope, SharingStarted.Eagerly, null)
@@ -64,6 +75,14 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
 
     suspend fun setNoRepeatHours(hours: Int) {
         context.settingsDataStore.edit { it[noRepeatKey] = hours.coerceIn(1, 8) }
+    }
+
+    suspend fun setLoudnessTarget(lufs: Float) {
+        context.settingsDataStore.edit { it[loudnessTargetKey] = lufs.coerceIn(-20f, -10f) }
+    }
+
+    suspend fun setLimiterCeiling(db: Float) {
+        context.settingsDataStore.edit { it[limiterCeilingKey] = db.coerceIn(-3f, 0f) }
     }
 
     /** Only a salted hash is saved, never the PIN itself. */

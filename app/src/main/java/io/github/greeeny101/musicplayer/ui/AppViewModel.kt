@@ -13,19 +13,24 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import io.github.greeeny101.musicplayer.MusicPlayerApplication
+import io.github.greeeny101.musicplayer.audio.Equalizer
+import io.github.greeeny101.musicplayer.audio.Limiter
+import io.github.greeeny101.musicplayer.audio.LoudnessScanner
+import io.github.greeeny101.musicplayer.audio.SoundControl
 import io.github.greeeny101.musicplayer.data.SavedSettings
 import io.github.greeeny101.musicplayer.library.OnlineLookup
 import io.github.greeeny101.musicplayer.model.Decade
-import io.github.greeeny101.musicplayer.model.EQ_BAND_LABELS
 import io.github.greeeny101.musicplayer.model.InfoChange
 import io.github.greeeny101.musicplayer.model.MixPreset
 import io.github.greeeny101.musicplayer.model.MixSettings
 import io.github.greeeny101.musicplayer.model.PlaySource
 import io.github.greeeny101.musicplayer.model.Playlist
 import io.github.greeeny101.musicplayer.model.QueueItem
+import io.github.greeeny101.musicplayer.model.SavedSound
 import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.model.TrackSource
 import io.github.greeeny101.musicplayer.model.YouTubeResult
+import io.github.greeeny101.musicplayer.model.formatDb
 import io.github.greeeny101.musicplayer.playback.PlaybackService
 import io.github.greeeny101.musicplayer.playback.QueueController
 import io.github.greeeny101.musicplayer.playback.Requests
@@ -36,7 +41,10 @@ import kotlin.math.roundToInt
 
 data class PinRequest(val reason: String, val onUnlocked: () -> Unit)
 
-/** The Settings screen's values. Saved since phase 3: no-repeat hours. The rest start working in later phases. */
+/**
+ * The Settings screen's values. Saved: no-repeat hours (phase 3), loudness target and limiter ceiling
+ * (phase 4). The YouTube key and device name start working in phases 5 and 7.
+ */
 data class SettingsState(
     val youTubeApiKey: String = "",
     val loudnessTargetLufs: Float = -14f,
@@ -58,8 +66,9 @@ data class DeleteRequest(val ids: Set<String>, val intentSender: IntentSender)
 /**
  * What the screens show and do. Real: the library, playback, Up Next, the mix and presets, playlists,
  * hiding, song info (with the owner's song list and the online lookup), deleting and the owner PIN
- * (see [QueueController] and the repositories in AppContainer). Still made up: YouTube (phase 5),
- * the sound chain and EQ (phase 4), importing playlists (phase 6) and sending songs (phase 7).
+ * (see [QueueController] and the repositories in AppContainer), and the sound: auto-level, this-song
+ * volume, EQ, limiter and remembered sounds. Still made up: YouTube (phase 5), importing playlists
+ * (phase 6) and sending songs (phase 7).
  */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -133,10 +142,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val presetName: String? get() = qs.presetName
     val presetEdited: Boolean get() = qs.presetEdited
 
-    // EQ (phase 4: the sliders don't change the sound yet)
-    var eqBands by mutableStateOf(flatEq())
+    // Sound
+    val eqBands: List<Float> get() = qs.eqBands
+
+    /** The song playing has a remembered sound, and it's what's playing now (the SAVED SOUND tag). */
+    val usingRememberedSound: Boolean
+        get() = current?.track?.savedSound?.let { it == SavedSound(songTrimDb, eqBands) } ?: false
+    val hasSavedSound: Boolean get() = current?.track?.savedSound != null
+
+    /** The limiter is turning peaks down right now (the "Limiter on" light glows). */
+    var limiterWorking by mutableStateOf(false)
         private set
-    val usingRememberedSound: Boolean = false
+    var loudnessProgress by mutableStateOf(LoudnessScanner.Progress())
+        private set
+    private var measuringId by mutableStateOf<String?>(null)
 
     // YouTube (made up until phase 5)
     var youTubeQuery by mutableStateOf("")
@@ -149,7 +168,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // Settings (partly made up) and transfers (made up)
     private var madeUpSettings by mutableStateOf(SettingsState())
     val settings: SettingsState
-        get() = madeUpSettings.copy(noRepeatHours = saved?.noRepeatHours ?: SavedSettings.DEFAULT_NO_REPEAT_HOURS)
+        get() = madeUpSettings.copy(
+            noRepeatHours = saved?.noRepeatHours ?: SavedSettings.DEFAULT_NO_REPEAT_HOURS,
+            loudnessTargetLufs = saved?.loudnessTargetLufs ?: SoundControl.DEFAULT_TARGET_LUFS,
+            limiterCeilingDb = saved?.limiterCeilingDb ?: Limiter.DEFAULT_CEILING_DB,
+        )
     var transfer by mutableStateOf<TransferProgress?>(null)
         private set
     val otherDevices = FakeData.otherDevices
@@ -166,14 +189,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     ).buildAsync()
 
     init {
+        viewModelScope.launch { queue.state.collect { qs = it } }
+        viewModelScope.launch { container.loudness.progress.collect { loudnessProgress = it } }
+        viewModelScope.launch { container.loudness.measuring.collect { measuringId = it } }
         viewModelScope.launch {
-            var lastKey: Long? = null
-            queue.state.collect {
-                qs = it
-                if (it.current?.key != lastKey) {
-                    lastKey = it.current?.key
-                    eqBands = flatEq()
-                }
+            while (true) {
+                limiterWorking = container.sound.takeLimiting()
+                delay(150)
             }
         }
         viewModelScope.launch { queue.messages.collect { message = it } }
@@ -237,6 +259,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (hasMusicPermission) {
             container.library.start()
             container.lookup.start()
+            container.loudness.start()
         }
     }
 
@@ -467,17 +490,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setTrim(db: Int) = queue.setTrim(db)
 
     fun setEqBand(index: Int, db: Float) {
-        val snapped = ((db * 2).roundToInt() / 2f).coerceIn(-12f, 12f)
-        eqBands = eqBands.toMutableList().also { it[index] = snapped }
+        val snapped = ((db * 2).roundToInt() / 2f).coerceIn(-Equalizer.MAX_DB, Equalizer.MAX_DB)
+        if (snapped != eqBands[index]) queue.setEqBand(index, snapped)
     }
 
-    fun applyEqPreset(values: List<Float>) {
-        eqBands = values
-    }
+    fun applyEqPreset(values: List<Float>) = queue.setEq(values)
 
+    /** Next time this song plays, it starts with this volume and EQ. Anyone can do it (decided 2026-12-19). */
     fun rememberSoundForSong() {
-        message = "Remembering the sound for a song comes in phase 4"
+        val track = current?.track?.takeUnless { it.isYouTube } ?: return
+        val sound = SavedSound(songTrimDb, eqBands)
+        viewModelScope.launch { container.library.setSavedSound(track.id, sound) }
+        message = "\"${track.title}\" will always start with this volume and EQ"
     }
+
+    /** Forgets the remembered sound and puts this song back to normal straight away. */
+    fun forgetSoundForSong() {
+        val track = current?.track ?: return
+        viewModelScope.launch { container.library.setSavedSound(track.id, null) }
+        queue.resetSound()
+        message = "\"${track.title}\" is back to its normal sound"
+    }
+
+    /** What auto-level is doing to the song playing, for the This song panel. */
+    val autoLevelText: String
+        get() {
+            val track = current?.track ?: return ""
+            val lufs = track.loudnessLufs
+            return when {
+                lufs != null -> {
+                    val db = SoundControl.levelDb(lufs, settings.loudnessTargetLufs)
+                    val capped = db >= SoundControl.MAX_BOOST_DB
+                    "Auto-level: ${formatDb(db)} dB" + if (capped) " (the most it turns up)" else ""
+                }
+                track.loudnessMeasured -> "Auto-level: off (this song couldn't be measured)"
+                measuringId == track.id -> "Auto-level: measuring this song…"
+                else -> "Auto-level: not measured yet"
+            }
+        }
 
     // ---------------------------------------------------------------- library
 
@@ -658,8 +708,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- settings and transfers (made up)
 
     fun updateSettings(newSettings: SettingsState) {
-        if (newSettings.noRepeatHours != settings.noRepeatHours) {
-            viewModelScope.launch { container.settings.setNoRepeatHours(newSettings.noRepeatHours) }
+        val old = settings
+        viewModelScope.launch {
+            if (newSettings.noRepeatHours != old.noRepeatHours) container.settings.setNoRepeatHours(newSettings.noRepeatHours)
+            if (newSettings.loudnessTargetLufs != old.loudnessTargetLufs) {
+                container.settings.setLoudnessTarget(newSettings.loudnessTargetLufs)
+            }
+            if (newSettings.limiterCeilingDb != old.limiterCeilingDb) container.settings.setLimiterCeiling(newSettings.limiterCeilingDb)
         }
         madeUpSettings = newSettings
     }
@@ -681,14 +736,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private const val UNLOCK_MILLIS = 5 * 60 * 1000L
 
         val EQ_PRESETS: Map<String, List<Float>> = linkedMapOf(
-            "Flat" to flatEq(),
+            "Flat" to SoundControl.FLAT,
             "More bass" to listOf(6f, 5f, 4f, 2f, 0f, 0f, 0f, 0f, 0f, 0f),
             "Less bass" to listOf(-6f, -5f, -3f, -1f, 0f, 0f, 0f, 0f, 0f, 0f),
             "Less harsh" to listOf(0f, 0f, 0f, 0f, 0f, -1f, -3f, -4f, -3f, -2f),
             "More vocals" to listOf(-2f, -1f, 0f, 1f, 2f, 3f, 3f, 2f, 0f, 0f),
         )
-
-        private fun flatEq() = List(EQ_BAND_LABELS.size) { 0f }
 
         private fun songs(count: Int) = if (count == 1) "1 song" else "$count songs"
 

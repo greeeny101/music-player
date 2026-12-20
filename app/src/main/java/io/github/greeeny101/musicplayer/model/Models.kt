@@ -62,6 +62,12 @@ data class Track(
     val foundOnlineToCheck: Boolean = false,
     /** The owner's song list has this song (its year, cover or both). */
     val inSongList: Boolean = false,
+    /** How loud the song is, in LUFS, for auto-level. Null until measured, or when it couldn't be. */
+    val loudnessLufs: Float? = null,
+    /** Measuring has been done (or tried: then [loudnessLufs] stays null and the song plays as it is). */
+    val loudnessMeasured: Boolean = false,
+    /** "Remember for this song": the volume and EQ it starts with. */
+    val savedSound: SavedSound? = null,
 ) {
     val decade: Decade get() = decadeOverride ?: guessedDecade ?: Decade.of(year)
     val effectiveGenre: String? get() = genreOverride ?: genre
@@ -69,14 +75,17 @@ data class Track(
     val needsInfo: Boolean get() = !isYouTube && (decade == Decade.UNKNOWN || effectiveGenre == null)
 }
 
-/** One entry in Up Next. [key] is unique even when the same song is queued twice. */
 /**
  * A change to a song's decade or genre made in the app: [value] sets it, null goes back to what the app
  * works out by itself ("Automatic").
  */
 data class InfoChange<T : Any>(val value: T?)
 
+/** One entry in Up Next. [key] is unique even when the same song is queued twice. */
 data class QueueItem(val key: Long, val track: Track, val isRequest: Boolean)
+
+/** A song's remembered sound: "this song" volume in dB and one EQ value in dB per band. */
+data class SavedSound(val trimDb: Int, val eq: List<Float>)
 
 data class Playlist(
     val id: String,

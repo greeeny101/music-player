@@ -2,6 +2,7 @@ package io.github.greeeny101.musicplayer.ui.nowplaying
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
@@ -9,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.greeeny101.musicplayer.model.EQ_BAND_LABELS
 import io.github.greeeny101.musicplayer.model.formatDb
@@ -17,7 +19,10 @@ import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.components.PanelDialog
 import io.github.greeeny101.musicplayer.ui.components.VerticalFader
 
-/** Volume and 10-band EQ for the song that's playing now. */
+/**
+ * Volume and 10-band EQ for the song playing now, how much auto-level changed it, and "Remember for
+ * this song" (anyone can save or forget a song's sound; decided 2026-12-19).
+ */
 @Composable
 fun SoundPanel(vm: AppViewModel, onDismiss: () -> Unit) {
     val track = vm.current?.track
@@ -38,14 +43,16 @@ fun SoundPanel(vm: AppViewModel, onDismiss: () -> Unit) {
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Volume", style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(72.dp))
-            listOf(-6, -3, 0, 3).forEach { db ->
+            listOf(-6, -3, 0, 3, 6).forEach { db ->
                 FilterChip(selected = vm.songTrimDb == db, onClick = { vm.setTrim(db) }, label = { Text(formatTrim(db)) })
             }
             Spacer(Modifier.weight(1f))
             Text(
-                "Resets at the next song unless you tap Remember",
-                style = MaterialTheme.typography.bodySmall,
+                vm.autoLevelText,
+                style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
 
@@ -86,19 +93,30 @@ fun SoundPanel(vm: AppViewModel, onDismiss: () -> Unit) {
             }
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = vm::rememberSoundForSong) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = vm::rememberSoundForSong, enabled = !vm.usingRememberedSound) {
                 Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Remember for this song")
+                Text("Remember for this song", maxLines = 1)
+            }
+            if (vm.hasSavedSound) {
+                OutlinedButton(onClick = vm::forgetSoundForSong) {
+                    Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Forget saved sound", maxLines = 1)
+                }
             }
             Text(
-                "Test version: the volume buttons work; the EQ and Remember start working in phase 4.",
+                when {
+                    vm.usingRememberedSound -> "This song always starts with this sound"
+                    vm.hasSavedSound -> "Changed from the saved sound: tap Remember to keep it"
+                    else -> "Resets at the next song unless you tap Remember"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 8.dp),
             )
             TextButton(onClick = onDismiss) { Text("Close") }
         }

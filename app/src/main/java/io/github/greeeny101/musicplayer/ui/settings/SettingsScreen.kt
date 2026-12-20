@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import io.github.greeeny101.musicplayer.audio.LoudnessScanner
 import io.github.greeeny101.musicplayer.model.formatDb
 import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.pin.PinDialog
@@ -83,6 +84,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     onChange = { vm.updateSettings(s.copy(limiterCeilingDb = (it * 2).roundToInt() / 2f)) },
                 )
                 Hint("The limiter stops peaks going above this, so loud songs don't distort the speakers.")
+                MeasuringProgress(vm.loudnessProgress)
             }
             SettingsPanel("Mix", Icons.Filled.Tune) {
                 LabeledSlider(
@@ -141,8 +143,8 @@ fun SettingsScreen(vm: AppViewModel) {
             }
             SettingsPanel("About", Icons.Filled.Info) {
                 Text(
-                    "MusicPlayer 0.3.0, test version. Playing your songs, the mix, presets and playlists work. Still to come: " +
-                        "the sound settings above (phase 4), YouTube (phase 5), importing playlists (phase 6) and transfers (phase 7).",
+                    "MusicPlayer 0.4.0, test version. Playing your songs, the mix, presets, playlists and the sound " +
+                        "settings work. Still to come: YouTube (phase 5), importing playlists (phase 6) and transfers (phase 7).",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -189,6 +191,32 @@ private fun LabeledSlider(
         }
         Slider(value = value, onValueChange = onChange, valueRange = range, steps = steps)
     }
+}
+
+/** Each song is measured once, in the background, for auto-level. */
+@Composable
+private fun MeasuringProgress(p: LoudnessScanner.Progress) {
+    if (p.total == 0) return
+    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+    Text(
+        if (p.done) {
+            "All ${p.total} songs are measured for auto-level."
+        } else {
+            "Measuring songs for auto-level: ${p.measured} of ${p.total} done" +
+                (p.msLeft?.let { " · about ${minutes(it)} left" } ?: "")
+        },
+        style = MaterialTheme.typography.bodyLarge,
+    )
+    if (!p.done) {
+        LinearProgressIndicator(progress = { p.measured / p.total.toFloat() }, modifier = Modifier.fillMaxWidth())
+        Hint("It runs while the app is open, even during music, and makes no sound. Songs not measured yet play as they are.")
+    }
+    if (p.failed > 0) Hint("${p.failed} couldn't be measured, so they play as they are.")
+}
+
+private fun minutes(ms: Long): String {
+    val min = (ms / 60_000.0).roundToInt()
+    return if (min < 1) "less than a minute" else "$min min"
 }
 
 @Composable

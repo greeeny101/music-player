@@ -2,6 +2,8 @@ package io.github.greeeny101.musicplayer
 
 import android.app.Application
 import androidx.room.Room
+import io.github.greeeny101.musicplayer.audio.LoudnessScanner
+import io.github.greeeny101.musicplayer.audio.SoundControl
 import io.github.greeeny101.musicplayer.data.AppDatabase
 import io.github.greeeny101.musicplayer.data.CoverStore
 import io.github.greeeny101.musicplayer.data.Http
@@ -16,6 +18,7 @@ import io.github.greeeny101.musicplayer.playback.QueueController
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
 class MusicPlayerApplication : Application() {
@@ -40,6 +43,8 @@ class AppContainer(app: Application) {
     val presets = PresetRepository(database, scope)
     val lookup = OnlineLookup(database, http, scope, library.songs)
     val covers = CoverStore(app, http)
+    /** Shared by the queue (main thread) and the player's sound chain (audio thread). */
+    val sound = SoundControl()
 
     val queue = QueueController(
         scope = scope,
@@ -49,9 +54,17 @@ class AppContainer(app: Application) {
         loadSession = { session.load() },
         noRepeatHours = { settings.settings.value?.noRepeatHours ?: SavedSettings.DEFAULT_NO_REPEAT_HOURS },
         onTrackStarted = { track -> scope.launch { library.recordPlay(track.id) } },
+        sound = sound,
     )
+    val loudness = LoudnessScanner(app, library, scope, library.songs, queue.state)
 
     init {
+        scope.launch {
+            settings.settings.filterNotNull().collect {
+                sound.targetLufs = it.loudnessTargetLufs
+                sound.ceilingDb = it.limiterCeilingDb
+            }
+        }
         scope.launch { presets.addStartingPresets(session) }
         // Save where the music is, so the app carries on from there: soon after any change,
         // and every 15 seconds while playing (for how far into the song it is).

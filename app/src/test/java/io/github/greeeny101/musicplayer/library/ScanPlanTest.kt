@@ -1,0 +1,98 @@
+package io.github.greeeny101.musicplayer.library
+
+import io.github.greeeny101.musicplayer.data.SongEntity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ScanPlanTest {
+
+    private val day = 24L * 60 * 60 * 1000
+    private val now = 1_000 * day
+
+    /** A song as Android lists it (nothing set in the app). */
+    private fun listed(id: Long, file: String = "song$id.mp3", folder: String = "Music/Card/", size: Long = 5_000_000) =
+        SongEntity(
+            id = id, title = "Song $id", artist = "Artist", album = null, albumArtist = null,
+            folder = folder, fileName = file, durationMs = 200_000, sizeBytes = size, dateModified = 100,
+            yearTag = null, genreTag = null, decade = null, decadeSource = DecadeSource.NONE.name, year = null, genre = null,
+        )
+
+    /** The same song with things set in the app and measured. */
+    private fun withEverything(song: SongEntity) = song.copy(
+        decadeOverride = "SEVENTIES", genreOverride = "Disco", hidden = true, playCount = 7, lastPlayedAt = 42,
+        savedTrimDb = 3, savedEq = "6,5,4,2,0,0,0,0,0,0", loudnessLufs = -9.5f, peakDb = 0f, loudnessCheckedAt = 99,
+    )
+
+    private fun plan(found: List<SongEntity>, saved: List<SongEntity>, at: Long = now) =
+        ScanPlan.plan(found, saved.associateBy { it.id }, { null }, at)
+
+    @Test
+    fun `a song that's still there and unchanged isn't rewritten`() {
+        val song = withEverything(listed(1))
+        val result = plan(found = listOf(listed(1)), saved = listOf(song))
+        assertTrue(result.changed.isEmpty())
+        assertTrue(result.gone.isEmpty())
+    }
+
+    @Test
+    fun `card out - its songs are kept and marked missing, not deleted`() {
+        val onCard = withEverything(listed(1))
+        val result = plan(found = emptyList(), saved = listOf(onCard))
+        assertTrue(result.gone.isEmpty())
+        assertEquals(listOf(onCard.copy(missingSince = now)), result.changed)
+    }
+
+    @Test
+    fun `still missing at the next scan - nothing to write`() {
+        val missing = withEverything(listed(1)).copy(missingSince = now - day)
+        val result = plan(found = emptyList(), saved = listOf(missing))
+        assertTrue(result.changed.isEmpty())
+        assertTrue(result.gone.isEmpty())
+    }
+
+    @Test
+    fun `card back - the song returns with everything set for it`() {
+        val missing = withEverything(listed(1)).copy(missingSince = now - 10 * day)
+        val result = plan(found = listOf(listed(1)), saved = listOf(missing))
+        assertEquals(listOf(withEverything(listed(1))), result.changed)
+        assertTrue(result.gone.isEmpty())
+    }
+
+    @Test
+    fun `card listed again under new ids - each song takes over its old row`() {
+        val missing = withEverything(listed(1)).copy(missingSince = now - day)
+        val sameFile = listed(50, file = "song1.mp3")
+        val result = plan(found = listOf(sameFile), saved = listOf(missing))
+        assertEquals(listOf(withEverything(sameFile)), result.changed)
+        assertEquals(listOf(1L), result.gone)
+        assertEquals(mapOf(1L to 50L), result.moved)
+    }
+
+    @Test
+    fun `missing for more than 90 days - removed`() {
+        val longGone = listed(1).copy(missingSince = now - 91 * day)
+        val recentlyGone = listed(2).copy(missingSince = now - 89 * day)
+        val result = plan(found = emptyList(), saved = listOf(longGone, recentlyGone))
+        assertEquals(listOf(1L), result.gone)
+        assertTrue(result.changed.isEmpty())
+    }
+
+    @Test
+    fun `a changed file is measured again but keeps its settings`() {
+        val song = withEverything(listed(1))
+        val result = plan(found = listOf(listed(1, size = 9_000_000)), saved = listOf(song))
+        val updated = result.changed.single()
+        assertNull(updated.loudnessLufs)
+        assertNull(updated.loudnessCheckedAt)
+        assertEquals(3, updated.savedTrimDb)
+        assertEquals("SEVENTIES", updated.decadeOverride)
+    }
+
+    @Test
+    fun `a new song is added as it is`() {
+        val result = plan(found = listOf(listed(1)), saved = emptyList())
+        assertEquals(listOf(listed(1)), result.changed)
+    }
+}
