@@ -1,6 +1,7 @@
 package io.github.greeeny101.musicplayer.ui.settings
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -10,14 +11,20 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.greeeny101.musicplayer.audio.LoudnessScanner
 import io.github.greeeny101.musicplayer.model.formatDb
@@ -215,12 +222,14 @@ private fun Hint(text: String) {
 
 /**
  * The key for YouTube search. Once saved only its last 4 characters are shown, so it can't be read off the
- * screen (or a photo of it); Replace types a new one.
+ * screen (or a photo of it); Replace types a new one. While typing, the eye shows the key to check it
+ * (hidden again after Save or Cancel).
  */
 @Composable
 private fun YouTubeKeySection(vm: AppViewModel, onHelp: () -> Unit) {
     var typing by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
+    var showKey by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf(false) }
     val ending = vm.youTubeKeyEnding
     if (ending != null && !typing) {
@@ -233,7 +242,7 @@ private fun YouTubeKeySection(vm: AppViewModel, onHelp: () -> Unit) {
                 }
                 Text("Test key", maxLines = 1)
             }
-            OutlinedButton(onClick = { typed = ""; typing = true }) { Text("Replace", maxLines = 1) }
+            OutlinedButton(onClick = { typed = ""; showKey = false; typing = true }) { Text("Replace", maxLines = 1) }
             TextButton(onClick = { confirmRemove = true }) { Text("Remove", maxLines = 1) }
         }
         Hint("Searches left today: about ${vm.searchesLeft} (Google's day starts again at ${vm.resetTime()}).")
@@ -242,8 +251,26 @@ private fun YouTubeKeySection(vm: AppViewModel, onHelp: () -> Unit) {
             value = typed,
             onValueChange = { typed = it },
             label = { Text("YouTube API key") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
+            // Shown, it wraps, so the whole key (39 characters) can be checked at once.
+            singleLine = !showKey,
+            maxLines = if (showKey) 3 else 1,
+            visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+            // A password field even while shown, so the keyboard doesn't learn or suggest the key.
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                autoCorrectEnabled = false,
+                imeAction = ImeAction.Done,
+            ),
+            // Shown in a fixed-width font, where 0 and O or l and 1 are easier to tell apart.
+            textStyle = if (showKey) LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace) else LocalTextStyle.current,
+            trailingIcon = {
+                IconButton(onClick = { showKey = !showKey }) {
+                    Icon(
+                        if (showKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                        contentDescription = if (showKey) "Hide the key" else "Show the key",
+                    )
+                }
+            },
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -251,11 +278,12 @@ private fun YouTubeKeySection(vm: AppViewModel, onHelp: () -> Unit) {
                 onClick = {
                     vm.saveYouTubeKey(typed)
                     typed = ""
+                    showKey = false
                     typing = false
                 },
                 enabled = typed.isNotBlank(),
             ) { Text("Save and test", maxLines = 1) }
-            if (typing) TextButton(onClick = { typed = ""; typing = false }) { Text("Cancel", maxLines = 1) }
+            if (typing) TextButton(onClick = { typed = ""; showKey = false; typing = false }) { Text("Cancel", maxLines = 1) }
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
