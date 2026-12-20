@@ -20,7 +20,7 @@ import java.util.Base64
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
 
-/** Settings saved on the tablet. The YouTube key and device name move here in their phases. */
+/** Settings saved on the tablet. The device name moves here in phase 7. */
 data class SavedSettings(
     val darkTheme: Boolean = true,
     /** Null while the owner PIN is still the starting one, [DEFAULT_PIN]. */
@@ -32,6 +32,8 @@ data class SavedSettings(
     val loudnessTargetLufs: Float = SoundControl.DEFAULT_TARGET_LUFS,
     /** The limiter keeps peaks at or below this. */
     val limiterCeilingDb: Float = Limiter.DEFAULT_CEILING_DB,
+    /** For YouTube search (phase 5); null until the owner enters one. Never shown in full or logged. */
+    val youTubeKey: String? = null,
 ) {
     /** True while 0000 still unlocks, including when the owner sets 0000 again. */
     val pinIsDefault: Boolean get() = pinMatches(DEFAULT_PIN)
@@ -54,6 +56,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
     private val noRepeatKey = intPreferencesKey("no_repeat_hours")
     private val loudnessTargetKey = floatPreferencesKey("loudness_target_lufs")
     private val limiterCeilingKey = floatPreferencesKey("limiter_ceiling_db")
+    private val youTubeKeyKey = stringPreferencesKey("youtube_key")
 
     /** Null until loaded from storage, so a changed PIN is never mistaken for the starting one. */
     val settings: StateFlow<SavedSettings?> = context.settingsDataStore.data
@@ -65,6 +68,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
                 noRepeatHours = prefs[noRepeatKey] ?: SavedSettings.DEFAULT_NO_REPEAT_HOURS,
                 loudnessTargetLufs = prefs[loudnessTargetKey] ?: SoundControl.DEFAULT_TARGET_LUFS,
                 limiterCeilingDb = prefs[limiterCeilingKey] ?: Limiter.DEFAULT_CEILING_DB,
+                youTubeKey = prefs[youTubeKeyKey],
             )
         }
         .stateIn(scope, SharingStarted.Eagerly, null)
@@ -83,6 +87,11 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
 
     suspend fun setLimiterCeiling(db: Float) {
         context.settingsDataStore.edit { it[limiterCeilingKey] = db.coerceIn(-3f, 0f) }
+    }
+
+    /** Null removes it. */
+    suspend fun setYouTubeKey(key: String?) {
+        context.settingsDataStore.edit { if (key.isNullOrBlank()) it.remove(youTubeKeyKey) else it[youTubeKeyKey] = key.trim() }
     }
 
     /** Only a salted hash is saved, never the PIN itself. */

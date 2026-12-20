@@ -1,0 +1,125 @@
+package io.github.greeeny101.musicplayer.charts
+
+import io.github.greeeny101.musicplayer.library.LibraryRepository
+import io.github.greeeny101.musicplayer.model.Track
+import io.github.greeeny101.musicplayer.model.YouTubeVideo
+import io.github.greeeny101.musicplayer.model.youTubeTrack
+import io.github.greeeny101.musicplayer.youtube.TabletMatch
+import io.github.greeeny101.musicplayer.youtube.YouTubeApi
+import io.github.greeeny101.musicplayer.youtube.YouTubeSearch
+import io.github.greeeny101.musicplayer.youtube.YouTubeText
+import kotlinx.coroutines.flow.StateFlow
+import java.time.LocalDate
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * "Number one on a date" (step 5d), for the phone page and the YouTube screen. A number one plays from
+ * the tablet if it's there (no asking, decided 2026-12-20), else from the owner's song list's YouTube
+ * video, else from YouTube's first search result (one search, remembered while the app is open so asking
+ * again costs nothing).
+ */
+class NumberOneSongs(
+    private val numberOnes: UkNumberOnes,
+    private val songs: StateFlow<List<Track>?>,
+    private val library: LibraryRepository,
+    private val search: YouTubeSearch,
+    private val youTubeKey: () -> String?,
+) {
+    /** Where a number one would play from. */
+    sealed interface Source {
+        data class Tablet(val track: Track) : Source
+        data class SongList(val track: Track) : Source
+
+        /** Needs a YouTube search (one of the day's 100). */
+        data object Search : Source
+
+        /** Found by an earlier search since the app opened. */
+        data class Searched(val track: Track) : Source
+
+        /** It can't be played: [why]. */
+        data class Unavailable(val why: String) : Source
+    }
+
+    data class Row(val number: NumberOne, val thatWeek: Boolean, val source: Source)
+
+    enum class Status { FOUND, BEFORE_CHARTS, IN_FUTURE, NO_LIST }
+
+    /** The number one in [date]'s chart week with the ones either side, or why there isn't one. */
+    data class Lookup(val date: LocalDate, val status: Status, val rows: List<Row> = emptyList())
+
+    sealed interface Found {
+        data class Song(val track: Track) : Found
+        data class Problem(val text: String) : Found
+    }
+
+    suspend fun lookup(date: LocalDate): Lookup {
+        val list = numberOnes.list.value
+        if (list.isEmpty()) return Lookup(date, Status.NO_LIST)
+        if (date.isAfter(LocalDate.now())) return Lookup(date, Status.IN_FUTURE)
+        val around = NumberOnes.around(list, date) ?: return Lookup(date, Status.BEFORE_CHARTS)
+        val rows = listOfNotNull(around.before, around.that, around.after).map { Row(it, it == around.that, source(it)) }
+        return Lookup(date, Status.FOUND, rows)
+    }
+
+    /** The number one that reached the top in the chart week ending [week]. */
+    fun byWeek(week: LocalDate): NumberOne? = numberOnes.list.value.find { it.weekEnding == week }
+
+    suspend fun source(n: NumberOne): Source {
+        tabletMatch().findSong(n.artist, n.title)?.let { return Source.Tablet(it) }
+        songListVideo(n)?.let { return Source.SongList(it) }
+        searched[n.weekEnding]?.let { return Source.Searched(it) }
+        return when {
+            youTubeKey().isNullOrBlank() -> Source.Unavailable("Not on the tablet or in the song list, and searching YouTube needs a key")
+            search.left.value == 0 -> Source.Unavailable("Not on the tablet or in the song list, and today's YouTube searches are used up")
+            else -> Source.Search
+        }
+    }
+
+    /** The song to play for [n]; a search happens here if it's needed. */
+    suspend fun track(n: NumberOne): Found = when (val s = source(n)) {
+        is Source.Tablet -> Found.Song(s.track)
+        is Source.SongList -> Found.Song(s.track)
+        is Source.Searched -> Found.Song(s.track)
+        is Source.Unavailable -> Found.Problem(s.why)
+        Source.Search -> searchFor(n)
+    }
+
+    private suspend fun searchFor(n: NumberOne): Found {
+        val key = youTubeKey()
+        if (key.isNullOrBlank()) return Found.Problem("Searching YouTube needs a key")
+        search.refresh()
+        if (search.left.value == 0) return Found.Problem("Today's YouTube searches are used up")
+        val title = n.title.split(" / ").first()
+        return when (val r = search.search("${n.artist} $title", key)) {
+            // Shown under the chart's names rather than the video's ("Gary Numan - Cars HD", a label's channel).
+            is YouTubeApi.SearchResult.Found -> r.tracks.firstOrNull()
+                ?.copy(title = title, artist = n.artist)
+                ?.also { searched[n.weekEnding] = it }
+                ?.let { Found.Song(it) }
+                ?: Found.Problem("YouTube found nothing for \"$title\" that can play here")
+            is YouTubeApi.SearchResult.Refused ->
+                Found.Problem(if (r.problem == YouTubeText.KeyProblem.USED_UP) "Today's YouTube searches are used up" else r.problem.text)
+            YouTubeApi.SearchResult.Offline -> Found.Problem("No internet, so YouTube can't be searched")
+        }
+    }
+
+    private suspend fun songListVideo(n: NumberOne): Track? {
+        val titles = (listOf(n.title) + n.title.split(" / ").map { it.trim() }).distinct()
+        for (title in titles) {
+            val entry = library.songListEntry(n.artist, title) ?: continue
+            val id = entry.videoId ?: continue
+            return youTubeTrack(YouTubeVideo(id, entry.videoStart ?: 0, entry.videoEnd), title, n.artist)
+        }
+        return null
+    }
+
+    /** Search results by chart week, so each number one is searched for at most once while the app is open. */
+    private val searched = ConcurrentHashMap<LocalDate, Track>()
+
+    private var matcher: Pair<List<Track>, TabletMatch>? = null
+
+    private fun tabletMatch(): TabletMatch = synchronized(this) {
+        val library = songs.value.orEmpty()
+        matcher?.takeIf { it.first === library }?.second ?: TabletMatch(library).also { matcher = library to it }
+    }
+}

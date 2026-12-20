@@ -254,6 +254,11 @@ class QueueController(
         return outcome
     }
 
+    /** Shows [text] on the tablet, e.g. what a phone just asked for. */
+    fun announce(text: String) {
+        _messages.tryEmit(Notice(text))
+    }
+
     fun remove(key: Long) {
         edit { it.copy(upNext = it.upNext.filterNot { q -> q.key == key }) }
         refill()

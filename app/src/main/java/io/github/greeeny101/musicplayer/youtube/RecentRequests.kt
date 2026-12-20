@@ -13,7 +13,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-private val Context.youTubeDataStore by preferencesDataStore(name = "youtube")
+/** YouTube's own saved things (recent requests, searches used today); one per app, shared. */
+internal val Context.youTubeDataStore by preferencesDataStore(name = "youtube")
 
 /**
  * The last [SIZE] YouTube songs played, newest first, so a song asked for again can be queued without

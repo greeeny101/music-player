@@ -114,7 +114,9 @@ fun MusicPlayerApp(vm: AppViewModel = viewModel()) {
                     onBack = { vm.open(Screen.NOW_PLAYING) },
                     playerListener = vm.youTubePlayerListener,
                     onPlayerGone = vm::youTubePlayerGone,
-                    topInset = TOP_BAR_HEIGHT,
+                    // On the YouTube screen the top corners sit below the search box, so the video can't cover it
+                    // (a tap on the video's title opens YouTube outside the app).
+                    topInset = TOP_BAR_HEIGHT + if (vm.screen == Screen.YOUTUBE) YOUTUBE_SEARCH_ROW else 0.dp,
                 )
                 // Above the floating video, so messages are never hidden behind it.
                 SnackbarHost(
@@ -188,6 +190,7 @@ private fun TopBar(vm: AppViewModel) {
 }
 
 private val TOP_BAR_HEIGHT = 68.dp
+private val YOUTUBE_SEARCH_ROW = 92.dp
 
 @Composable
 private fun NavTab(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {

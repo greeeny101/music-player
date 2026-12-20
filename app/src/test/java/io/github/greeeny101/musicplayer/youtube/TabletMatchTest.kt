@@ -73,4 +73,13 @@ class TabletMatchTest {
         assertEquals("TheKillers", TabletMatch.channelArtist("TheKillersVEVO"))
         assertEquals("The Killers", TabletMatch.channelArtist("The Killers - Topic"))
     }
+
+    @Test
+    fun `finds a number one by artist and title`() {
+        assertEquals("1", match.findSong("The Killers", "Mr. Brightside")?.id)
+        assertEquals("4", match.findSong("A-ha", "Take On Me")?.id)
+        // A double A-side matches either song.
+        assertEquals("2", match.findSong("ABBA", "Knowing Me, Knowing You / Dancing Queen")?.id)
+        assertEquals(null, match.findSong("Adele", "Someone Like You"))
+    }
 }

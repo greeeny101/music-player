@@ -14,7 +14,16 @@ import java.io.Reader
  */
 object SongList {
 
-    data class Row(val artist: String?, val title: String?, val year: Int?, val coverUrl: String?)
+    data class Row(
+        val artist: String?,
+        val title: String?,
+        val year: Int?,
+        val coverUrl: String?,
+        /** The list's YouTube video for the song; [videoEnd] is set for a part of a longer video (a mix segment). */
+        val videoId: String? = null,
+        val videoStart: Int? = null,
+        val videoEnd: Int? = null,
+    )
 
     /** Reads the file a song at a time, so a large list doesn't need much memory. */
     fun read(reader: Reader): List<Row> {
@@ -47,6 +56,7 @@ object SongList {
             var title: String? = null
             var year: Int? = null
             var cover: String? = null
+            var video: Triple<String?, Int?, Int?> = Triple(null, null, null)
             json.beginObject()
             while (json.hasNext()) {
                 val name = json.nextName()
@@ -59,14 +69,44 @@ object SongList {
                     "song", "title" -> title = json.stringOrSkip() ?: title
                     "year" -> year = json.stringOrSkip()?.take(4)?.toIntOrNull()
                     "cover_art" -> cover = json.stringOrSkip()
+                    "youtube" -> video = readVideo(json)
                     else -> json.skipValue()
                 }
             }
             json.endObject()
-            rows += Row(artist, title, year, cover)
+            rows += Row(artist, title, year, cover, video.first, video.second, video.third)
         }
         json.endArray()
     }
+
+    /** {"video_id": "…", "start_seconds": 0, "stop_seconds": 229, …} -> id, start, stop. */
+    private fun readVideo(json: JsonReader): Triple<String?, Int?, Int?> {
+        if (json.peek() != JsonToken.BEGIN_OBJECT) {
+            json.skipValue()
+            return Triple(null, null, null)
+        }
+        var id: String? = null
+        var start: Int? = null
+        var stop: Int? = null
+        json.beginObject()
+        while (json.hasNext()) {
+            val name = json.nextName()
+            if (json.peek() == JsonToken.NULL) {
+                json.nextNull()
+                continue
+            }
+            when (name) {
+                "video_id" -> id = json.stringOrSkip()
+                "start_seconds" -> start = json.stringOrSkip()?.toDoubleOrNull()?.toInt()
+                "stop_seconds" -> stop = json.stringOrSkip()?.toDoubleOrNull()?.toInt()
+                else -> json.skipValue()
+            }
+        }
+        json.endObject()
+        return Triple(id?.takeIf { YOUTUBE_ID.matches(it) }, start, stop)
+    }
+
+    private val YOUTUBE_ID = Regex("[A-Za-z0-9_-]{11}")
 
     private fun JsonReader.stringOrSkip(): String? = when (peek()) {
         JsonToken.STRING, JsonToken.NUMBER -> nextString().trim().ifEmpty { null }
@@ -85,17 +125,28 @@ object SongList {
         for (row in rows) {
             val year = row.year?.takeIf { it in 1900..thisYear }
             val cover = row.coverUrl?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
-            if (year == null && cover == null) continue
+            if (year == null && cover == null && row.videoId == null) continue
             for (key in SongMatch.keys(row.artist, row.title)) {
                 val old = best[key]
-                best[key] = when {
+                val entry = when {
                     old == null -> SongListEntry(key, year, cover)
-                    year != null && (old.year == null || year < old.year) -> SongListEntry(key, year, cover ?: old.coverUrl)
+                    year != null && (old.year == null || year < old.year) -> old.copy(year = year, coverUrl = cover ?: old.coverUrl)
                     else -> old.copy(coverUrl = old.coverUrl ?: cover)
                 }
+                best[key] = withVideo(entry, row)
             }
         }
         return best.values.toList()
+    }
+
+    /** Keeps the entry's video unless [row] has a better one: a whole video beats part of a mix. */
+    private fun withVideo(entry: SongListEntry, row: Row): SongListEntry {
+        val id = row.videoId ?: return entry
+        val start = row.videoStart?.takeIf { it > 0 }
+        val end = row.videoEnd?.takeIf { it > (start ?: 0) }
+        val rowIsPart = start != null || end != null
+        val entryIsPart = entry.videoStart != null || entry.videoEnd != null
+        return if (entry.videoId == null || (entryIsPart && !rowIsPart)) entry.copy(videoId = id, videoStart = start, videoEnd = end) else entry
     }
 
     /** The list's entry for a song, by full artist first, then main artist. */

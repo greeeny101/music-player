@@ -10,6 +10,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Search
@@ -30,7 +32,7 @@ import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.model.YouTubeVideo
 import io.github.greeeny101.musicplayer.model.formatDuration
 import io.github.greeeny101.musicplayer.ui.AppViewModel
-import io.github.greeeny101.musicplayer.ui.RequestAction
+import io.github.greeeny101.musicplayer.playback.RequestAction
 import io.github.greeeny101.musicplayer.ui.TabletOffer
 import io.github.greeeny101.musicplayer.model.Decade
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -41,7 +43,6 @@ import io.github.greeeny101.musicplayer.ui.components.ArtworkTile
 import io.github.greeeny101.musicplayer.ui.components.EmptyState
 import io.github.greeeny101.musicplayer.ui.components.Panel
 import io.github.greeeny101.musicplayer.ui.components.SectionLabel
-import io.github.greeeny101.musicplayer.ui.components.TestVersionNote
 import io.github.greeeny101.musicplayer.youtube.YouTubeApi.LinkCheck
 
 /**
@@ -87,7 +88,13 @@ fun YouTubeScreen(vm: AppViewModel) {
                     .weight(1f)
                     .focusRequester(focus),
             )
-            Button(onClick = search, enabled = vm.youTubeLink == null, modifier = Modifier.height(56.dp)) { Text("Search") }
+            Button(onClick = search, enabled = vm.youTubeLink == null && !vm.searching, modifier = Modifier.height(56.dp)) {
+                if (vm.searching) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text("Search")
+            }
             OutlinedButton(
                 onClick = {
                     val clipboard = context.getSystemService(ClipboardManager::class.java)
@@ -98,10 +105,23 @@ fun YouTubeScreen(vm: AppViewModel) {
             ) {
                 Icon(Icons.Filled.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Paste link")
+                Text("Paste link", maxLines = 1)
+            }
+            OutlinedButton(onClick = vm::openNumberOnes, modifier = Modifier.height(56.dp)) {
+                Icon(Icons.Filled.EmojiEvents, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Number 1s", maxLines = 1)
+            }
+            OutlinedButton(onClick = vm::openPhoneLink, modifier = Modifier.height(56.dp)) {
+                Icon(Icons.Filled.PhoneAndroid, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Phone link", maxLines = 1)
             }
         }
-        TestVersionNote("Test version: search results are still made up (real search is the next step). Links and recent requests are real.")
+        if (vm.phoneLinkShown) PhoneLinkDialog(vm)
+        if (vm.numberOnesShown) NumberOnesDialog(vm)
+        // Google's day may have ended since the count was last looked at.
+        LaunchedEffect(Unit) { vm.refreshSearchesLeft() }
         Panel(
             Modifier
                 .weight(1f)
@@ -109,7 +129,10 @@ fun YouTubeScreen(vm: AppViewModel) {
             padding = 8.dp,
         ) {
             val link = vm.youTubeLink
-            if (link != null) LinkCard(link, vm.linkCheck, choose) else Lists(vm, choose)
+            Box(Modifier.weight(1f)) {
+                if (link != null) LinkCard(link, vm.linkCheck, choose) else Lists(vm, choose)
+            }
+            AllowanceLine(vm)
         }
     }
     vm.tabletOffer?.let { TabletOfferDialog(it, onAnswer = vm::answerTabletOffer, onDismiss = vm::dismissTabletOffer) }
@@ -128,7 +151,14 @@ private fun Lists(vm: AppViewModel, choose: (Track, RequestAction) -> Unit) {
                 "Search for a customer's request, or paste a YouTube link.\nIt plays in the video at the top of Up Next, then the mix carries on.",
             )
         } else {
-            EmptyState(Icons.Filled.Search, "Nothing on the tablet or in recent requests matches. Press Search to look on YouTube.")
+            EmptyState(
+                Icons.Filled.Search,
+                if (vm.hasYouTubeKey) {
+                    "Nothing on the tablet or in recent requests matches. Press Search to look on YouTube."
+                } else {
+                    "Nothing on the tablet or in recent requests matches. Paste a YouTube link instead."
+                },
+            )
         }
         return
     }
@@ -142,8 +172,8 @@ private fun Lists(vm: AppViewModel, choose: (Track, RequestAction) -> Unit) {
         }
         if (results.isNotEmpty()) {
             item(key = "results") { ListHeader(Icons.Filled.OndemandVideo, "On YouTube") }
-            items(results, key = { "r" + it.videoId }) { result ->
-                SongRow(vm.youTubeTrack(result), "${result.channel} · ${formatDuration(result.durationSec)}", choose)
+            items(results, key = { "r" + it.id }) { track ->
+                SongRow(track, "${track.artist} · ${formatDuration(track.durationSec)}", choose)
                 HorizontalDivider()
             }
         } else if (recent.isNotEmpty()) {
@@ -155,6 +185,26 @@ private fun Lists(vm: AppViewModel, choose: (Track, RequestAction) -> Unit) {
             }
         }
     }
+}
+
+/** "Searches left today: about 92", or why search is off. Links never use any. */
+@Composable
+private fun AllowanceLine(vm: AppViewModel) {
+    val text = when {
+        !vm.hasYouTubeKey -> "Search is off until the owner adds a YouTube key in Settings. Pasted links work without one."
+        vm.searchesLeft == 0 -> "Today's searches are used up until ${vm.resetTime()}. Pasted links and tablet songs still work."
+        else -> "Searches left today: about ${vm.searchesLeft}. Links and tablet songs don't use any."
+    }
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 8.dp, end = 8.dp, top = 4.dp),
+    )
 }
 
 @Composable

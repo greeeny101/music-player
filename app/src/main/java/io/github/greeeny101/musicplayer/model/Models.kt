@@ -138,13 +138,6 @@ fun youTubeTrack(video: YouTubeVideo, title: String, channel: String, durationSe
     video = video,
 )
 
-data class YouTubeResult(
-    val videoId: String,
-    val title: String,
-    val channel: String,
-    val durationSec: Int,
-)
-
 val EQ_BAND_LABELS = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
 
 /** Offered when fixing song info, alongside the genres already in the library. */

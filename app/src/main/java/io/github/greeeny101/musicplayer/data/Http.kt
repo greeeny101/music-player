@@ -17,7 +17,8 @@ class Http(context: Context) {
         "MusicPlayer/${version ?: "0"} (https://github.com/greeeny101)"
     }
 
-    class HttpError(val code: Int) : IOException("HTTP $code")
+    /** A refusal. [body] is the server's explanation (e.g. Google's error reason), at most a few KB. */
+    class HttpError(val code: Int, val body: String = "") : IOException("HTTP $code")
 
     /** The body as text; [HttpError] for a refusal, other IOExceptions when offline. */
     fun getText(url: String, accept: String = "application/json"): String =
@@ -75,11 +76,27 @@ class Http(context: Context) {
                 return@repeat
             }
             if (code !in 200..299) {
+                val body = runCatching { c.errorStream?.use { it.readBytes(MAX_ERROR_BYTES) } }.getOrNull().orEmpty()
                 c.disconnect()
-                throw HttpError(code)
+                throw HttpError(code, body)
             }
             return c.inputStream
         }
         throw IOException("Too many redirects")
+    }
+
+    private fun java.io.InputStream.readBytes(max: Int): String {
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(4096)
+        while (out.size() < max) {
+            val n = read(buffer)
+            if (n < 0) break
+            out.write(buffer, 0, minOf(n, max - out.size()))
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
+    private companion object {
+        const val MAX_ERROR_BYTES = 8 * 1024
     }
 }

@@ -78,4 +78,22 @@ class RequestsTest {
         assertEquals(1, result.added)
         assertEquals(2, result.moved)
     }
+
+    @Test
+    fun describesOneSong() {
+        val none = Requests.Outcome(current = null, upNext = emptyList())
+        assertEquals("Faith will play next", Requests.describe(listOf("Faith"), none.copy(added = 1), next = true, musicPlaying = true))
+        assertEquals("Faith added to the end of Up Next", Requests.describe(listOf("Faith"), none.copy(added = 1), next = false, musicPlaying = true))
+        assertEquals(
+            "Faith was already in Up Next, so it moved to the top",
+            Requests.describe(listOf("Faith"), none.copy(moved = 1), next = true, musicPlaying = true),
+        )
+        assertEquals("Faith is the current song", Requests.describe(listOf("Faith"), none.copy(playing = true), next = true, musicPlaying = false))
+    }
+
+    @Test
+    fun describesSeveralSongs() {
+        val r = Requests.Outcome(current = null, upNext = emptyList(), added = 2, unchanged = 1)
+        assertEquals("2 songs added to the end of Up Next, 1 was already there", Requests.describe(listOf("a", "b", "c"), r, next = false, musicPlaying = true))
+    }
 }

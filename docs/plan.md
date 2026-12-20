@@ -161,11 +161,12 @@ Commits: Claude offers a commit at the end of each phase, but only makes it when
 
 ## Phase 5 in detail (planned 2026-12-20)
 
-Version **0.5.0** (versionCode 5). Built in three steps, each tried on the virtual tablet before the next:
+Version **0.5.0** (versionCode 5). Built in four steps, each tried on the virtual tablet before the next (all four built by 2026-12-20; 5a committed):
 
 - **5a:** YouTube songs play (links, the video, handing over, failures, volume, recent requests).
 - **5b:** search with the API key.
 - **5c:** the phone link page.
+- **5d:** "Number one on a date" (added 2026-12-20): the UK number one for a date's chart week, plus the weeks either side, on the phone page and the YouTube screen. Built-in list of every UK number one since 1952 from Wikipedia's lists, checked for new ones about weekly when online. Plays the tablet's copy if there is one, else YouTube (the song list's link, else one search, remembered while the app is open). The song list's YouTube links are kept in the database from version 5, so each tablet re-imports the list once after installing 0.5.0.
 
 ### What was decided
 
@@ -271,7 +272,7 @@ Version **0.5.0** (versionCode 5). Built in three steps, each tried on the virtu
 
 - **`youtube/`:**
   - `YouTubeLinks` (parse video links, including music.youtube.com, shorts, `t=`; unit-tested)
-  - `YouTubeApi` (search.list `type=video&videoEmbeddable=true&maxResults=10` = 100 units, then videos.list `contentDetails` = 1 unit for lengths; oEmbed for pasted links: 401 means it can't be embedded, 404 means not found)
+  - `YouTubeApi` (search.list `type=video&videoEmbeddable=true&maxResults=10` (since June 2026 its own allowance of 100 a day), then videos.list `contentDetails` = 1 unit for lengths; oEmbed for pasted links: 401 means it can't be embedded, 404 means not found)
   - `SearchAllowance` (counting by Pacific day; unit-tested)
   - `RecentRequests` (the last 30, in DataStore)
   - `Thumbnails` (download and memory cache, no Coil)
@@ -280,6 +281,16 @@ Version **0.5.0** (versionCode 5). Built in three steps, each tried on the virtu
 - **Volume on YouTube** = 100 × fader² × this-song trim, capped at 100.
 - **Phone page:** `remote/PhoneServer` (Ktor CIO on port 8765, only while the app is open). Pages come from `assets/phone/`. The secret is a random code in DataStore; the QR link carries it once, then a cookie remembers it. It has `GET /api/now` and `POST /api/link` (which goes through the same link check and Play now / Next / Queue as the tablet).
 - No database change is expected (recent requests and the secret go in DataStore).
+
+## Parked, for later phases
+
+Noted while starting phase 5 (moved here from the phase 5 handoff note, 2026-12-20):
+
+- **Storage for the full song list** (SoulSync notes, section 2): about 35 GB at 320 kbps against the bar tablet's 40 GB free; the owner plans a microSD card. Rescans are already card-safe (phase 4). Plan it with the owner before the music goes on.
+- **Deezer names as extra match keys** (SoulSync notes, section 4): small, any time.
+- **ReplayGain tags:** decided against on 2026-12-20 (CLAUDE.md, Decisions log).
+- **FLAC:** not tested yet; ask the owner for a couple of SoulSync files at some point.
+- **Phase 9** (song list from GitHub) and **importing from SoulSync over Wi-Fi** overlap. Plan them together.
 
 ## Verification
 

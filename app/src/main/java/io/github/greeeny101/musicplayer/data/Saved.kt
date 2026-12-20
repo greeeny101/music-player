@@ -133,6 +133,10 @@ data class SongListEntry(
     val key: String,
     val year: Int?,
     val coverUrl: String?,
+    /** The song's YouTube video in the list (database version 5), with the part to play for mix segments. */
+    val videoId: String? = null,
+    val videoStart: Int? = null,
+    val videoEnd: Int? = null,
 )
 
 @Dao

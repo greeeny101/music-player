@@ -29,6 +29,12 @@ class TabletMatch(library: List<Track>) {
         }
     }
 
+    /** The tablet's copy of a song known by its artist and title (a UK number one); either side of "A / B" counts. */
+    fun findSong(artist: String, title: String): Track? {
+        val titles = (listOf(title) + title.split(" / ").map { it.trim() }.filter { it.isNotEmpty() }).distinct()
+        return titles.firstNotNullOfOrNull { t -> keys(artist, t).firstNotNullOfOrNull { byKey[it]?.firstOrNull() } }
+    }
+
     companion object {
         /** (artist, title) pairs the video could be, most likely first. */
         internal fun guesses(videoTitle: String, channel: String): List<Pair<String, String>> {

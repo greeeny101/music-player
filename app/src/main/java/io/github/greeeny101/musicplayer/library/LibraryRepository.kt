@@ -215,6 +215,9 @@ class LibraryRepository(
 
     data class ImportResult(val listSongs: Int, val matched: Int, val decadeChanged: Int)
 
+    /** The owner's song list's entry for a song (year, cover and YouTube video), if the list has it. */
+    suspend fun songListEntry(artist: String?, title: String?): SongListEntry? = SongList.find(songListIndex(), artist, title)
+
     private suspend fun songListIndex(): Map<String, SongListEntry> =
         listIndex ?: db.songList().all().associateBy { it.key }.also { listIndex = it }
 

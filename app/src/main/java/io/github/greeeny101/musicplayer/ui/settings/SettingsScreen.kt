@@ -47,23 +47,7 @@ fun SettingsScreen(vm: AppViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SettingsPanel("YouTube", Icons.Filled.OndemandVideo) {
-                OutlinedTextField(
-                    value = s.youTubeApiKey,
-                    onValueChange = { vm.updateSettings(s.copy(youTubeApiKey = it.trim())) },
-                    label = { Text("YouTube API key") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Only needed for search (about 100 a day). Pasted links work without it.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = { showKeyHelp = true }) { Text("How to get a key") }
-                }
+                YouTubeKeySection(vm, onHelp = { showKeyHelp = true })
             }
             SettingsPanel("Sound", Icons.Filled.Equalizer) {
                 LabeledSlider(
@@ -143,9 +127,14 @@ fun SettingsScreen(vm: AppViewModel) {
             }
             SettingsPanel("About", Icons.Filled.Info) {
                 Text(
-                    "MusicPlayer 0.4.0, test version. Playing your songs, the mix, presets, playlists and the sound " +
-                        "settings work. Still to come: YouTube (phase 5), importing playlists (phase 6) and transfers (phase 7).",
+                    "MusicPlayer 0.5.0, test version. Playing your songs, the mix, presets, playlists, the sound " +
+                        "settings, YouTube requests, the phone link page and \"Number one on a date\" work. Still to come: " +
+                        "importing playlists (phase 6) and transfers (phase 7).",
                     style = MaterialTheme.typography.bodyMedium,
+                )
+                Hint(
+                    "UK number ones come from Wikipedia's \"List of UK singles chart number ones\" pages (CC BY-SA 4.0), " +
+                        "checked for new ones about once a week.",
                 )
             }
         }
@@ -224,20 +213,96 @@ private fun Hint(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+/**
+ * The key for YouTube search. Once saved only its last 4 characters are shown, so it can't be read off the
+ * screen (or a photo of it); Replace types a new one.
+ */
+@Composable
+private fun YouTubeKeySection(vm: AppViewModel, onHelp: () -> Unit) {
+    var typing by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf("") }
+    var confirmRemove by remember { mutableStateOf(false) }
+    val ending = vm.youTubeKeyEnding
+    if (ending != null && !typing) {
+        Text("Key saved, ending …$ending", style = MaterialTheme.typography.bodyLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { vm.testYouTubeKey() }, enabled = !vm.testingKey) {
+                if (vm.testingKey) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text("Test key", maxLines = 1)
+            }
+            OutlinedButton(onClick = { typed = ""; typing = true }) { Text("Replace", maxLines = 1) }
+            TextButton(onClick = { confirmRemove = true }) { Text("Remove", maxLines = 1) }
+        }
+        Hint("Searches left today: about ${vm.searchesLeft} (Google's day starts again at ${vm.resetTime()}).")
+    } else {
+        OutlinedTextField(
+            value = typed,
+            onValueChange = { typed = it },
+            label = { Text("YouTube API key") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = {
+                    vm.saveYouTubeKey(typed)
+                    typed = ""
+                    typing = false
+                },
+                enabled = typed.isNotBlank(),
+            ) { Text("Save and test", maxLines = 1) }
+            if (typing) TextButton(onClick = { typed = ""; typing = false }) { Text("Cancel", maxLines = 1) }
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "Only needed for search (about 100 a day). Pasted links work without it.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onHelp) { Text("How to get a key") }
+    }
+    if (confirmRemove) {
+        AlertDialog(
+            onDismissRequest = { confirmRemove = false },
+            title = { Text("Remove the YouTube key?") },
+            text = { Text("Search stops working until a key is typed in again. Pasted links keep working.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.removeYouTubeKey()
+                    confirmRemove = false
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Keep it") } },
+        )
+    }
+}
+
 @Composable
 private fun KeyHelpDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Getting a YouTube API key") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("It's free and takes about 5 minutes on a computer:")
-                Text("1. Go to console.cloud.google.com and sign in with any Google account.")
-                Text("2. Create a project, for example \"Bar music\".")
-                Text("3. In APIs & Services › Library, find \"YouTube Data API v3\" and click Enable.")
-                Text("4. In APIs & Services › Credentials, choose Create credentials › API key.")
-                Text("5. Restrict the key to the YouTube Data API v3, then copy it and paste it here.")
-                Text("Google allows about 100 searches a day.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("It's free, needs no card and takes about 5 minutes on a computer. Sign in to Google, then:")
+                Text("1. Go to console.cloud.google.com/projectcreate, name the project \"MusicPlayer\" and click Create.")
+                Text("2. Go to console.cloud.google.com/apis/library/youtube.googleapis.com and click Enable.")
+                Text("3. Go to console.cloud.google.com/apis/credentials and choose Create credentials › API key.")
+                Text("4. In the form, choose YouTube Data API v3 under API restrictions. Leave the service account box unticked and Application restrictions on None, then click Create.")
+                Text("5. Copy the key into a password manager, then type it in here.")
+                Text(
+                    "Google allows 100 searches a day, starting again at midnight in California. Never post the key in a chat or a photo.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Got it") } },

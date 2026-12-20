@@ -1,0 +1,248 @@
+package io.github.greeeny101.musicplayer.remote
+
+import android.content.Context
+import android.util.Log
+import io.github.greeeny101.musicplayer.charts.NumberOneSongs
+import io.github.greeeny101.musicplayer.charts.NumberOnes
+import io.github.greeeny101.musicplayer.model.QueueItem
+import io.github.greeeny101.musicplayer.model.Track
+import io.github.greeeny101.musicplayer.playback.RequestAction
+import io.ktor.http.ContentType
+import io.ktor.http.Cookie
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.withCharset
+import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.cio.CIO
+import io.ktor.server.engine.EmbeddedServer
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.request.contentLength
+import io.ktor.server.request.contentType
+import io.ktor.server.request.receiveText
+import io.ktor.server.response.header
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.routing
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+
+/**
+ * The phone link page (phase 5c): a small web server on the tablet, on port [PhoneLink.PORT], running
+ * from when the app first opens until Android closes it. Staff open it by scanning the QR code on the
+ * YouTube screen, then paste YouTube links copied on their phones.
+ *
+ * Every request needs the hidden code: the QR link carries it (`?k=`), and the page then keeps it in a
+ * cookie (and sends it with each request), so the page also works when saved to the phone's home screen.
+ * Without the right code there's only a "scan the QR code again" page. The code is never logged.
+ */
+class PhoneServer(
+    private val context: Context,
+    private val link: PhoneLink,
+    private val requests: PhoneRequests,
+    private val scope: CoroutineScope,
+) {
+    enum class Status { STOPPED, STARTING, RUNNING, FAILED }
+
+    private val _status = MutableStateFlow(Status.STOPPED)
+    val status: StateFlow<Status> = _status.asStateFlow()
+
+    private var server: EmbeddedServer<*, *>? = null
+    private var firstStart = true
+    private val pages = HashMap<String, String>()
+
+    /** Starts the server if it isn't running (again after a failure). */
+    fun start() {
+        if (_status.value == Status.RUNNING || _status.value == Status.STARTING) return
+        _status.value = Status.STARTING
+        val wait = if (firstStart) STARTUP_DELAY_MS else 0L
+        firstStart = false
+        scope.launch(Dispatchers.IO) {
+            // Not while the app is opening: nobody needs the page in its first seconds.
+            delay(wait)
+            try {
+                link.secret()
+                server = embeddedServer(CIO, port = PhoneLink.PORT, host = "0.0.0.0") { routes() }.start(wait = false)
+                _status.value = Status.RUNNING
+                Log.i(TAG, "Phone page running on port ${PhoneLink.PORT}")
+            } catch (e: Exception) {
+                Log.w(TAG, "Phone page couldn't start: ${e.javaClass.simpleName}: ${e.message}")
+                _status.value = Status.FAILED
+            }
+        }
+    }
+
+    private fun Application.routes() = routing {
+        get("/") {
+            val fromQr = call.request.queryParameters["k"]
+            when {
+                link.matches(fromQr) -> {
+                    call.response.cookies.append(
+                        Cookie(
+                            COOKIE,
+                            fromQr!!,
+                            maxAge = COOKIE_SECONDS,
+                            path = "/",
+                            httpOnly = true,
+                            extensions = mapOf("SameSite" to "Lax"),
+                        ),
+                    )
+                    call.send(page("index.html"), HTML)
+                }
+                allowed(call) -> call.send(page("index.html"), HTML)
+                else -> call.send(page("locked.html"), HTML, HttpStatusCode.Forbidden)
+            }
+        }
+        get("/api/now") {
+            if (!allowed(call)) return@get call.refuse()
+            call.send(nowJson().toString(), JSON)
+        }
+        post("/api/check") {
+            if (!allowed(call)) return@post call.refuse()
+            val body = call.jsonBody() ?: return@post call.badRequest()
+            call.send(checkJson(requests.check(body.optString("link"))).toString(), JSON)
+        }
+        post("/api/add") {
+            if (!allowed(call)) return@post call.refuse()
+            val body = call.jsonBody() ?: return@post call.badRequest()
+            val action = action(body.optString("action")) ?: return@post call.badRequest()
+            call.sendAdded(requests.add(body.optString("link"), action, useTabletCopy = body.optBoolean("tabletCopy")))
+        }
+        // "Number one on a date" (step 5d).
+        get("/api/numberones") {
+            if (!allowed(call)) return@get call.refuse()
+            val date = call.request.queryParameters["date"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                ?: return@get call.badRequest()
+            call.send(lookupJson(requests.numberOnes(date)).toString(), JSON)
+        }
+        post("/api/numberone") {
+            if (!allowed(call)) return@post call.refuse()
+            val body = call.jsonBody() ?: return@post call.badRequest()
+            val action = action(body.optString("action")) ?: return@post call.badRequest()
+            val week = runCatching { LocalDate.parse(body.optString("week")) }.getOrNull() ?: return@post call.badRequest()
+            call.sendAdded(requests.addNumberOne(week, action))
+        }
+    }
+
+    /** The code from the cookie, the page's header or the address. */
+    private fun allowed(call: ApplicationCall): Boolean =
+        link.matches(call.request.cookies[COOKIE]) ||
+            link.matches(call.request.headers[CODE_HEADER]) ||
+            link.matches(call.request.queryParameters["k"])
+
+    private fun nowJson(): JSONObject {
+        val now = requests.now()
+        return JSONObject()
+            .put("now", now.current?.let(::itemJson) ?: JSONObject.NULL)
+            .put("playing", now.playing)
+            .put("next", JSONArray(now.upNext.map(::itemJson)))
+            .put("more", (now.upNextCount - now.upNext.size).coerceAtLeast(0))
+    }
+
+    private fun itemJson(item: QueueItem) = JSONObject()
+        .put("title", item.track.title)
+        .put("artist", item.track.artist)
+        .put("youtube", item.track.isYouTube)
+        .put("request", item.isRequest)
+
+    private fun checkJson(c: PhoneRequests.Checked): JSONObject {
+        val json = JSONObject().put("status", c.status.name.lowercase())
+        c.video?.let { v ->
+            json.put(
+                "video",
+                JSONObject()
+                    .put("id", v.id)
+                    .put("title", c.track?.title ?: JSONObject.NULL)
+                    .put("channel", c.track?.artist ?: JSONObject.NULL)
+                    .put("seconds", c.track?.durationSec ?: 0)
+                    .put("thumb", v.thumbnailUrl)
+                    .put("watch", v.watchUrl),
+            )
+        }
+        c.tabletCopy?.let { json.put("tablet", trackJson(it)) }
+        return json
+    }
+
+    private fun action(text: String) = when (text) {
+        "now" -> RequestAction.PLAY_NOW
+        "next" -> RequestAction.NEXT
+        "queue" -> RequestAction.QUEUE
+        else -> null
+    }
+
+    private fun lookupJson(l: NumberOneSongs.Lookup): JSONObject {
+        val rows = l.rows.map { row ->
+            val n = row.number
+            val json = JSONObject()
+                .put("week", n.weekEnding.toString())
+                .put("weeks", n.weeks)
+                .put("artist", n.artist)
+                .put("title", n.title)
+                .put("thatWeek", row.thatWeek)
+            when (val s = row.source) {
+                is NumberOneSongs.Source.Tablet -> json.put("source", "tablet")
+                is NumberOneSongs.Source.SongList -> json.put("source", "songlist")
+                NumberOneSongs.Source.Search -> json.put("source", "search")
+                is NumberOneSongs.Source.Searched -> json.put("source", "searched")
+                is NumberOneSongs.Source.Unavailable -> json.put("source", "none").put("why", s.why)
+            }
+        }
+        return JSONObject()
+            .put("status", l.status.name.lowercase())
+            .put("date", l.date.toString())
+            .put("firstChart", NumberOnes.FIRST_CHART.toString())
+            .put("rows", JSONArray(rows))
+    }
+
+    private suspend fun ApplicationCall.sendAdded(added: PhoneRequests.Added) {
+        val reply = JSONObject().put("ok", added.ok).put("text", added.text)
+        send(reply.toString(), JSON, if (added.ok) HttpStatusCode.OK else HttpStatusCode.UnprocessableEntity)
+    }
+
+    private fun trackJson(t: Track) = JSONObject().put("title", t.title).put("artist", t.artist)
+
+    private fun page(name: String): String = synchronized(pages) {
+        pages.getOrPut(name) { context.assets.open("phone/$name").bufferedReader().use { it.readText() } }
+    }
+
+    private suspend fun ApplicationCall.jsonBody(): JSONObject? {
+        val length = request.contentLength() ?: return null
+        if (length > MAX_BODY_BYTES || !request.contentType().match(ContentType.Application.Json)) return null
+        return runCatching { JSONObject(receiveText()) }.getOrNull()
+    }
+
+    private suspend fun ApplicationCall.refuse() =
+        send(JSONObject().put("error", "code").toString(), JSON, HttpStatusCode.Forbidden)
+
+    private suspend fun ApplicationCall.badRequest() =
+        send(JSONObject().put("error", "request").toString(), JSON, HttpStatusCode.BadRequest)
+
+    private suspend fun ApplicationCall.send(text: String, type: ContentType, status: HttpStatusCode = HttpStatusCode.OK) {
+        response.header(HttpHeaders.CacheControl, "no-store")
+        // The page's address holds the code, so it's never sent on to YouTube's picture server.
+        response.header("Referrer-Policy", "no-referrer")
+        response.header("X-Content-Type-Options", "nosniff")
+        response.header("X-Frame-Options", "DENY")
+        respondText(text, type, status)
+    }
+
+    private companion object {
+        const val TAG = "PhoneServer"
+        const val COOKIE = "musicplayer"
+        const val CODE_HEADER = "X-Code"
+        const val COOKIE_SECONDS = 10 * 365 * 24 * 3600
+        const val MAX_BODY_BYTES = 4096L
+        const val STARTUP_DELAY_MS = 3_000L
+        val HTML = ContentType.Text.Html.withCharset(Charsets.UTF_8)
+        val JSON = ContentType.Application.Json.withCharset(Charsets.UTF_8)
+    }
+}

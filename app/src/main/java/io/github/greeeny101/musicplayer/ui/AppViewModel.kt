@@ -28,42 +28,48 @@ import io.github.greeeny101.musicplayer.model.Playlist
 import io.github.greeeny101.musicplayer.model.QueueItem
 import io.github.greeeny101.musicplayer.model.SavedSound
 import io.github.greeeny101.musicplayer.model.Track
-import io.github.greeeny101.musicplayer.model.YouTubeResult
 import io.github.greeeny101.musicplayer.model.YouTubeVideo
 import io.github.greeeny101.musicplayer.model.formatDb
 import io.github.greeeny101.musicplayer.playback.PlaybackService
 import io.github.greeeny101.musicplayer.playback.QueueController
+import io.github.greeeny101.musicplayer.charts.NumberOneSongs
+import io.github.greeeny101.musicplayer.playback.RequestAction
+import io.github.greeeny101.musicplayer.remote.PhoneServer
 import io.github.greeeny101.musicplayer.playback.Requests
 import io.github.greeeny101.musicplayer.model.youTubeTrack
 import io.github.greeeny101.musicplayer.prototype.FakeData
 import io.github.greeeny101.musicplayer.youtube.YouTubeApi
 import io.github.greeeny101.musicplayer.youtube.TabletMatch
+import io.github.greeeny101.musicplayer.youtube.YouTubeText
 import io.github.greeeny101.musicplayer.youtube.YouTubeLinks
 import io.github.greeeny101.musicplayer.library.SongMatch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import kotlin.math.roundToInt
 
 data class PinRequest(val reason: String, val onUnlocked: () -> Unit)
-
-/** Play now, Next (top of Up Next) or Queue (bottom of Up Next). */
-enum class RequestAction { PLAY_NOW, NEXT, QUEUE }
 
 /** A YouTube video was chosen whose song is already on the tablet: staff choose which to play. */
 data class TabletOffer(val video: Track, val tabletCopy: Track, val action: RequestAction)
 
 /**
  * The Settings screen's values. Saved: no-repeat hours (phase 3), loudness target and limiter ceiling
- * (phase 4). The YouTube key and device name start working in phases 5 and 7.
+ * (phase 4). The YouTube key has its own calls (saveYouTubeKey…); the device name starts working in phase 7.
  */
 data class SettingsState(
-    val youTubeApiKey: String = "",
     val loudnessTargetLufs: Float = -14f,
     val limiterCeilingDb: Float = -1f,
     val noRepeatHours: Int = SavedSettings.DEFAULT_NO_REPEAT_HOURS,
     val deviceName: String = "Bar tablet 1",
 )
+
+/** What the Phone link dialog shows: [address] without the code, [link] (for the QR code) with it. */
+data class PhonePage(val address: String?, val link: String?)
+
+/** What happened when the number one of chart [week] was chosen: shown on its row, since the dialog covers the usual message. */
+data class NumberOneNote(val week: LocalDate, val text: String, val ok: Boolean)
 
 data class TransferProgress(
     val device: String,
@@ -79,8 +85,8 @@ data class DeleteRequest(val ids: Set<String>, val intentSender: IntentSender)
  * What the screens show and do. Real: the library, playback, Up Next, the mix and presets, playlists,
  * hiding, song info (with the owner's song list and the online lookup), deleting and the owner PIN
  * (see [QueueController] and the repositories in AppContainer), and the sound: auto-level, this-song
- * volume, EQ, limiter and remembered sounds; YouTube songs (links, the video, recent requests). Still made
- * up: YouTube search (step 5b), importing playlists (phase 6) and sending songs (phase 7).
+ * volume, EQ, limiter and remembered sounds; YouTube (links, search, the video, recent requests). Still made
+ * up: importing playlists (phase 6) and sending songs (phase 7).
  */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -173,11 +179,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var youTubeQuery by mutableStateOf("")
         private set
 
-    /** Search results (still made up until step 5b); cleared when the search box changes. */
-    var youTubeResults by mutableStateOf<List<YouTubeResult>>(emptyList())
+    /** Search results; cleared when the search box changes. */
+    var youTubeResults by mutableStateOf<List<Track>>(emptyList())
         private set
-    var searchesLeft by mutableIntStateOf(92)
+    var searching by mutableStateOf(false)
         private set
+    private var searchJob: Job? = null
+
+    /** The Phone link dialog (phase 5c). */
+    var phoneLinkShown by mutableStateOf(false)
+        private set
+    var phonePage by mutableStateOf<PhonePage?>(null)
+        private set
+    var phoneServerStatus by mutableStateOf(PhoneServer.Status.STOPPED)
+        private set
+
+    /** About how many searches are left today (Google's day ends at midnight Pacific time). */
+    var searchesLeft by mutableIntStateOf(container.youTubeSearch.left.value)
+        private set
+    var testingKey by mutableStateOf(false)
+        private set
+
+    /** A YouTube key has been entered in Settings. */
+    val hasYouTubeKey: Boolean get() = !saved?.youTubeKey.isNullOrBlank()
+
+    /** The key's last 4 characters, enough to tell keys apart without showing it. */
+    val youTubeKeyEnding: String? get() = saved?.youTubeKey?.takeLast(4)
 
     /** The link in the search box, once checked; null while checking or when there's no link. */
     var linkCheck by mutableStateOf<YouTubeApi.LinkCheck?>(null)
@@ -250,6 +277,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch { container.youTube.state.collect { youTubeState = it } }
         viewModelScope.launch { container.recentRequests.recent.collect { recentRequests = it } }
+        viewModelScope.launch { container.youTubeSearch.left.collect { searchesLeft = it } }
+        viewModelScope.launch { container.phoneServer.status.collect { phoneServerStatus = it } }
         viewModelScope.launch { videoCorner = container.session.videoCorner() }
         viewModelScope.launch {
             container.library.songs.collect { songs ->
@@ -443,32 +472,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         message = requestMessage(tracks, queue.queue(tracks, next), next)
     }
 
-    /** Says what a request did, including songs that were already in Up Next or playing. */
-    private fun requestMessage(tracks: List<Track>, r: Requests.Outcome, next: Boolean): String {
-        val onNow = if (qs.playing) "is playing now" else "is the current song"
-        if (tracks.size == 1) {
-            val title = tracks.first().title
-            return when {
-                r.playing -> "$title $onNow"
-                r.moved > 0 -> "$title was already in Up Next, so it moved to the top"
-                r.marked > 0 -> "$title was already in Up Next, so it's now marked as a request"
-                r.unchanged > 0 -> "$title is already requested in Up Next"
-                next -> "$title will play next"
-                else -> "$title added to the end of Up Next"
-            }
-        }
-        val already = r.moved + r.marked + r.unchanged
-        val parts = buildList {
-            if (next && r.added + r.moved > 0) add("${songs(r.added + r.moved)} will play next")
-            if (!next && r.added > 0) add("${songs(r.added)} added to the end of Up Next")
-            if (already > 0) add(if (already == 1) "1 was already there" else "$already were already there")
-            if (r.playing) add("1 $onNow")
-        }
-        return parts.joinToString(", ").replaceFirstChar { it.uppercase() }
-    }
-
-    fun youTubeTrack(result: YouTubeResult) =
-        youTubeTrack(YouTubeVideo(result.videoId), result.title, result.channel, result.durationSec)
+    private fun requestMessage(tracks: List<Track>, r: Requests.Outcome, next: Boolean): String =
+        Requests.describe(tracks.map { it.title }, r, next, qs.playing)
 
     // ---------------------------------------------------------------- mix
 
@@ -729,6 +734,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (query == youTubeQuery) return
         youTubeQuery = query
         youTubeResults = emptyList()
+        searchJob?.cancel()
+        searching = false
         val video = YouTubeLinks.video(query)
         if (video == linkCheck?.video && video != null) return
         linkJob?.cancel()
@@ -818,18 +825,163 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return TabletMatch(songs).also { tabletMatch = songs to it }
     }
 
+    /** Searches YouTube for what's typed (about 1% of the day's allowance). */
     fun searchYouTube() {
-        if (youTubeQuery.isBlank() || youTubeLink != null) return
-        if (searchesLeft == 0) {
-            message = "No searches left today. Paste a link instead."
+        val query = youTubeQuery.trim()
+        if (query.isEmpty() || youTubeLink != null || searching) return
+        val key = saved?.youTubeKey
+        if (key.isNullOrBlank()) {
+            message = "Searching YouTube needs a key: the owner adds it in Settings. Pasted links work without one"
             return
         }
-        youTubeResults = FakeData.youTubeResults(youTubeQuery)
-        searchesLeft--
+        val search = container.youTubeSearch
+        search.refresh()
+        if (searchesLeft == 0) {
+            message = "Today's searches are used up until ${resetTime()}. Pasted links still work"
+            return
+        }
+        searching = true
+        searchJob = viewModelScope.launch {
+            when (val r = search.search(query, key)) {
+                is YouTubeApi.SearchResult.Found -> {
+                    youTubeResults = r.tracks
+                    if (r.tracks.isEmpty()) message = "YouTube found nothing for \"$query\" that can play here"
+                }
+                is YouTubeApi.SearchResult.Refused -> message = when (r.problem) {
+                    YouTubeText.KeyProblem.USED_UP -> "Today's searches are used up until ${resetTime()}. Pasted links still work"
+                    else -> r.problem.text
+                }
+                YouTubeApi.SearchResult.Offline -> message = "No internet, so YouTube can't be searched"
+            }
+            searching = false
+        }
+    }
+
+    /** When searches are back, in the tablet's time, e.g. "8:00". */
+    fun resetTime(): String =
+        java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(container.youTubeSearch.nextReset()))
+
+    fun refreshSearchesLeft() = container.youTubeSearch.refresh()
+
+    fun saveYouTubeKey(key: String) {
+        val clean = key.trim().filterNot { it.isWhitespace() }
+        if (clean.isEmpty()) return
+        viewModelScope.launch { container.settings.setYouTubeKey(clean) }
+        testYouTubeKey(clean)
+    }
+
+    fun removeYouTubeKey() {
+        viewModelScope.launch { container.settings.setYouTubeKey(null) }
+        message = "YouTube key removed. Search is off; pasted links still work"
+    }
+
+    /** Tries the key (it doesn't use one of the day's searches) and says whether it works. */
+    fun testYouTubeKey(key: String? = saved?.youTubeKey) {
+        if (key.isNullOrBlank() || testingKey) return
+        testingKey = true
+        viewModelScope.launch {
+            val problem = container.youTubeSearch.testKey(key)
+            message = problem ?: "The YouTube key works. Search is on"
+            testingKey = false
+        }
     }
 
     /** Whether the app is on screen: YouTube may only play while its video can be seen. */
-    fun setAppOnScreen(onScreen: Boolean) = container.youTube.setOnScreen(onScreen)
+    fun setAppOnScreen(onScreen: Boolean) {
+        container.youTube.setOnScreen(onScreen)
+        // The phone link page runs from when the app first opens (and starts again if it failed).
+        if (onScreen) container.phoneServer.start()
+    }
+
+    // ---------------------------------------------------------------- number one on a date
+
+    var numberOnesShown by mutableStateOf(false)
+        private set
+
+    /** The number one for the chosen date, with the ones either side, or why there isn't one. */
+    var numberOneLookup by mutableStateOf<NumberOneSongs.Lookup?>(null)
+        private set
+
+    /** The number one being added (it may need a YouTube search), by its chart week. */
+    var numberOneBusy by mutableStateOf<LocalDate?>(null)
+        private set
+    var numberOneNote by mutableStateOf<NumberOneNote?>(null)
+        private set
+    private var numberOneJob: Job? = null
+
+    fun openNumberOnes() {
+        numberOneNote = null
+        numberOnesShown = true
+    }
+
+    fun closeNumberOnes() {
+        numberOnesShown = false
+    }
+
+    fun findNumberOnes(date: LocalDate) {
+        numberOneJob?.cancel()
+        numberOneNote = null
+        numberOneJob = viewModelScope.launch { numberOneLookup = container.numberOneSongs.lookup(date) }
+    }
+
+    fun clearNumberOnes() {
+        numberOneJob?.cancel()
+        numberOneNote = null
+        numberOneLookup = null
+    }
+
+    /** The tablet's copy if there is one, else the song list's YouTube video, else YouTube's first search result. */
+    fun playNumberOne(row: NumberOneSongs.Row, action: RequestAction) {
+        if (numberOneBusy != null) return
+        val week = row.number.weekEnding
+        numberOneBusy = week
+        viewModelScope.launch {
+            when (val found = container.numberOneSongs.track(row.number)) {
+                is NumberOneSongs.Found.Song -> {
+                    if (action == RequestAction.PLAY_NOW) numberOnesShown = false
+                    request(found.track, action)
+                    numberOneNote = NumberOneNote(week, message.orEmpty(), ok = true)
+                    // What the search found is remembered now, and its row says so.
+                    if (row.source == NumberOneSongs.Source.Search) {
+                        numberOneLookup?.let { numberOneLookup = container.numberOneSongs.lookup(it.date) }
+                    }
+                }
+                is NumberOneSongs.Found.Problem -> numberOneNote = NumberOneNote(week, found.text, ok = false)
+            }
+            numberOneBusy = null
+        }
+    }
+
+    // ---------------------------------------------------------------- phone link
+
+    fun openPhoneLink() {
+        phoneLinkShown = true
+        refreshPhoneLink()
+    }
+
+    fun closePhoneLink() {
+        phoneLinkShown = false
+    }
+
+    /** Reads the tablet's address again (the router may have changed it) while the dialog is open. */
+    fun refreshPhoneLink() {
+        container.phoneServer.start()
+        viewModelScope.launch {
+            val link = container.phoneLink
+            val secret = link.secret()
+            val address = link.address()
+            phonePage = PhonePage(address?.let(link::pageAddress), address?.let { link.pageLink(it, secret) })
+        }
+    }
+
+    /** A new code locks out every phone that scanned the old one (owner only). */
+    fun newPhoneCode() = requirePin("Make a new phone link code") {
+        viewModelScope.launch {
+            container.phoneLink.newSecret()
+            refreshPhoneLink()
+            message = "New code made: phones with the old one have to scan this one"
+        }
+    }
 
     /** The video player has gone from the screen. */
     fun youTubePlayerGone() = container.youTube.detach()

@@ -3,6 +3,9 @@ package io.github.greeeny101.musicplayer.playback
 import io.github.greeeny101.musicplayer.model.QueueItem
 import io.github.greeeny101.musicplayer.model.Track
 
+/** Play now, Next (top of Up Next) or Queue (bottom of Up Next), from the tablet or a phone. */
+enum class RequestAction { PLAY_NOW, NEXT, QUEUE }
+
 /**
  * Putting requested songs into Up Next without a song appearing twice (decided 2026-12-19):
  * - a song not in Up Next goes at the top (Play next, Play now) or at the bottom (Add to queue);
@@ -81,4 +84,33 @@ object Requests {
             playing = playing,
         )
     }
+
+    /**
+     * Says what a request did, including songs that were already in Up Next or playing, e.g. "Faith will
+     * play next". [musicPlaying] is whether music is playing now. Shown on the tablet and the phone page.
+     */
+    fun describe(titles: List<String>, r: Outcome, next: Boolean, musicPlaying: Boolean): String {
+        val onNow = if (musicPlaying) "is playing now" else "is the current song"
+        if (titles.size == 1) {
+            val title = titles.first()
+            return when {
+                r.playing -> "$title $onNow"
+                r.moved > 0 -> "$title was already in Up Next, so it moved to the top"
+                r.marked > 0 -> "$title was already in Up Next, so it's now marked as a request"
+                r.unchanged > 0 -> "$title is already requested in Up Next"
+                next -> "$title will play next"
+                else -> "$title added to the end of Up Next"
+            }
+        }
+        val already = r.moved + r.marked + r.unchanged
+        val parts = buildList {
+            if (next && r.added + r.moved > 0) add("${songs(r.added + r.moved)} will play next")
+            if (!next && r.added > 0) add("${songs(r.added)} added to the end of Up Next")
+            if (already > 0) add(if (already == 1) "1 was already there" else "$already were already there")
+            if (r.playing) add("1 $onNow")
+        }
+        return parts.joinToString(", ").replaceFirstChar { it.uppercase() }
+    }
+
+    private fun songs(count: Int) = if (count == 1) "1 song" else "$count songs"
 }

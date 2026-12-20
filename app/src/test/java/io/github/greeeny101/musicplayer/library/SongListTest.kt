@@ -44,4 +44,26 @@ class SongListTest {
         val entries = SongList.entries(listOf(row("Mike Oldfield", "Moonlight Shadow", 1983)), thisYear = 2026).associateBy { it.key }
         assertEquals(1983, SongList.find(entries, "Mike Oldfield feat. Maggie Reilly", "Moonlight Shadow")?.year)
     }
+
+    @Test
+    fun `a song's YouTube video is kept, a whole video before part of a mix`() {
+        val entries = SongList.entries(
+            listOf(
+                SongList.Row("a-ha", "Take On Me", null, null, videoId = "mixmixmix01", videoStart = 0, videoEnd = 229),
+                SongList.Row("a-ha", "Take On Me", 1985, null, videoId = "djV11Xbc914"),
+                SongList.Row("Toto", "Africa", null, null, videoId = "mixmixmix01", videoStart = 229, videoEnd = 520),
+                SongList.Row("Nobody", "Bad Id", null, null, videoId = null),
+            ),
+            thisYear = 2026,
+        ).associateBy { it.key }
+        val takeOnMe = SongList.find(entries, "a-ha", "Take On Me")!!
+        assertEquals("djV11Xbc914", takeOnMe.videoId)
+        assertNull(takeOnMe.videoEnd)
+        assertEquals(1985, takeOnMe.year)
+        // Only a part of a mix: it plays just that part.
+        val africa = SongList.find(entries, "Toto", "Africa")!!
+        assertEquals(229, africa.videoStart)
+        assertEquals(520, africa.videoEnd)
+        assertNull(SongList.find(entries, "Nobody", "Bad Id"))
+    }
 }

@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#111318">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bar music">
+<title>Bar music</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23FFB547' d='M12 3v10.55A4 4 0 1 0 14 17V7h4V3z'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #111318; --card: #1B1F27; --card2: #232832; --line: #2F3541;
+    --text: #E6E8EE; --muted: #A4AAB8; --amber: #FFB547; --on-amber: #2A1A00;
+    --teal: #4FD1C5; --red: #FF5A5F; --error: #FF6B6B;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 17px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: max(14px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom));
+  }
+  main { max-width: 520px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 10px; margin: 2px 2px 14px; }
+  header svg { width: 28px; height: 28px; flex: none; }
+  header h1 { font-size: 21px; margin: 0; }
+  header span { color: var(--muted); font-size: 15px; margin-left: auto; }
+  .card { background: var(--card); border-radius: 16px; padding: 14px; margin-bottom: 12px; }
+  .label { font-size: 13px; font-weight: 700; letter-spacing: .08em; color: var(--muted); margin-bottom: 6px; }
+  .title { font-size: 19px; font-weight: 700; overflow-wrap: anywhere; }
+  .sub { color: var(--muted); overflow-wrap: anywhere; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 6px; padding: 1px 6px; margin-right: 6px; vertical-align: 2px; }
+  .tag.yt { background: var(--red); color: #fff; }
+  .tag.req { background: #4A3200; color: var(--amber); }
+  input {
+    width: 100%; font: inherit; color: var(--text); background: var(--bg);
+    border: 2px solid var(--line); border-radius: 12px; padding: 12px; outline: none;
+  }
+  input:focus { border-color: var(--amber); }
+  input[type=date] { color-scheme: dark; flex: 1 1 auto; width: auto; min-width: 0; }
+  .tag.tab { background: #0F3F3B; color: var(--teal); }
+  .no1 { padding: 12px 0; border-top: 1px solid var(--line); }
+  .no1.that { background: var(--card2); border: none; border-radius: 12px; padding: 12px; margin: 8px -4px; }
+  .no1 .label { margin-bottom: 2px; }
+  .no1 .source { margin-top: 6px; color: var(--muted); font-size: 15px; }
+  .row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  button, .button {
+    font: inherit; font-weight: 600; border-radius: 999px; padding: 11px 16px; border: 2px solid var(--line);
+    background: transparent; color: var(--text); text-decoration: none; text-align: center; cursor: pointer;
+    flex: 1 1 auto; min-height: 48px;
+  }
+  button.primary { background: var(--amber); color: var(--on-amber); border-color: var(--amber); }
+  button:disabled { opacity: .5; }
+  .hint { color: var(--muted); font-size: 15px; margin-top: 8px; }
+  .video { display: flex; gap: 12px; align-items: flex-start; }
+  .video img { width: 128px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; background: var(--card2); flex: none; }
+  .problem { color: var(--error); font-weight: 600; margin-top: 8px; }
+  .offer { background: var(--card2); border-radius: 12px; padding: 12px; margin-top: 12px; }
+  .offer b { overflow-wrap: anywhere; }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+  li:first-child { border-top: none; }
+  li .n { color: var(--muted); width: 18px; flex: none; text-align: right; }
+  li div { min-width: 0; }
+  #banner { display: none; background: #3A1518; color: #FFD7D7; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+  #toast {
+    position: fixed; left: 14px; right: 14px; bottom: max(18px, env(safe-area-inset-bottom)); max-width: 520px; margin: 0 auto;
+    background: #E6E8EE; color: #111318; border-radius: 12px; padding: 14px; font-weight: 600;
+    opacity: 0; transform: translateY(12px); transition: opacity .2s, transform .2s; pointer-events: none;
+  }
+  #toast.show { opacity: 1; transform: none; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#FFB547" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg>
+    <h1>Bar music</h1>
+    <span>Phone link</span>
+  </header>
+
+  <div id="banner"></div>
+
+  <section class="card" id="nowCard">
+    <div class="label" id="nowLabel">PLAYING NOW</div>
+    <div id="now"><div class="sub">…</div></div>
+  </section>
+
+  <section class="card">
+    <div class="label">ADD A YOUTUBE SONG</div>
+    <input id="link" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
+           placeholder="Paste a YouTube link here">
+    <div class="row" id="pasteRow" hidden>
+      <button id="paste">Paste copied link</button>
+      <button id="clear">Clear</button>
+    </div>
+    <div class="hint" id="help">In the YouTube app tap <b>Share</b> › <b>Copy link</b>, then press and hold the box above and choose <b>Paste</b>.</div>
+    <div id="result"></div>
+  </section>
+
+  <section class="card">
+    <div class="label">NUMBER ONE ON A DATE</div>
+    <div class="row" style="margin-top:0">
+      <input id="date" type="date" min="1952-11-14" aria-label="Date">
+      <button id="findNo1" class="primary" style="flex:0 0 auto">Find</button>
+    </div>
+    <div class="hint">The UK number one that week, with the ones just before and after: for a birthday, an anniversary…</div>
+    <div id="no1"></div>
+  </section>
+
+  <section class="card">
+    <div class="label">UP NEXT</div>
+    <ol id="next"></ol>
+    <div class="hint" id="more" hidden></div>
+  </section>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+// The code from the QR link stays in the address, so a home-screen shortcut keeps working.
+const code = new URLSearchParams(location.search).get("k");
+const $ = (id) => document.getElementById(id);
+
+/** Makes an element; children are text or elements, so nothing from YouTube is ever read as HTML. */
+function el(tag, props, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v);
+  }
+  for (const c of children) if (c != null) e.append(c);
+  return e;
+}
+
+class Locked extends Error {}
+
+async function api(path, body) {
+  const opts = { cache: "no-store", headers: {} };
+  if (code) opts.headers["X-Code"] = code;
+  if (body) {
+    opts.method = "POST";
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(body);
+  }
+  const r = await fetch(path, opts);
+  if (r.status === 403) throw new Locked();
+  return { status: r.status, data: await r.json() };
+}
+
+function banner(text) {
+  const b = $("banner");
+  b.textContent = text || "";
+  b.style.display = text ? "block" : "none";
+}
+
+function failed(e) {
+  if (e instanceof Locked) {
+    banner("This phone's link has stopped working (a new code was made). Scan the QR code again: on the tablet, YouTube › Phone link.");
+  } else {
+    banner("Can't reach the tablet. Check this phone is on the bar's Wi-Fi and MusicPlayer is open on the tablet.");
+  }
+}
+
+let toastTimer;
+function toast(text) {
+  const t = $("toast");
+  t.textContent = text;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 3500);
+}
+
+function time(s) {
+  if (!s) return "";
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+
+function tags(item) {
+  return [item.youtube ? el("span", { class: "tag yt" }, "YOUTUBE") : null, item.request ? el("span", { class: "tag req" }, "REQUEST") : null];
+}
+
+// ------------------------------------------------------------ playing now and up next
+
+async function refresh() {
+  try {
+    const { data } = await api("/api/now");
+    banner("");
+    const now = $("now");
+    $("nowLabel").textContent = data.now ? (data.playing ? "PLAYING NOW" : "PAUSED") : "PLAYING NOW";
+    now.replaceChildren(data.now
+      ? el("div", {}, el("div", { class: "title" }, ...tags(data.now), data.now.title), el("div", { class: "sub" }, data.now.artist))
+      : el("div", { class: "sub" }, "Nothing playing"));
+    $("next").replaceChildren(...data.next.map((item, i) =>
+      el("li", {}, el("span", { class: "n" }, String(i + 1)),
+        el("div", {}, el("div", {}, ...tags(item), item.title), el("div", { class: "sub" }, item.artist)))));
+    if (!data.next.length) $("next").append(el("li", {}, el("div", { class: "sub" }, "Nothing yet")));
+    $("more").hidden = !data.more;
+    $("more").textContent = data.more ? "and " + data.more + " more" : "";
+  } catch (e) {
+    failed(e);
+  }
+}
+
+// ------------------------------------------------------------ the pasted link
+
+let checked = null;   // the last check's answer, for the link in the box
+let checkTimer;
+
+function linkChanged() {
+  clearTimeout(checkTimer);
+  const text = $("link").value.trim();
+  $("pasteRow").hidden = !canPaste && !text;
+  $("clear").hidden = !text;
+  if (!text) { checked = null; $("result").replaceChildren(); return; }
+  checkTimer = setTimeout(() => check(text), 300);
+}
+
+async function check(text) {
+  $("result").replaceChildren(el("div", { class: "hint" }, "Checking the link…"));
+  try {
+    const { data } = await api("/api/check", { link: text });
+    if ($("link").value.trim() !== text) return;   // changed meanwhile
+    banner("");
+    checked = { text, ...data };
+    showChecked();
+  } catch (e) {
+    $("result").replaceChildren();
+    failed(e);
+  }
+}
+
+function showChecked(offerFor) {
+  const c = checked;
+  const box = $("result");
+  if (!c) { box.replaceChildren(); return; }
+  const v = c.video;
+  const parts = [];
+  if (v) {
+    parts.push(el("div", { class: "video", style: "margin-top:12px" },
+      el("img", { src: v.thumb, alt: "", referrerpolicy: "no-referrer" }),
+      el("div", {},
+        el("div", { class: "title" }, v.title || "YouTube video"),
+        el("div", { class: "sub" }, [v.channel, time(v.seconds)].filter(Boolean).join(" · ")))));
+  }
+  switch (c.status) {
+    case "playable":
+    case "unchecked":
+      if (c.status === "unchecked") parts.push(el("div", { class: "hint" }, "The tablet couldn't check this video (no internet?). It can still be added, and is checked again when it plays."));
+      if (offerFor) {
+        parts.push(el("div", { class: "offer" },
+          el("div", {}, "Already on this tablet: ", el("b", {}, c.tablet.title), " · " + c.tablet.artist),
+          el("div", { class: "hint" }, "The tablet's copy sounds better. Play YouTube anyway if they asked for this version (live, remix…)."),
+          el("div", { class: "row" },
+            el("button", { class: "primary", onclick: () => add(offerFor, true) }, "Play the tablet's copy"),
+            el("button", { onclick: () => add(offerFor, false) }, "Play YouTube anyway")),
+          el("div", { class: "row" }, el("button", { onclick: () => showChecked() }, "Cancel"))));
+      } else {
+        if (c.tablet) parts.push(el("div", { class: "hint" }, "This song is also on the tablet: you'll be asked which to play."));
+        parts.push(el("div", { class: "row" },
+          el("button", { class: "primary", onclick: () => choose("now") }, "Play now"),
+          el("button", { onclick: () => choose("next") }, "Next"),
+          el("button", { onclick: () => choose("queue") }, "Queue")));
+      }
+      break;
+    case "not_embeddable":
+      parts.push(el("div", { class: "problem" }, "This video can't play in other apps."));
+      parts.push(el("div", { class: "row" }, el("a", { class: "button", href: v.watch, target: "_blank", rel: "noreferrer noopener" }, "Open in YouTube")));
+      break;
+    case "not_found":
+      parts.push(el("div", { class: "problem" }, "That video wasn't found. Check the link."));
+      break;
+    case "playlist":
+      parts.push(el("div", { class: "problem" }, "That's a playlist link. Copy the link of one video instead."));
+      break;
+    default:
+      parts.push(el("div", { class: "problem" }, "That isn't a YouTube video link."));
+  }
+  box.replaceChildren(...parts);
+}
+
+function choose(action) {
+  if (checked && checked.tablet) showChecked(action); else add(action, false);
+}
+
+async function add(action, tabletCopy) {
+  const text = checked && checked.text;
+  if (!text) return;
+  for (const b of $("result").querySelectorAll("button")) b.disabled = true;
+  try {
+    const { data } = await api("/api/add", { link: text, action, tabletCopy });
+    if (data.ok) {
+      toast(data.text);
+      $("link").value = "";
+      linkChanged();
+    } else {
+      $("result").append(el("div", { class: "problem" }, data.text));
+    }
+    refresh();
+  } catch (e) {
+    failed(e);
+    showChecked();
+  }
+}
+
+// ------------------------------------------------------------ number one on a date
+
+function longDate(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+}
+
+function todayIso() {
+  const t = new Date();
+  return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0");
+}
+
+const sourceText = {
+  tablet: () => [el("span", { class: "tag tab" }, "ON THIS TABLET")],
+  songlist: () => [el("span", { class: "tag yt" }, "YOUTUBE"), "from the song list"],
+  search: () => [el("span", { class: "tag yt" }, "YOUTUBE"), "one YouTube search"],
+  searched: () => [el("span", { class: "tag yt" }, "YOUTUBE"), "found with a YouTube search"],
+};
+
+async function findNumberOnes() {
+  const date = $("date").value;
+  const box = $("no1");
+  if (!date) { box.replaceChildren(el("div", { class: "problem" }, "Choose a date first.")); return; }
+  box.replaceChildren(el("div", { class: "hint" }, "Looking it up…"));
+  try {
+    const { data } = await api("/api/numberones?date=" + encodeURIComponent(date));
+    banner("");
+    if (data.status === "before_charts") {
+      box.replaceChildren(el("div", { class: "problem" }, "The UK singles chart started on " + longDate(data.firstChart) + "."));
+    } else if (data.status === "in_future") {
+      box.replaceChildren(el("div", { class: "problem" }, "That date hasn't happened yet."));
+    } else if (data.status !== "found") {
+      box.replaceChildren(el("div", { class: "problem" }, "The tablet hasn't got the list of number ones yet. Try again later."));
+    } else {
+      const thatIndex = data.rows.findIndex((r) => r.thatWeek);
+      box.replaceChildren(...data.rows.map((r, i) => numberOneRow(r, i < thatIndex ? "THE ONE BEFORE" : i > thatIndex ? "THE ONE AFTER" : "NUMBER ONE ON " + longDate(date).toUpperCase())));
+    }
+  } catch (e) {
+    box.replaceChildren();
+    failed(e);
+  }
+}
+
+function numberOneRow(r, label) {
+  const weeks = r.weeks === 1 ? "1 week" : r.weeks + " weeks";
+  const parts = [
+    el("div", { class: "label" }, label),
+    el("div", { class: "title" }, r.title),
+    el("div", { class: "sub" }, r.artist),
+    el("div", { class: "hint", style: "margin-top:2px" }, "Number one for " + weeks + ", from the chart of " + longDate(r.week)),
+  ];
+  if (r.source === "none") {
+    parts.push(el("div", { class: "problem" }, r.why));
+  } else {
+    parts.push(el("div", { class: "source" }, ...sourceText[r.source]()));
+    const status = el("div", { class: "hint" });
+    parts.push(el("div", { class: "row" },
+      el("button", { class: "primary", onclick: (e) => addNumberOne(r, "now", e.target, status) }, "Play now"),
+      el("button", { onclick: (e) => addNumberOne(r, "next", e.target, status) }, "Next"),
+      el("button", { onclick: (e) => addNumberOne(r, "queue", e.target, status) }, "Queue")));
+    parts.push(status);
+  }
+  return el("div", { class: "no1" + (r.thatWeek ? " that" : "") }, ...parts);
+}
+
+async function addNumberOne(r, action, button, status) {
+  const buttons = button.parentElement.querySelectorAll("button");
+  for (const b of buttons) b.disabled = true;
+  status.textContent = r.source === "search" ? "Searching YouTube…" : "";
+  try {
+    const { data } = await api("/api/numberone", { week: r.week, action });
+    status.textContent = "";
+    if (data.ok) toast(data.text); else status.replaceChildren(el("span", { class: "problem" }, data.text));
+    if (data.ok && r.source === "search") r.source = "searched"; // the tablet remembers what it found
+    refresh();
+  } catch (e) {
+    status.textContent = "";
+    failed(e);
+  }
+  for (const b of buttons) b.disabled = false;
+}
+
+$("date").max = todayIso();
+$("findNo1").addEventListener("click", findNumberOnes);
+$("date").addEventListener("change", findNumberOnes);
+
+// Reading the clipboard needs a secure (https) page, which a tablet on the Wi-Fi can't be, so usually
+// the box's own Paste is used; the button appears where the browser allows it.
+const canPaste = !!(navigator.clipboard && navigator.clipboard.readText);
+$("paste").hidden = !canPaste;
+$("paste").addEventListener("click", async () => {
+  try {
+    $("link").value = (await navigator.clipboard.readText()).trim();
+    linkChanged();
+  } catch (e) {
+    toast("Couldn't read the copied link. Press and hold the box and choose Paste.");
+  }
+});
+$("clear").addEventListener("click", () => { $("link").value = ""; linkChanged(); $("link").focus(); });
+$("link").addEventListener("input", linkChanged);
+linkChanged();
+
+refresh();
+setInterval(() => { if (!document.hidden) refresh(); }, 5000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+</script>
+</body>
+</html>

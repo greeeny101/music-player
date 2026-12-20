@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.room.Room
 import io.github.greeeny101.musicplayer.audio.LoudnessScanner
 import io.github.greeeny101.musicplayer.audio.SoundControl
+import io.github.greeeny101.musicplayer.charts.NumberOneSongs
+import io.github.greeeny101.musicplayer.charts.UkNumberOnes
 import io.github.greeeny101.musicplayer.data.AppDatabase
 import io.github.greeeny101.musicplayer.data.CoverStore
 import io.github.greeeny101.musicplayer.data.Http
@@ -15,9 +17,13 @@ import io.github.greeeny101.musicplayer.data.SettingsStore
 import io.github.greeeny101.musicplayer.library.LibraryRepository
 import io.github.greeeny101.musicplayer.library.OnlineLookup
 import io.github.greeeny101.musicplayer.playback.QueueController
+import io.github.greeeny101.musicplayer.remote.PhoneLink
+import io.github.greeeny101.musicplayer.remote.PhoneRequests
+import io.github.greeeny101.musicplayer.remote.PhoneServer
 import io.github.greeeny101.musicplayer.youtube.RecentRequests
 import io.github.greeeny101.musicplayer.youtube.YouTubeApi
 import io.github.greeeny101.musicplayer.youtube.YouTubeController
+import io.github.greeeny101.musicplayer.youtube.YouTubeSearch
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -51,6 +57,7 @@ class AppContainer(app: Application) {
     val youTube = YouTubeController(app, scope)
     val youTubeApi = YouTubeApi(http)
     val recentRequests = RecentRequests(app, scope)
+    val youTubeSearch = YouTubeSearch(app, youTubeApi, scope)
 
     val queue = QueueController(
         scope = scope,
@@ -66,6 +73,12 @@ class AppContainer(app: Application) {
         youTube = youTube,
     )
     val loudness = LoudnessScanner(app, library, scope, library.songs, queue.state)
+    /** Every UK number one, and where each would play from (step 5d). */
+    val numberOnes = UkNumberOnes(app, http, scope)
+    val numberOneSongs = NumberOneSongs(numberOnes, library.songs, library, youTubeSearch) { settings.settings.value?.youTubeKey }
+    val phoneLink = PhoneLink(app)
+    /** The phone link page; started when the app first comes on screen. */
+    val phoneServer = PhoneServer(app, phoneLink, PhoneRequests(queue, library.songs, youTubeApi, recentRequests, numberOneSongs), scope)
 
     init {
         scope.launch {
