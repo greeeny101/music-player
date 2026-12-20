@@ -15,6 +15,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -57,15 +59,27 @@ fun NumberOnesDialog(vm: AppViewModel) {
 
 /**
  * The date as day/month/year digits, whatever language the tablet is set to (it's a UK chart, typed by UK
- * staff). The slashes appear by themselves; the number ones show as soon as it's a whole date.
+ * staff). The slashes appear by themselves; the number ones show as soon as it's a whole date, and the
+ * keyboard goes away then, since on the tablet it covers them (tap the box again to change the date).
  */
 @Composable
 private fun DateBox(vm: AppViewModel) {
     var digits by rememberSaveable { mutableStateOf(vm.numberOneLookup?.date?.format(digitsFormat).orEmpty()) }
     val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     val date = if (digits.length == 8) runCatching { LocalDate.parse(digits, digitsFormat) }.getOrNull() else null
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    LaunchedEffect(date) { if (date == null) vm.clearNumberOnes() else vm.findNumberOnes(date) }
+    // Reopened with a date already there, its results show without the keyboard over them.
+    LaunchedEffect(Unit) { if (date == null) focus.requestFocus() }
+    LaunchedEffect(date) {
+        if (date == null) {
+            vm.clearNumberOnes()
+        } else {
+            vm.findNumberOnes(date)
+            keyboard?.hide()
+            focusManager.clearFocus()
+        }
+    }
     OutlinedTextField(
         value = digits,
         onValueChange = { typed -> digits = typed.filter { it.isDigit() }.take(8) },
