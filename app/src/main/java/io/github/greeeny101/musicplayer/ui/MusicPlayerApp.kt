@@ -28,7 +28,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
+import io.github.greeeny101.musicplayer.ui.components.LocalVideoSlot
+import io.github.greeeny101.musicplayer.ui.components.VideoOverlay
+import io.github.greeeny101.musicplayer.ui.components.VideoSlot
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.greeeny101.musicplayer.ui.components.Tag
 import io.github.greeeny101.musicplayer.ui.fixinfo.FixInfoScreen
@@ -47,9 +52,16 @@ fun MusicPlayerApp(vm: AppViewModel = viewModel()) {
 
         val snackbarHostState = remember { SnackbarHostState() }
         val message = vm.message
+        val uriHandler = LocalUriHandler.current
         LaunchedEffect(message) {
             if (message != null) {
-                snackbarHostState.showSnackbar(message)
+                val video = vm.messageVideo
+                val result = snackbarHostState.showSnackbar(
+                    message,
+                    actionLabel = if (video != null) "Open in YouTube" else null,
+                    duration = if (video != null) SnackbarDuration.Long else SnackbarDuration.Short,
+                )
+                if (result == SnackbarResult.ActionPerformed && video != null) uriHandler.openUri(video.watchUrl)
                 vm.consumeMessage()
             }
         }
@@ -60,6 +72,11 @@ fun MusicPlayerApp(vm: AppViewModel = viewModel()) {
             vm.refreshPermission()
             onPauseOrDispose { }
         }
+        // YouTube only plays while the app can be seen.
+        LifecycleStartEffect(Unit) {
+            vm.setAppOnScreen(true)
+            onStopOrDispose { vm.setAppOnScreen(false) }
+        }
 
         // Android's own "Allow MusicPlayer to delete these songs?" question.
         val deleteLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
@@ -69,21 +86,43 @@ fun MusicPlayerApp(vm: AppViewModel = viewModel()) {
             vm.pendingDelete?.let { deleteLauncher.launch(IntentSenderRequest.Builder(it.intentSender).build()) }
         }
 
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = { TopBar(vm) },
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-        ) { padding ->
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-            ) {
-                when {
-                    !vm.hasMusicPermission && vm.screen != Screen.SETTINGS ->
-                        PermissionScreen(vm.musicPermission, onResult = vm::refreshPermission)
-                    else -> AppScreen(vm)
+        val videoSlot = remember { VideoSlot() }
+        CompositionLocalProvider(LocalVideoSlot provides videoSlot) {
+            Box(Modifier.fillMaxSize()) {
+                Scaffold(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    topBar = { TopBar(vm) },
+                ) { padding ->
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(padding),
+                    ) {
+                        when {
+                            !vm.hasMusicPermission && vm.screen != Screen.SETTINGS ->
+                                PermissionScreen(vm.musicPermission, onResult = vm::refreshPermission)
+                            else -> AppScreen(vm)
+                        }
+                    }
                 }
+                VideoOverlay(
+                    needed = vm.youTubeNeeded,
+                    showing = vm.youTubeShowing,
+                    title = vm.current?.track?.title.orEmpty(),
+                    corner = vm.videoCorner,
+                    onCornerChange = vm::chooseVideoCorner,
+                    onBack = { vm.open(Screen.NOW_PLAYING) },
+                    playerListener = vm.youTubePlayerListener,
+                    onPlayerGone = vm::youTubePlayerGone,
+                    topInset = TOP_BAR_HEIGHT,
+                )
+                // Above the floating video, so messages are never hidden behind it.
+                SnackbarHost(
+                    snackbarHostState,
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .windowInsetsPadding(WindowInsets.safeDrawing),
+                )
             }
         }
 
@@ -113,7 +152,7 @@ private fun TopBar(vm: AppViewModel) {
             Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .height(68.dp)
+                .height(TOP_BAR_HEIGHT)
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -147,6 +186,8 @@ private fun TopBar(vm: AppViewModel) {
         }
     }
 }
+
+private val TOP_BAR_HEIGHT = 68.dp
 
 @Composable
 private fun NavTab(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {

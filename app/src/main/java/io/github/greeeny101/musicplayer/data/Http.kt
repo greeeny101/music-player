@@ -7,7 +7,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * The app's few internet requests (the online year lookup and cover pictures). Every request names the app
+ * The app's few internet requests (the online year lookup, cover pictures and YouTube). Every request names the app
  * and the owner's GitHub page, as MusicBrainz asks; nothing else about the owner is sent (decided 2026-12-18).
  */
 class Http(context: Context) {
@@ -22,6 +22,20 @@ class Http(context: Context) {
     /** The body as text; [HttpError] for a refusal, other IOExceptions when offline. */
     fun getText(url: String, accept: String = "application/json"): String =
         open(url, accept).use { it.bufferedReader().readText() }
+
+    /** The body as bytes, at most [maxBytes] (e.g. a YouTube picture, kept in memory only). */
+    fun getBytes(url: String, maxBytes: Int = 1024 * 1024): ByteArray =
+        open(url, "image/*").use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(16 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                out.write(buffer, 0, n)
+                if (out.size() > maxBytes) throw IOException("Too large")
+            }
+            out.toByteArray()
+        }
 
     /** Saves the body to [target] (via a temporary file, so a half download is never used). */
     fun download(url: String, target: File, maxBytes: Long = 5L * 1024 * 1024) {

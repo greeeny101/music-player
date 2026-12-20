@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -16,14 +17,13 @@ private val Context.sessionDataStore by preferencesDataStore(name = "session")
 
 /**
  * Where the music was when the app last closed, so it carries on from there (decided 2026-12-18):
- * the song and how far in, Up Next (with requests), the mix, the source and the volume.
+ * the song and how far in, Up Next (with requests, YouTube ones included), the mix, the source and the volume.
  */
 data class Session(
-    val currentId: String?,
-    val currentIsRequest: Boolean,
+    /** The song playing (or paused) when the app closed. */
+    val current: MixCodec.SavedSong?,
     val positionMs: Long,
-    /** Song ids, with true for requests. */
-    val upNext: List<Pair<String, Boolean>>,
+    val upNext: List<MixCodec.SavedSong>,
     val mix: MixSettings,
     val presetName: String?,
     val presetEdited: Boolean,
@@ -35,6 +35,7 @@ class SessionStore(private val context: Context) {
 
     private val currentKey = stringPreferencesKey("current")
     private val currentRequestKey = booleanPreferencesKey("current_request")
+    private val currentVideoKey = stringPreferencesKey("current_video")
     private val positionKey = longPreferencesKey("position_ms")
     private val upNextKey = stringPreferencesKey("up_next")
     private val fadersKey = stringPreferencesKey("faders")
@@ -49,8 +50,14 @@ class SessionStore(private val context: Context) {
         val prefs = context.sessionDataStore.data.first()
         val faders = MixCodec.fadersFromText(prefs[fadersKey]) ?: return null
         return Session(
-            currentId = prefs[currentKey],
-            currentIsRequest = prefs[currentRequestKey] ?: false,
+            current = run {
+                val request = prefs[currentRequestKey] ?: false
+                val video = MixCodec.videoFromText(prefs[currentVideoKey])
+                when {
+                    video != null -> MixCodec.SavedSong(video.id, request, video)
+                    else -> prefs[currentKey]?.let { MixCodec.SavedSong(it, request) }
+                }
+            },
             positionMs = prefs[positionKey] ?: 0L,
             upNext = MixCodec.queueFromText(prefs[upNextKey]),
             mix = MixSettings(faders, MixCodec.genresFromText(prefs[genresKey])),
@@ -63,8 +70,10 @@ class SessionStore(private val context: Context) {
 
     suspend fun save(session: Session) {
         context.sessionDataStore.edit { prefs ->
-            if (session.currentId != null) prefs[currentKey] = session.currentId else prefs.remove(currentKey)
-            prefs[currentRequestKey] = session.currentIsRequest
+            val current = session.current
+            if (current != null) prefs[currentKey] = current.id else prefs.remove(currentKey)
+            if (current?.video != null) prefs[currentVideoKey] = MixCodec.videoToText(current.video) else prefs.remove(currentVideoKey)
+            prefs[currentRequestKey] = current?.request ?: false
             prefs[positionKey] = session.positionMs
             prefs[upNextKey] = MixCodec.queueToText(session.upNext)
             prefs[fadersKey] = MixCodec.fadersToText(session.mix.faders)
@@ -74,6 +83,13 @@ class SessionStore(private val context: Context) {
             prefs[sourceKey] = MixCodec.sourceToText(session.source)
             prefs[volumeKey] = session.volume
         }
+    }
+
+    /** Where the floating YouTube video sits on other screens (see AppViewModel.videoCorner). */
+    suspend fun videoCorner(): Int = context.sessionDataStore.data.first()[intPreferencesKey("video_corner")] ?: 3
+
+    suspend fun setVideoCorner(corner: Int) {
+        context.sessionDataStore.edit { it[intPreferencesKey("video_corner")] = corner }
     }
 
     /** True the first time it's asked for [name], then never again (e.g. adding the starting presets). */

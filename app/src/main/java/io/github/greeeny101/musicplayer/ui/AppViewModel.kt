@@ -28,18 +28,30 @@ import io.github.greeeny101.musicplayer.model.Playlist
 import io.github.greeeny101.musicplayer.model.QueueItem
 import io.github.greeeny101.musicplayer.model.SavedSound
 import io.github.greeeny101.musicplayer.model.Track
-import io.github.greeeny101.musicplayer.model.TrackSource
 import io.github.greeeny101.musicplayer.model.YouTubeResult
+import io.github.greeeny101.musicplayer.model.YouTubeVideo
 import io.github.greeeny101.musicplayer.model.formatDb
 import io.github.greeeny101.musicplayer.playback.PlaybackService
 import io.github.greeeny101.musicplayer.playback.QueueController
 import io.github.greeeny101.musicplayer.playback.Requests
+import io.github.greeeny101.musicplayer.model.youTubeTrack
 import io.github.greeeny101.musicplayer.prototype.FakeData
+import io.github.greeeny101.musicplayer.youtube.YouTubeApi
+import io.github.greeeny101.musicplayer.youtube.TabletMatch
+import io.github.greeeny101.musicplayer.youtube.YouTubeLinks
+import io.github.greeeny101.musicplayer.library.SongMatch
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 data class PinRequest(val reason: String, val onUnlocked: () -> Unit)
+
+/** Play now, Next (top of Up Next) or Queue (bottom of Up Next). */
+enum class RequestAction { PLAY_NOW, NEXT, QUEUE }
+
+/** A YouTube video was chosen whose song is already on the tablet: staff choose which to play. */
+data class TabletOffer(val video: Track, val tabletCopy: Track, val action: RequestAction)
 
 /**
  * The Settings screen's values. Saved: no-repeat hours (phase 3), loudness target and limiter ceiling
@@ -67,8 +79,8 @@ data class DeleteRequest(val ids: Set<String>, val intentSender: IntentSender)
  * What the screens show and do. Real: the library, playback, Up Next, the mix and presets, playlists,
  * hiding, song info (with the owner's song list and the online lookup), deleting and the owner PIN
  * (see [QueueController] and the repositories in AppContainer), and the sound: auto-level, this-song
- * volume, EQ, limiter and remembered sounds. Still made up: YouTube (phase 5), importing playlists
- * (phase 6) and sending songs (phase 7).
+ * volume, EQ, limiter and remembered sounds; YouTube songs (links, the video, recent requests). Still made
+ * up: YouTube search (step 5b), importing playlists (phase 6) and sending songs (phase 7).
  */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -157,13 +169,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var measuringId by mutableStateOf<String?>(null)
 
-    // YouTube (made up until phase 5)
+    // YouTube
     var youTubeQuery by mutableStateOf("")
         private set
+
+    /** Search results (still made up until step 5b); cleared when the search box changes. */
     var youTubeResults by mutableStateOf<List<YouTubeResult>>(emptyList())
         private set
     var searchesLeft by mutableIntStateOf(92)
         private set
+
+    /** The link in the search box, once checked; null while checking or when there's no link. */
+    var linkCheck by mutableStateOf<YouTubeApi.LinkCheck?>(null)
+        private set
+    private var linkJob: Job? = null
+    var recentRequests by mutableStateOf<List<Track>>(emptyList())
+        private set
+    private var youTubeState by mutableStateOf(container.youTube.state.value)
+
+    /** A YouTube player should exist: a YouTube song is playing or next. */
+    val youTubeNeeded: Boolean get() = youTubeState.needed
+
+    /** The song playing is a YouTube one, so its video is shown. */
+    val youTubeShowing: Boolean get() = current?.track?.isYouTube == true
+
+    /** The song's length; YouTube songs from a pasted link only know theirs once the video has loaded. */
+    val currentDurationSec: Int
+        get() = current?.track?.let { if (it.isYouTube && youTubeState.durationSec > 0) youTubeState.durationSec else it.durationSec } ?: 0
+
+    /** Asking whether to play the tablet's copy instead of a YouTube video. */
+    var tabletOffer by mutableStateOf<TabletOffer?>(null)
+        private set
+    private var tabletMatch: Pair<List<Track>, TabletMatch>? = null
+
+    /** The floating video's corner on other screens: 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right. */
+    var videoCorner by mutableIntStateOf(3)
+        private set
+    val youTubePlayerListener get() = container.youTube.playerListener
 
     // Settings (partly made up) and transfers (made up)
     private var madeUpSettings by mutableStateOf(SettingsState())
@@ -178,8 +220,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val otherDevices = FakeData.otherDevices
     val receiveCode = "4821"
 
-    // One-off messages for the snackbar
+    // One-off messages for the snackbar; [messageVideo] adds "Open in YouTube".
     var message by mutableStateOf<String?>(null)
+        private set
+    var messageVideo by mutableStateOf<YouTubeVideo?>(null)
         private set
 
     /** Keeps the playback service running while the app is open (Android starts it when this connects). */
@@ -198,7 +242,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 delay(150)
             }
         }
-        viewModelScope.launch { queue.messages.collect { message = it } }
+        viewModelScope.launch {
+            queue.messages.collect {
+                message = it.text
+                messageVideo = it.video
+            }
+        }
+        viewModelScope.launch { container.youTube.state.collect { youTubeState = it } }
+        viewModelScope.launch { container.recentRequests.recent.collect { recentRequests = it } }
+        viewModelScope.launch { videoCorner = container.session.videoCorner() }
         viewModelScope.launch {
             container.library.songs.collect { songs ->
                 library = songs.orEmpty()
@@ -249,6 +301,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun consumeMessage() {
         message = null
+        messageVideo = null
     }
 
     // ---------------------------------------------------------------- permission and scanning
@@ -370,7 +423,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Songs already in Up Next move up rather than being added twice.
      */
     fun playNow(tracks: List<Track>) {
-        if (tracks.isEmpty() || tracks.any(::blockYouTube)) return
+        if (tracks.isEmpty()) return
         val first = tracks.first()
         val alreadyPlaying = qs.playing && qs.current?.track?.id == first.id
         queue.playNow(tracks)
@@ -386,7 +439,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun addToQueue(track: Track) = queueTracks(listOf(track), next = false)
 
     fun queueTracks(tracks: List<Track>, next: Boolean) {
-        if (tracks.isEmpty() || tracks.any(::blockYouTube)) return
+        if (tracks.isEmpty()) return
         message = requestMessage(tracks, queue.queue(tracks, next), next)
     }
 
@@ -414,19 +467,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return parts.joinToString(", ").replaceFirstChar { it.uppercase() }
     }
 
-    private fun blockYouTube(track: Track): Boolean {
-        if (!track.isYouTube) return false
-        message = "Playing YouTube songs comes in phase 5"
-        return true
-    }
-
-    fun youTubeTrack(result: YouTubeResult) = Track(
-        id = "yt:${result.videoId}",
-        title = result.title,
-        artist = result.channel,
-        durationSec = result.durationSec,
-        source = TrackSource.YOUTUBE,
-    )
+    fun youTubeTrack(result: YouTubeResult) =
+        youTubeTrack(YouTubeVideo(result.videoId), result.title, result.channel, result.durationSec)
 
     // ---------------------------------------------------------------- mix
 
@@ -486,6 +528,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun changeVolume(value: Float) = queue.setVolume(value)
 
     fun nudgeTrim(deltaDb: Int) = queue.setTrim(songTrimDb + deltaDb)
+
+    /** The most "this song" goes up: YouTube's player can't go past its normal volume. */
+    val maxTrimDb: Int get() = if (youTubeShowing) 0 else QueueController.MAX_TRIM_DB
 
     fun setTrim(db: Int) = queue.setTrim(db)
 
@@ -672,19 +717,109 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun importYouTubePlaylist(link: String): Boolean {
-        if (!PLAYLIST_LINK.containsMatchIn(link)) return false
+        if (!YouTubeLinks.isPlaylist(link)) return false
         message = "Importing YouTube playlists comes in phase 6"
         return true
     }
 
-    // ---------------------------------------------------------------- YouTube (made up until phase 5)
+    // ---------------------------------------------------------------- YouTube
 
+    /** A link in the box is checked straight away (free); other text filters the recent requests. */
     fun changeYouTubeQuery(query: String) {
+        if (query == youTubeQuery) return
         youTubeQuery = query
+        youTubeResults = emptyList()
+        val video = YouTubeLinks.video(query)
+        if (video == linkCheck?.video && video != null) return
+        linkJob?.cancel()
+        linkCheck = null
+        if (video != null) linkJob = viewModelScope.launch { linkCheck = container.youTubeApi.check(video) }
+    }
+
+    /** The video link in the search box, if there is one. */
+    val youTubeLink: YouTubeVideo? get() = YouTubeLinks.video(youTubeQuery)
+
+    /** Recent requests matching what's typed (all of them when the box is empty). */
+    val recentShown: List<Track>
+        get() {
+            val words = youTubeQuery.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+            return recentRequests.filter { t -> words.all { w -> t.title.lowercase().contains(w) || t.artist.lowercase().contains(w) } }
+        }
+
+    /** The Paste link button: the copied text, if it has a YouTube link in it. Returns false if it hasn't. */
+    fun pasteLink(copied: String?): Boolean {
+        val text = copied?.trim().orEmpty()
+        if (YouTubeLinks.video(text) == null) {
+            message = if (YouTubeLinks.isPlaylist(text)) {
+                "That's a playlist link. Importing playlists comes in phase 6"
+            } else {
+                "No YouTube link has been copied. Copy one, or paste it into the box"
+            }
+            return false
+        }
+        changeYouTubeQuery(text)
+        return true
+    }
+
+    fun clearYouTubeQuery() = changeYouTubeQuery("")
+
+    /** Songs on the tablet matching what's typed (not a link), so they can be played without a search. */
+    val tabletShown: List<Track>
+        get() {
+            if (youTubeLink != null) return emptyList()
+            val words = youTubeQuery.trim().split(Regex("\\s+")).map(SongMatch::norm).filter { it.isNotEmpty() }
+            if (words.sumOf { it.length } < 2) return emptyList()
+            return library.filter { t ->
+                val title = SongMatch.norm(t.title)
+                val artist = SongMatch.norm(t.artist)
+                words.all { title.contains(it) || artist.contains(it) }
+            }.sortedBy { it.hidden }.take(TABLET_MATCHES_SHOWN)
+        }
+
+    /**
+     * A YouTube video chosen on the YouTube screen. If its song is on the tablet, staff are asked which to
+     * play (decided 2026-12-20: the tablet's copy sounds better, but a live version may be what was asked for).
+     */
+    fun chooseYouTube(video: Track, action: RequestAction) {
+        val copy = matcher().find(video)
+        if (copy == null) request(video, action) else tabletOffer = TabletOffer(video, copy, action)
+    }
+
+    fun answerTabletOffer(useTabletCopy: Boolean) {
+        val offer = tabletOffer ?: return
+        tabletOffer = null
+        request(if (useTabletCopy) offer.tabletCopy else offer.video, offer.action)
+    }
+
+    fun dismissTabletOffer() {
+        tabletOffer = null
+    }
+
+    /** A request from the YouTube screen. Play now goes to Now Playing; the box is cleared for the next one. */
+    fun request(chosen: Track, action: RequestAction) {
+        // A pasted link doesn't say how long it is; it's known if it was requested before.
+        val known = if (chosen.isYouTube && chosen.durationSec == 0) recentRequests.find { it.id == chosen.id }?.durationSec ?: 0 else 0
+        val track = if (known > 0) chosen.copy(durationSec = known) else chosen
+        when (action) {
+            RequestAction.PLAY_NOW -> {
+                playNow(track)
+                open(Screen.NOW_PLAYING)
+            }
+            RequestAction.NEXT -> playNext(track)
+            RequestAction.QUEUE -> addToQueue(track)
+        }
+        clearYouTubeQuery()
+    }
+
+    /** Rebuilt only when the library changes. */
+    private fun matcher(): TabletMatch {
+        val songs = library
+        tabletMatch?.let { (forSongs, m) -> if (forSongs === songs) return m }
+        return TabletMatch(songs).also { tabletMatch = songs to it }
     }
 
     fun searchYouTube() {
-        if (youTubeQuery.isBlank()) return
+        if (youTubeQuery.isBlank() || youTubeLink != null) return
         if (searchesLeft == 0) {
             message = "No searches left today. Paste a link instead."
             return
@@ -693,16 +828,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         searchesLeft--
     }
 
-    /** A pasted link becomes a track, or null if it isn't a YouTube video link. */
-    fun trackFromLink(link: String): Track? {
-        val id = VIDEO_LINK.find(link)?.groupValues?.get(1) ?: return null
-        return Track(
-            id = "yt:$id",
-            title = "YouTube video $id",
-            artist = "Pasted link",
-            durationSec = 215,
-            source = TrackSource.YOUTUBE,
-        )
+    /** Whether the app is on screen: YouTube may only play while its video can be seen. */
+    fun setAppOnScreen(onScreen: Boolean) = container.youTube.setOnScreen(onScreen)
+
+    /** The video player has gone from the screen. */
+    fun youTubePlayerGone() = container.youTube.detach()
+
+    fun chooseVideoCorner(corner: Int) {
+        videoCorner = corner
+        viewModelScope.launch { container.session.setVideoCorner(corner) }
     }
 
     // ---------------------------------------------------------------- settings and transfers (made up)
@@ -734,6 +868,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         private const val UNLOCK_MILLIS = 5 * 60 * 1000L
+        private const val TABLET_MATCHES_SHOWN = 5
 
         val EQ_PRESETS: Map<String, List<Float>> = linkedMapOf(
             "Flat" to SoundControl.FLAT,
@@ -744,9 +879,5 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         )
 
         private fun songs(count: Int) = if (count == 1) "1 song" else "$count songs"
-
-        private val VIDEO_LINK =
-            Regex("""(?:youtube\.com/(?:watch\?(?:\S*&)?v=|shorts/|live/)|youtu\.be/)([A-Za-z0-9_-]{11})""")
-        private val PLAYLIST_LINK = Regex("""youtube\.com/\S*[?&]list=([A-Za-z0-9_-]+)""")
     }
 }

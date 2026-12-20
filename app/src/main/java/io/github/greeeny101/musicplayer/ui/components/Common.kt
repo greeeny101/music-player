@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -183,23 +182,6 @@ fun ArtworkTile(
                 tint = Color.White.copy(alpha = 0.85f),
                 modifier = Modifier.fillMaxSize(0.45f),
             )
-        }
-    }
-}
-
-/** Where the embedded YouTube player will sit (phase 5). */
-@Composable
-fun YouTubeVideoBox(modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.Black),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Filled.PlayCircle, contentDescription = null, tint = Color(0xFFFF3B30), modifier = Modifier.size(48.dp))
-            Spacer(Modifier.size(4.dp))
-            Text("YouTube video plays here", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelMedium)
         }
     }
 }

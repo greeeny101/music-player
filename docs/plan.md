@@ -28,7 +28,7 @@ Target device: the Relndoo T10P (Android 15, 800 × 1280, density 186, 3 GB RAM)
 | Staff lock | **Owner PIN** needed for deleting songs, Settings, the YouTube key, sending/receiving and deleting playlists. Staff can do everything else. Unlocking lasts 5 minutes. |
 | Always on | Screen stays on while the app is open. Music plays from a foreground service, so it keeps going even if staff switch apps. No auto-start and no locking the tablet to the app. |
 | Install | Signed APK published on GitHub releases (`greeeny101`). Free, no ads or tracking. |
-| Later (not v1) | Phone **remote control**: a web page served by the tablet, opened on any phone on the same Wi-Fi by scanning a QR code, with no app to install. Optional online lookup of missing years/genres. |
+| Later (not v1) | Phone **remote control**: a web page served by the tablet, opened on any phone on the same Wi-Fi by scanning a QR code, with no app to install. Its first part, sending YouTube links from a phone, comes in phase 5 (decided 2026-12-20). |
 
 ## Mockups (landscape tablet)
 
@@ -151,13 +151,135 @@ The ⋮ menu has: Play now · Play next · Add to queue · Add to playlist · Hi
 2. **Local playback.** Library scan, Now Playing, Up Next with ✕, play now/next/queue, hide songs, owner PIN, delete, keep screen on, and the background service with notification controls.
 3. **Mix.** Decade faders, genre chips, presets, the no-repeat window, the playlist as source, and the Fix song info screen.
 4. **Sound.** Audio processing chain, loudness measuring in the background, limiter, this-song volume and EQ, and Remember for this song.
-5. **YouTube.** API key screen and guide, search, paste link, embedded player in the queue, and the fallback for videos that can't be embedded.
+5. **YouTube.** API key screen and guide, search, paste link, embedded player in the queue, the fallback for videos that can't be embedded, and the phone link page. See "Phase 5 in detail" below.
 6. **Playlists.** Create and edit playlists, VLC import, and YouTube playlist import with on-demand lookup of missing songs.
 7. **Transfer.** Discovery, pairing code, send and receive, arriving as a new playlist.
 8. **Release.** Create a signing key (kept outside git, with a backup reminder; **done early, 2026-12-19**), build the release APK, publish it on GitHub releases, and install it on the tablet.
 9. **Song list from GitHub** (proposed 2026-12-19, not yet planned). The owner keeps the master song list (playlist.json) in a GitHub repository, and the app fetches updates by itself instead of having them imported by hand. New music on the tablet is already matched against the saved list on every scan; this phase is about keeping the list itself up to date. Plan it with questions first (public or private repository, how often to check, what happens offline, whether staff see when it updated).
 
 Commits: Claude offers a commit at the end of each phase, but only makes it when you say so.
+
+## Phase 5 in detail (planned 2026-12-20)
+
+Version **0.5.0** (versionCode 5). Built in three steps, each tried on the virtual tablet before the next:
+
+- **5a:** YouTube songs play (links, the video, handing over, failures, volume, recent requests).
+- **5b:** search with the API key.
+- **5c:** the phone link page.
+
+### What was decided
+
+| Topic | Decision |
+|---|---|
+| Video on Now Playing | While a YouTube song plays, the video sits at the **top of the Up Next column** (about 350 × 200 dp; YouTube requires at least 200 × 200). Up Next shows about 6 songs below it. The deck keeps its size and shows the video's picture where the artwork goes. |
+| Other screens | The video **floats in a corner** (same size, with its title and a "Back" button to Now Playing). It can be dragged to any corner, and the corner is remembered. |
+| Leaving the app | YouTube has to be visible while it plays, so a YouTube song **pauses** if staff leave the app (Home, another app). Songs from the tablet keep playing as before. |
+| Links on the tablet | A link typed or pasted into the **search box** shows that video instead of searching, so it uses none of the allowance. The **Paste link** button takes the copied link straight away; if nothing usable was copied, it opens the text box. |
+| Checking links | A pasted link is **checked straight away** (YouTube's free oEmbed check, no key): its title and picture appear, or "This video can't play in other apps [Open in YouTube]", or "Video not found". |
+| Failing at its turn | If a queued video still fails when it comes up (removed, no internet, blocked), the app **skips to the next song after about 5 s**, and a bar says "Couldn't play Mr Brightside [Open in YouTube]". |
+| Volume | The main VOLUME fader works on YouTube. **This song −** turns the video down in 3 dB steps, and **+** brings it back up, but not past normal (YouTube's player can't go above full). EQ, auto-level and the limiter don't reach YouTube: the EQ panel and the limiter light say so. |
+| Search | **10 results**, any kind, only videos that allow other apps. Each shows its picture, title, channel and length, with Play now / Next / Queue. Each search uses about 1% of the day's allowance. "Searches left today: ~92" is the app's own count, reset when Google resets it (midnight Pacific time); when it runs out, search says when it's back, and links still work. |
+| Already on the tablet | Choosing a YouTube video whose song is on the tablet asks first: **Play the tablet's copy** (main button) or **Play YouTube anyway**. Artist and title must both match; live and remix videos match the studio song (that's why it asks). The phone link page gets the same choice. While typing, tablet songs that match appear at the top of the YouTube screen, so no search is used. |
+| Recent requests | The YouTube screen lists the **last 30 YouTube songs played**, newest first, before anything is searched. Typing filters them; YouTube is only searched when Search is pressed. |
+| API key | Entered in Settings (PIN), with the "How to get one" guide. It's restricted to the YouTube Data API only, and never goes in the code, logs or screenshots. The owner makes it now, with Claude walking through it. |
+| Saved session | YouTube requests in Up Next, and a YouTube song playing, are **kept** when the app reopens (`MixCodec` learns YouTube items). |
+| Phone link page | **In phase 5.** It's a web page served by the tablet. Paste a YouTube link copied on the phone, see its title and picture, then Play now / Next / Queue; it also shows what's playing and the next few songs. The full remote (play/pause, skip, volume, search) comes later on the same page. |
+| Phone access | Through a **QR code with a hidden secret**. The phone keeps it, so the page can be saved to the home screen. Making a new QR code (PIN) locks out every phone that had the old one. It runs while the app is open, on the tablet's Wi-Fi address. If the router gives the tablet a new address, staff scan again. |
+| QR code | A **Phone link** button on the YouTube screen shows the QR code and the address. Any staff member can show it; a new code needs the PIN. |
+| Libraries | `android-youtube-player` **core 13.1.0**; **Ktor server (CIO)** for the phone page, brought forward from phase 7; **ZXing core** for the QR code (approved 2026-12-20). YouTube searches use Android's built-in `HttpURLConnection` + `org.json`, like the song-info lookups. kotlinx.serialization isn't needed: the phone page's small JSON uses `org.json`. |
+| Mix segments | The player can **start and stop part-way through a video** (`start`/`end` seconds), ready for the song list's mix segments in phase 6. |
+
+### Mockups
+
+**Now Playing while a YouTube song plays**
+```
+┌──────────────────────────────────────────────────┬─────────────────────────────┐
+│ ┌──────┐ YOUTUBE  REQUEST                        │ ┌─────────────────────────┐ │
+│ │ YT   │ MR BRIGHTSIDE                           │ │                         │ │
+│ │thumb │ The Killers · YouTube                   │ │      YouTube video      │ │
+│ └──────┘ 1:02 ━━━━━━●━━━━━━━━━━━━━━━━━━━ 3:47    │ │       ~350 × 200        │ │
+│  ⏮  (⏯)  ⏭        [− This song 0 dB +] [EQ]  ○  │ └─────────────────────────┘ │
+│                                       No limiter │ UP NEXT                     │
+├──────────────────────────────────────────────────┤ 1 Africa · Toto '82     ✕   │
+│ MIX  [Friday night ▾]  [Save]   Genres: All      │ 2 R Faith · G.Michael   ✕   │
+│  50s 60s 70s 80s 90s 00s 10s 20s ?? │ VOLUME     │ 3 Kids · Kylie '00      ✕   │
+│   (faders unchanged)                │            │ 4 September · EW&F      ✕   │
+└──────────────────────────────────────────────────┴─────────────────────────────┘
+```
+
+**Another screen while a YouTube song plays** (the video can be dragged to any corner)
+```
+┌ Library ─────────────────────────────────────────────────────────────────────┐
+│ ☐ Africa           Toto         Toto IV    1982  Rock         ⋮              │
+│ ☐ Dancing Queen    ABBA         Arrival    1976  Disco        ⋮              │
+│ ☐ Faith            George Michael  Faith   1987  Pop   ┌───────────────────┐ │
+│ ☐ Kids             Kylie        Light Years 2000 Pop   │   YouTube video   │ │
+│ ☐ September        EW&F         The Best   1978  Soul  │                   │ │
+│                                                        └───────────────────┘ │
+│                                                        Mr Brightside  [Back] │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+**YouTube screen**
+```
+│ [🔍 mr brightside  /  or paste a link            ] [Search] [Paste link] [Phone link] │
+│ RECENT REQUESTS (before searching; typing filters them)                         │
+│ ┌thumb┐ Mr Brightside – The Killers (Official Video) 3:47 [Play now][Next][Queue] │
+│ ┌thumb┐ Sweet Caroline – Neil Diamond                 3:21 [Play now][Next][Queue] │
+│ After Search: 10 results in the same rows             Searches left today: ~92  │
+```
+
+**A pasted link that can't play in the app**
+```
+┌ Paste a YouTube link ───────────────────────────────────────┐
+│ ┌thumb┐ Some Song – Some Artist                              │
+│ This video can't play in other apps.  [Open in YouTube]      │
+└──────────────────────────────────────────────────── [Close] ┘
+```
+
+**A queued video failing at its turn** (snackbar, then skip to the next song after about 5 s)
+```
+│ Couldn't play "Mr Brightside" (no internet)   [Open in YouTube]  │
+```
+
+**Phone link (YouTube screen)**
+```
+┌ Phone link ─────────────────────────────────────────────────┐
+│ ┌──────────┐  Scan with a phone on the bar's Wi-Fi.          │
+│ │ QR CODE  │  Then copy a link in the YouTube app on the      │
+│ │          │  phone, open this page and paste it.             │
+│ └──────────┘  http://192.168.1.23:8765                        │
+│ [🔒 New code: lock out old phones]                  [Close]  │
+└──────────────────────────────────────────────────────────────┘
+```
+
+**Phone page** (in the phone's browser)
+```
+┌──────────────────────────┐
+│ ♫ Bar music              │
+│ Now: Africa · Toto       │
+│ [ paste YouTube link… ]  │
+│ ┌──────┐ Mr Brightside   │
+│ │thumb │ The Killers 3:47│
+│ └──────┘                 │
+│ [Play now] [Next] [Queue]│
+│ Up next: Faith, Kids, …  │
+└──────────────────────────┘
+```
+
+### How it's built
+
+- **`youtube/`:**
+  - `YouTubeLinks` (parse video links, including music.youtube.com, shorts, `t=`; unit-tested)
+  - `YouTubeApi` (search.list `type=video&videoEmbeddable=true&maxResults=10` = 100 units, then videos.list `contentDetails` = 1 unit for lengths; oEmbed for pasted links: 401 means it can't be embedded, 404 means not found)
+  - `SearchAllowance` (counting by Pacific day; unit-tested)
+  - `RecentRequests` (the last 30, in DataStore)
+  - `Thumbnails` (download and memory cache, no Coil)
+- **The player lives at the app level:** one `YouTubePlayerView`, created once and placed with `AndroidView` in the app's root, so it isn't rebuilt when screens change. Now Playing's Up Next slot and the floating corner report where they are, and the video is moved there. It uses IFrame options without YouTube's own controls, since the deck's buttons, progress bar and seek drive it.
+- **Handing over:** a `YouTubeController` (app-wide) holds the video's state (loading, playing, position, ended, error). When a YouTube item reaches the front, `QueueController` stops ExoPlayer and tells it to load the video; when the video ends or fails, the queue moves on and ExoPlayer takes over again. When the next item is YouTube, ExoPlayer holds only the current song. ExoPlayer's audio focus is checked so nothing gets stuck paused. The notification shows the YouTube title, and its play/pause and skip control the video.
+- **Volume on YouTube** = 100 × fader² × this-song trim, capped at 100.
+- **Phone page:** `remote/PhoneServer` (Ktor CIO on port 8765, only while the app is open). Pages come from `assets/phone/`. The secret is a random code in DataStore; the QR link carries it once, then a cookie remembers it. It has `GET /api/now` and `POST /api/link` (which goes through the same link check and Play now / Next / Queue as the tablet).
+- No database change is expected (recent requests and the secret go in DataStore).
 
 ## Verification
 

@@ -2,6 +2,8 @@ package io.github.greeeny101.musicplayer.mix
 
 import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.PlaySource
+import io.github.greeeny101.musicplayer.model.YouTubeVideo
+import io.github.greeeny101.musicplayer.model.youTubeTrack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -54,8 +56,18 @@ class MixCodecTest {
 
     @Test
     fun `up next keeps order and requests`() {
-        val queue = listOf("12" to true, "7" to false, "99" to false)
-        assertEquals(queue, MixCodec.queueFromText(MixCodec.queueToText(queue)))
-        assertEquals(emptyList<Pair<String, Boolean>>(), MixCodec.queueFromText("R:\nX:5\n"))
+        val video = youTubeTrack(YouTubeVideo("gGdGFtwCNBE", 30, 200), "Mr\tBrightside", "The Killers", 227)
+        val queue = listOf(
+            MixCodec.SavedSong("12", true),
+            MixCodec.SavedSong(video.id, true, video),
+            MixCodec.SavedSong("7", false),
+        )
+        val back = MixCodec.queueFromText(MixCodec.queueToText(queue))
+        assertEquals(3, back.size)
+        assertEquals(queue[0], back[0])
+        assertEquals(queue[2], back[2])
+        assertEquals(video.copy(title = "Mr Brightside"), back[1].video)
+        assertEquals(video.id, back[1].id)
+        assertEquals(emptyList<MixCodec.SavedSong>(), MixCodec.queueFromText("R:\nX:5\nRY:broken\n"))
     }
 }

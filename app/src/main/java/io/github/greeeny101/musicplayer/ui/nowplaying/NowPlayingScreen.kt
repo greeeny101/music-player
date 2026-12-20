@@ -63,7 +63,8 @@ import io.github.greeeny101.musicplayer.ui.components.PanelDialog
 import io.github.greeeny101.musicplayer.ui.components.SectionLabel
 import io.github.greeeny101.musicplayer.ui.components.Tag
 import io.github.greeeny101.musicplayer.ui.components.VerticalFader
-import io.github.greeeny101.musicplayer.ui.components.YouTubeVideoBox
+import io.github.greeeny101.musicplayer.ui.components.VideoSlotBox
+import io.github.greeeny101.musicplayer.playback.QueueController
 import kotlin.math.roundToInt
 
 @Composable
@@ -109,21 +110,14 @@ private fun DeckPanel(vm: AppViewModel, onOpenSound: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Panel(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            if (isYouTube) {
-                YouTubeVideoBox(
-                    Modifier
-                        .height(128.dp)
-                        .aspectRatio(16f / 9f),
-                )
-            } else {
-                ArtworkTile(
-                    seed = track?.album ?: track?.title.orEmpty(),
-                    modifier = Modifier.size(128.dp),
-                    artUri = track?.uri,
-                    artSizePx = 256,
-                    coverUrl = track?.coverUrl,
-                )
-            }
+            // A YouTube song shows the video's picture here; the video itself is at the top of Up Next.
+            ArtworkTile(
+                seed = track?.album ?: track?.title.orEmpty(),
+                modifier = Modifier.size(128.dp),
+                artUri = track?.uri,
+                artSizePx = 256,
+                coverUrl = track?.coverUrl,
+            )
             Column(Modifier.weight(1f)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (item?.isRequest == true) Tag("REQUEST", colors.primaryContainer, colors.onPrimaryContainer)
@@ -152,7 +146,7 @@ private fun DeckPanel(vm: AppViewModel, onOpenSound: () -> Unit) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                ProgressRow(position = vm.positionSec, duration = track?.durationSec ?: 0, onSeek = vm::seek)
+                ProgressRow(position = vm.positionSec, duration = vm.currentDurationSec, onSeek = vm::seek)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -164,7 +158,7 @@ private fun DeckPanel(vm: AppViewModel, onOpenSound: () -> Unit) {
                 onNext = vm::skipNext,
             )
             Spacer(Modifier.weight(1f))
-            ThisSongTrim(trimDb = vm.songTrimDb, enabled = !isYouTube, onNudge = vm::nudgeTrim)
+            ThisSongTrim(trimDb = vm.songTrimDb, maxDb = vm.maxTrimDb, onNudge = vm::nudgeTrim)
             Spacer(Modifier.width(12.dp))
             FilledTonalButton(onClick = onOpenSound, modifier = Modifier.height(52.dp)) {
                 Icon(Icons.Filled.Equalizer, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -232,20 +226,23 @@ private fun TransportButtons(isPlaying: Boolean, onPrevious: () -> Unit, onPlayP
     }
 }
 
-/** "Quieter/louder until the next song": one tap, resets automatically. */
+/**
+ * "Quieter/louder until the next song": one tap, resets automatically. On YouTube + only goes back up to
+ * normal ([maxDb] 0), since YouTube's player can't go louder.
+ */
 @Composable
-private fun ThisSongTrim(trimDb: Int, enabled: Boolean, onNudge: (Int) -> Unit) {
+private fun ThisSongTrim(trimDb: Int, maxDb: Int, onNudge: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(shape = RoundedCornerShape(12.dp), color = colors.surfaceContainerHigh) {
         Row(Modifier.height(52.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { onNudge(-3) }, enabled = enabled) {
+            IconButton(onClick = { onNudge(-3) }, enabled = trimDb > QueueController.MIN_TRIM_DB) {
                 Icon(Icons.Filled.Remove, contentDescription = "This song quieter")
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(68.dp)) {
                 Text("This song", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 Text(formatTrim(trimDb), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             }
-            IconButton(onClick = { onNudge(3) }, enabled = enabled) {
+            IconButton(onClick = { onNudge(3) }, enabled = trimDb < maxDb) {
                 Icon(Icons.Filled.Add, contentDescription = "This song louder")
             }
         }
@@ -583,6 +580,15 @@ private fun GenreDialog(
 @Composable
 private fun UpNextPanel(vm: AppViewModel, modifier: Modifier) {
     Panel(modifier) {
+        // YouTube requires the player to be at least 200 × 200, so it goes here rather than in the deck.
+        if (vm.youTubeShowing) {
+            VideoSlotBox(
+                Modifier
+                    .fillMaxWidth()
+                    .height(200.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionLabel("Source")
             Spacer(Modifier.width(12.dp))

@@ -82,6 +82,7 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.youtube.player.core)
 
     testImplementation(libs.junit)
 }

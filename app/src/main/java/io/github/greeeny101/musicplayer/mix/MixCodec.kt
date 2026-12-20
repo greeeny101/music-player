@@ -2,6 +2,9 @@ package io.github.greeeny101.musicplayer.mix
 
 import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.PlaySource
+import io.github.greeeny101.musicplayer.model.Track
+import io.github.greeeny101.musicplayer.model.YouTubeVideo
+import io.github.greeeny101.musicplayer.model.youTubeTrack
 
 /**
  * Turns the mix, the source and Up Next into short text and back, for saving between restarts
@@ -52,16 +55,51 @@ object MixCodec {
         return if (ids.isEmpty()) PlaySource.Everything else PlaySource.FromPlaylists(ids, shuffle = parts[1] != "inorder")
     }
 
-    /** Up Next as song ids, one per line: "R:" for a request, "M:" for a song from the mix. */
-    fun queueToText(items: List<Pair<String, Boolean>>): String =
-        items.joinToString("\n") { (id, request) -> (if (request) "R:" else "M:") + id }
+    /**
+     * A song in the saved Up Next (or the song playing): a song on the tablet by its id, or a YouTube song
+     * with what's needed to show and play it ([video]), since it isn't in the library.
+     */
+    data class SavedSong(val id: String, val request: Boolean, val video: Track? = null)
 
-    fun queueFromText(text: String?): List<Pair<String, Boolean>> =
+    /**
+     * One per line: "R:" for a request, "M:" for a song from the mix, then the song id.
+     * YouTube songs are "RY:" / "MY:" and then [videoToText].
+     */
+    fun queueToText(items: List<SavedSong>): String =
+        items.joinToString("\n") { item ->
+            val flag = if (item.request) "R" else "M"
+            if (item.video != null) "${flag}Y:" + videoToText(item.video) else "$flag:" + item.id
+        }
+
+    fun queueFromText(text: String?): List<SavedSong> =
         text.orEmpty().split('\n').mapNotNull { line ->
-            when {
-                line.startsWith("R:") && line.length > 2 -> line.substring(2) to true
-                line.startsWith("M:") && line.length > 2 -> line.substring(2) to false
+            val flag = line.substringBefore(':', "")
+            val rest = line.substringAfter(':', "")
+            when (flag) {
+                "R", "M" -> rest.takeIf { it.isNotEmpty() }?.let { SavedSong(it, flag == "R") }
+                "RY", "MY" -> videoFromText(rest)?.let { SavedSong(it.id, flag == "RY", it) }
                 else -> null
             }
         }
+
+    /** "videoId<tab>start<tab>end<tab>length<tab>title<tab>channel" (tabs and line breaks in names become spaces). */
+    fun videoToText(track: Track): String {
+        val video = track.video ?: return ""
+        fun clean(s: String) = s.replace(Regex("[\t\r\n]"), " ")
+        return listOf(
+            video.id,
+            video.startSec.toString(),
+            video.endSec?.toString().orEmpty(),
+            track.durationSec.toString(),
+            clean(track.title),
+            clean(track.artist),
+        ).joinToString("\t")
+    }
+
+    fun videoFromText(text: String?): Track? {
+        val parts = text.orEmpty().split('\t')
+        if (parts.size != 6 || parts[0].length != 11) return null
+        val video = YouTubeVideo(parts[0], parts[1].toIntOrNull() ?: 0, parts[2].toIntOrNull())
+        return youTubeTrack(video, parts[4], parts[5], parts[3].toIntOrNull() ?: 0)
+    }
 }

@@ -1,0 +1,82 @@
+package io.github.greeeny101.musicplayer.youtube
+
+import io.github.greeeny101.musicplayer.library.SongMatch
+import io.github.greeeny101.musicplayer.model.Track
+
+/**
+ * Finding a YouTube video's song on the tablet, so staff can play the tablet's copy instead (decided
+ * 2026-12-20). Both the artist and the title must match; a cover by another artist doesn't count.
+ *
+ * YouTube titles are messy: "The Killers - Mr. Brightside (Official Music Video) [4K]" posted by
+ * "TheKillersVEVO", or just "Mr. Brightside" posted by "The Killers - Topic". So the artist is taken from
+ * "Artist - Title" when the title has one (either way round), and otherwise from the channel's name.
+ * Live and remix videos match the studio song on purpose: staff are asked, so they can still choose YouTube.
+ */
+class TabletMatch(library: List<Track>) {
+
+    /** Song keys (see [SongMatch.keys]) -> songs on the tablet; songs shown first come first. */
+    private val byKey: Map<String, List<Track>> = buildMap<String, MutableList<Track>> {
+        library.filter { !it.isYouTube && it.uri != null }.sortedBy { it.hidden }.forEach { track ->
+            SongMatch.keys(track.artist, track.title).forEach { getOrPut(it) { mutableListOf() } += track }
+        }
+    }
+
+    /** The tablet's copy of [video]'s song, or null. */
+    fun find(video: Track): Track? {
+        if (!video.isYouTube) return null
+        return guesses(video.title, video.artist).firstNotNullOfOrNull { (artist, title) ->
+            keys(artist, title).firstNotNullOfOrNull { byKey[it]?.firstOrNull() }
+        }
+    }
+
+    companion object {
+        /** (artist, title) pairs the video could be, most likely first. */
+        internal fun guesses(videoTitle: String, channel: String): List<Pair<String, String>> {
+            val title = tidy(videoTitle)
+            val parts = title.split(" - ", " – ", " — ", limit = 2).map { it.trim() }
+            return buildList {
+                if (parts.size == 2 && parts.all { it.isNotEmpty() }) {
+                    add(parts[0] to parts[1])
+                    add(parts[1] to parts[0])
+                }
+                add(channelArtist(channel) to title)
+            }
+        }
+
+        /** "Mr. Brightside (Official Music Video) [4K] | The Killers" -> "Mr. Brightside | The Killers" without the tags. */
+        internal fun tidy(videoTitle: String): String {
+            var t = videoTitle.replace(Regex("""\([^)]*\)|\[[^]]*]"""), " ")
+            t = t.replace(junk, " ")
+            // "Title | Artist" and "Title // Artist" read like "Title - Artist".
+            t = t.replace(Regex("""\s*(\||//)\s*"""), " - ")
+            t = t.replace('"', ' ').replace('“', ' ').replace('”', ' ')
+            return t.replace(Regex("""\s+"""), " ").trim().trim('-', '–', ' ')
+        }
+
+        /** "TheKillersVEVO" -> "TheKillers"; "The Killers - Topic" -> "The Killers"; "ABBA Official" -> "ABBA". */
+        internal fun channelArtist(channel: String): String =
+            channel
+                .replace(Regex("""\s*-\s*Topic$""", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("""VEVO$"""), "")
+                .replace(Regex("""\s+(official|music|tv|channel)\b.*$""", RegexOption.IGNORE_CASE), "")
+                .trim()
+
+        /**
+         * Keys for one guess. Channel names often have no spaces ("TheKillers"), so a leading "the" is
+         * also tried without it, as the tablet's keys drop "The" ("The Killers" -> "killers").
+         */
+        private fun keys(artist: String, title: String): List<String> {
+            val keys = SongMatch.keys(artist, title).toMutableList()
+            val title = SongMatch.norm(SongMatch.baseTitle(title))
+            val joined = SongMatch.norm(artist)
+            if (joined.startsWith("the") && joined.length > 3 && title.isNotEmpty()) keys += "${joined.removePrefix("the")}|$title"
+            return keys.distinct()
+        }
+
+        private val junk = Regex(
+            """\b(official\s+(music\s+)?(video|audio|lyric\s+video|visuali[sz]er)|lyric\s+video|lyrics?|music\s+video|""" +
+                """video\s+oficial|hd|hq|4k|1080p|720p|remaster(ed)?(\s+\d{4})?|audio)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+    }
+}

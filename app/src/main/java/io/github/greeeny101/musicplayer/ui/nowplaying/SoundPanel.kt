@@ -33,11 +33,23 @@ fun SoundPanel(vm: AppViewModel, onDismiss: () -> Unit) {
         onDismiss = onDismiss,
         width = 880.dp,
     ) {
-        if (track == null || track.isYouTube) {
+        if (track == null) {
+            Text("Nothing is playing.", style = MaterialTheme.typography.bodyLarge)
+            return@PanelDialog
+        }
+        if (track.isYouTube) {
+            // YouTube's sound plays in its own player, out of reach of the app's EQ, auto-level and limiter.
             Text(
-                "YouTube songs can't be adjusted here. Use the main volume slider instead.",
+                "YouTube songs don't go through the EQ, auto-level or limiter. They can be turned down for this song, " +
+                    "or use the main VOLUME fader.",
                 style = MaterialTheme.typography.bodyLarge,
             )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Volume", style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(72.dp))
+                listOf(-9, -6, -3, 0).forEach { db ->
+                    FilterChip(selected = vm.songTrimDb == db, onClick = { vm.setTrim(db) }, label = { Text(formatTrim(db)) })
+                }
+            }
             return@PanelDialog
         }
 

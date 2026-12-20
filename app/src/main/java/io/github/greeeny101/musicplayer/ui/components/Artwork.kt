@@ -44,7 +44,18 @@ private object ArtworkCache {
             }
         }
         if (coverUrl == null) return null
-        val covers = (context.applicationContext as? MusicPlayerApplication)?.container?.covers ?: return null
+        val container = (context.applicationContext as? MusicPlayerApplication)?.container ?: return null
+        if (coverUrl.startsWith(YOUTUBE_PICTURES)) {
+            // YouTube pictures are only kept in memory: there are many, and they're easy to fetch again.
+            // Not marked as having none if it fails: it may just be the internet, so it's tried again next time.
+            return try {
+                val bytes = container.http.getBytes(coverUrl)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)!!.asImageBitmap().also { images.put("$coverUrl@$sizePx", it) }
+            } catch (_: Exception) {
+                null
+            }
+        }
+        val covers = container.covers
         val file = covers.file(coverUrl) ?: return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
@@ -53,6 +64,8 @@ private object ArtworkCache {
         val bitmap = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
         return bitmap.asImageBitmap().also { images.put("$coverUrl@$sizePx", it) }
     }
+
+    private const val YOUTUBE_PICTURES = "https://i.ytimg.com/"
 
     fun cached(uri: String?, coverUrl: String?, sizePx: Int): ImageBitmap? =
         uri?.let { images.get("$it@$sizePx") } ?: coverUrl?.let { images.get("$it@$sizePx") }

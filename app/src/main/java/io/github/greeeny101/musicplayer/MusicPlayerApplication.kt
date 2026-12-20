@@ -15,6 +15,9 @@ import io.github.greeeny101.musicplayer.data.SettingsStore
 import io.github.greeeny101.musicplayer.library.LibraryRepository
 import io.github.greeeny101.musicplayer.library.OnlineLookup
 import io.github.greeeny101.musicplayer.playback.QueueController
+import io.github.greeeny101.musicplayer.youtube.RecentRequests
+import io.github.greeeny101.musicplayer.youtube.YouTubeApi
+import io.github.greeeny101.musicplayer.youtube.YouTubeController
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -45,6 +48,9 @@ class AppContainer(app: Application) {
     val covers = CoverStore(app, http)
     /** Shared by the queue (main thread) and the player's sound chain (audio thread). */
     val sound = SoundControl()
+    val youTube = YouTubeController(app, scope)
+    val youTubeApi = YouTubeApi(http)
+    val recentRequests = RecentRequests(app, scope)
 
     val queue = QueueController(
         scope = scope,
@@ -53,8 +59,11 @@ class AppContainer(app: Application) {
         firstMix = PresetRepository.STARTING.first(),
         loadSession = { session.load() },
         noRepeatHours = { settings.settings.value?.noRepeatHours ?: SavedSettings.DEFAULT_NO_REPEAT_HOURS },
-        onTrackStarted = { track -> scope.launch { library.recordPlay(track.id) } },
+        onTrackStarted = { track ->
+            if (track.isYouTube) recentRequests.add(track) else scope.launch { library.recordPlay(track.id) }
+        },
         sound = sound,
+        youTube = youTube,
     )
     val loudness = LoudnessScanner(app, library, scope, library.songs, queue.state)
 
@@ -66,6 +75,15 @@ class AppContainer(app: Application) {
             }
         }
         scope.launch { presets.addStartingPresets(session) }
+        // Pasted links don't say how long they are; the video does once it plays.
+        scope.launch {
+            youTube.state.collect { yt ->
+                val current = queue.state.value.current?.takeIf { it.key == yt.key } ?: return@collect
+                if (yt.video?.endSec != null || yt.durationSec <= 0) return@collect
+                queue.setYouTubeLength(current.key, yt.durationSec)
+                recentRequests.updateLength(current.track.id, yt.durationSec)
+            }
+        }
         // Save where the music is, so the app carries on from there: soon after any change,
         // and every 15 seconds while playing (for how far into the song it is).
         scope.launch {

@@ -68,6 +68,8 @@ data class Track(
     val loudnessMeasured: Boolean = false,
     /** "Remember for this song": the volume and EQ it starts with. */
     val savedSound: SavedSound? = null,
+    /** The video, for YouTube songs (see [youTubeTrack]). */
+    val video: YouTubeVideo? = null,
 ) {
     val decade: Decade get() = decadeOverride ?: guessedDecade ?: Decade.of(year)
     val effectiveGenre: String? get() = genreOverride ?: genre
@@ -112,6 +114,29 @@ sealed interface PlaySource {
      */
     data class FromPlaylists(val playlistIds: List<String>, val shuffle: Boolean) : PlaySource
 }
+
+/**
+ * A YouTube video to play, from [startSec] to [endSec] (null: to the end). Part of a video is for the
+ * song list's mix segments (phase 6); requests play the whole video.
+ */
+data class YouTubeVideo(val id: String, val startSec: Int = 0, val endSec: Int? = null) {
+    val watchUrl: String get() = "https://www.youtube.com/watch?v=$id" + if (startSec > 0) "&t=${startSec}s" else ""
+    val thumbnailUrl: String get() = "https://i.ytimg.com/vi/$id/mqdefault.jpg"
+}
+
+/**
+ * A YouTube song. [durationSec] is 0 when it isn't known yet (pasted links): the player reports it.
+ * Part of a video gets its own id, so it isn't mistaken for the whole video.
+ */
+fun youTubeTrack(video: YouTubeVideo, title: String, channel: String, durationSec: Int = 0): Track = Track(
+    id = "yt:${video.id}" + if (video.startSec > 0 || video.endSec != null) "@${video.startSec}-${video.endSec ?: ""}" else "",
+    title = title,
+    artist = channel,
+    durationSec = durationSec,
+    source = TrackSource.YOUTUBE,
+    coverUrl = video.thumbnailUrl,
+    video = video,
+)
 
 data class YouTubeResult(
     val videoId: String,

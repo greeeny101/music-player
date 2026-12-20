@@ -13,7 +13,11 @@ import io.github.greeeny101.musicplayer.model.PlaySource
 import io.github.greeeny101.musicplayer.model.Playlist
 import io.github.greeeny101.musicplayer.model.QueueItem
 import io.github.greeeny101.musicplayer.model.Track
+import io.github.greeeny101.musicplayer.model.YouTubeVideo
+import io.github.greeeny101.musicplayer.mix.MixCodec
+import io.github.greeeny101.musicplayer.youtube.YouTubeController
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -22,6 +26,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * What's playing, what plays next, and the player itself. It lives as long as the app (not a screen),
@@ -34,9 +40,14 @@ import kotlinx.coroutines.launch
  *
  * It also tells the sound chain ([SoundControl]) how to treat the song playing and the next one:
  * their loudness for auto-level, "this song" volume and EQ. A song with a remembered sound starts with it.
+ *
+ * YouTube songs play in [YouTubeController]'s video instead of the player (phase 5): while one is current the
+ * player is emptied, and when it ends the player takes over again. The player never holds a YouTube song, so
+ * when one is next the player holds only the song playing. YouTube only plays while the app is on screen;
+ * when it isn't, the mix carries on with the next song from the tablet and YouTube requests wait at the top.
  */
 class QueueController(
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     private val songs: StateFlow<List<Track>?>,
     private val playlists: StateFlow<List<Playlist>>,
     firstMix: MixPreset,
@@ -45,8 +56,12 @@ class QueueController(
     private val noRepeatHours: () -> Int,
     private val onTrackStarted: (Track) -> Unit,
     private val sound: SoundControl,
+    private val youTube: YouTubeController,
     private val engine: MixEngine = MixEngine(),
 ) {
+    /** Something staff should know about; [video] adds an "Open in YouTube" button. */
+    data class Notice(val text: String, val video: YouTubeVideo? = null)
+
     data class State(
         val current: QueueItem? = null,
         /** Whether music should be playing (also true while a song loads). */
@@ -73,10 +88,10 @@ class QueueController(
     private val _state = MutableStateFlow(State(mix = firstMix.mix, presetName = firstMix.name))
     val state: StateFlow<State> = _state.asStateFlow()
 
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    private val _messages = MutableSharedFlow<Notice>(extraBufferCapacity = 8)
 
     /** Things staff should know about, e.g. a song that couldn't be played. */
-    val messages: SharedFlow<String> = _messages
+    val messages: SharedFlow<Notice> = _messages
 
     private var player: Player? = null
     private var resumePositionMs = 0L
@@ -85,6 +100,7 @@ class QueueController(
     private var nextKey = 0L
     private var errorsInARow = 0
     private var lastStartedKey: Long? = null
+    private var youTubeVolume = -1
 
     /** False until the last session has been put back, so it isn't saved over before then. */
     val restored: Boolean get() = _state.value.restored
@@ -104,7 +120,15 @@ class QueueController(
         val s = block(_state.value)
         _state.value = s
         pushSound(s)
+        youTube.setNeeded(s.current?.track?.isYouTube == true || s.upNext.firstOrNull()?.track?.isYouTube == true)
+        val volume = youTubeVolume(s)
+        if (volume != youTubeVolume) {
+            youTubeVolume = volume
+            youTube.setVolume(volume)
+        }
     }
+
+    private val State.onYouTube: Boolean get() = current?.track?.isYouTube == true
 
     /** The sound chain only needs the song playing and the next one (the player holds no others). */
     private fun pushSound(s: State) {
@@ -134,18 +158,23 @@ class QueueController(
         player = p
         p.addListener(listener)
         applyVolume()
-        loadIntoPlayer(resumePositionMs, _state.value.playing)
+        // A YouTube song carries on in its video; the player is lined up when it ends.
+        if (!_state.value.onYouTube) loadIntoPlayer(resumePositionMs, _state.value.playing)
     }
 
     fun detach(p: Player) {
         if (player !== p) return
-        resumePositionMs = p.currentPosition
         p.removeListener(listener)
         player = null
+        if (_state.value.onYouTube) return
+        resumePositionMs = p.currentPosition
         edit { it.copy(playing = false) }
     }
 
-    fun positionMs(): Long = player?.currentPosition ?: resumePositionMs
+    fun positionMs(): Long = when {
+        _state.value.onYouTube -> youTube.positionMs()
+        else -> player?.currentPosition ?: resumePositionMs
+    }
 
     // ------------------------------------------------------------------ transport
 
@@ -153,6 +182,12 @@ class QueueController(
 
     fun setPlaying(play: Boolean) {
         val p = player
+        if (_state.value.onYouTube) {
+            if (play && !youTube.onScreen) return
+            edit { it.copy(playing = play) }
+            if (play) youTube.play() else youTube.pause()
+            return
+        }
         if (play && (_state.value.current == null || p?.playbackState == Player.STATE_ENDED)) {
             advance(play = true)
             return
@@ -164,6 +199,13 @@ class QueueController(
     }
 
     fun next(play: Boolean = _state.value.playing) = advance(play)
+
+    /** A YouTube song's length, once its video says (pasted links don't), so it's saved with the song. */
+    fun setYouTubeLength(key: Long, seconds: Int) {
+        val current = _state.value.current?.takeIf { it.key == key && it.track.isYouTube } ?: return
+        if (seconds <= 0 || current.track.durationSec == seconds) return
+        edit { it.copy(current = current.copy(track = current.track.copy(durationSec = seconds))) }
+    }
 
     /** Back to the start of the song, or to the previous song if this one has only just started. */
     fun previous() {
@@ -180,7 +222,7 @@ class QueueController(
 
     fun seekTo(ms: Long) {
         resumePositionMs = ms
-        player?.seekTo(ms)
+        if (_state.value.onYouTube) youTube.seekTo(ms) else player?.seekTo(ms)
     }
 
     // ------------------------------------------------------------------ Up Next
@@ -239,8 +281,9 @@ class QueueController(
         applyVolume()
     }
 
+    /** On YouTube, + only goes back up to normal: YouTube's player can't go louder (decided 2026-12-20). */
     fun setTrim(db: Int) {
-        edit { it.copy(trimDb = db.coerceIn(MIN_TRIM_DB, MAX_TRIM_DB)) }
+        edit { it.copy(trimDb = db.coerceIn(MIN_TRIM_DB, if (it.onYouTube) 0 else MAX_TRIM_DB)) }
     }
 
     fun setEqBand(index: Int, db: Float) {
@@ -265,11 +308,31 @@ class QueueController(
         player?.volume = s.volume * s.volume
     }
 
+    /** YouTube's own volume (0–100): the fader the same way, and "this song" turning it down. */
+    private fun youTubeVolume(s: State): Int {
+        val trim = if (s.onYouTube) s.trimDb.coerceAtMost(0) else 0
+        return (100 * s.volume * s.volume * 10f.pow(trim / 20f)).roundToInt().coerceIn(0, 100)
+    }
+
     // ------------------------------------------------------------------ internals
 
     private fun advance(play: Boolean) {
+        if (play && !youTube.onScreen) letYouTubeWait()
         commitAdvance()
         loadIntoPlayer(0, play)
+    }
+
+    /**
+     * YouTube can only play while the app is on screen. If it isn't, the next song from the tablet plays
+     * instead and YouTube requests stay at the top of Up Next, to play once the app is back on screen.
+     */
+    private fun letYouTubeWait() {
+        val upNext = _state.value.upNext
+        if (upNext.firstOrNull()?.track?.isYouTube != true) return
+        val i = upNext.indexOfFirst { !it.track.isYouTube }
+        if (i < 0) return
+        edit { it.copy(upNext = listOf(upNext[i]) + upNext.filterIndexed { index, _ -> index != i }) }
+        _messages.tryEmit(Notice("A YouTube request is waiting: it plays when MusicPlayer is on screen"))
     }
 
     /** The current song goes into the history and the first of Up Next becomes current. */
@@ -285,24 +348,40 @@ class QueueController(
 
     private fun loadIntoPlayer(startMs: Long, play: Boolean) {
         val s = _state.value
-        edit { it.copy(playing = play && it.current != null) }
-        resumePositionMs = startMs
-        val p = player ?: return
         val current = s.current
+        resumePositionMs = startMs
+        val video = current?.track?.video
+        if (video != null) {
+            player?.run {
+                playWhenReady = false
+                stop()
+                clearMediaItems()
+            }
+            val canPlay = play && youTube.onScreen
+            edit { it.copy(playing = canPlay) }
+            youTube.load(current.key, video, startMs, canPlay, current.track.durationSec)
+            return
+        }
+        youTube.stop(stillNeeded = s.upNext.firstOrNull()?.track?.isYouTube == true)
+        edit { it.copy(playing = play && it.current != null) }
+        val p = player ?: return
         if (current == null) {
             p.clearMediaItems()
             return
         }
-        p.setMediaItems(listOfNotNull(current, s.upNext.firstOrNull()).map(::mediaItem), 0, startMs)
+        p.setMediaItems(listOfNotNull(current, nextForPlayer(s)).map(::mediaItem), 0, startMs)
         p.prepare()
         p.playWhenReady = play
     }
 
+    /** The player only holds songs from the tablet; a YouTube song next is started by [advance] instead. */
+    private fun nextForPlayer(s: State): QueueItem? = s.upNext.firstOrNull()?.takeUnless { it.track.isYouTube }
+
     /** Makes the player's "next song" match the top of Up Next. */
     private fun syncNextSlot() {
         val p = player ?: return
-        if (p.mediaItemCount == 0) return
-        val want = _state.value.upNext.firstOrNull()
+        if (p.mediaItemCount == 0 || _state.value.onYouTube) return
+        val want = nextForPlayer(_state.value)
         val after = p.currentMediaItemIndex + 1
         val count = p.mediaItemCount
         if (want == null && count == after) return
@@ -340,11 +419,13 @@ class QueueController(
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            // While YouTube plays, the empty player may lose audio focus to the video: that's not a pause.
+            if (_state.value.onYouTube) return
             edit { it.copy(playing = playWhenReady && it.current != null) }
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            val current = _state.value.current ?: return
+            val current = _state.value.current?.takeUnless { it.track.isYouTube } ?: return
             if (isPlaying && current.key != lastStartedKey) {
                 lastStartedKey = current.key
                 errorsInARow = 0
@@ -353,22 +434,65 @@ class QueueController(
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
-            // Only reached when nothing was lined up next, e.g. every fader at zero.
-            if (playbackState == Player.STATE_ENDED) edit { it.copy(playing = false) }
+            // Reached when nothing was lined up next: a YouTube song (started here), or nothing at all
+            // (e.g. every fader at zero).
+            if (playbackState != Player.STATE_ENDED) return
+            val s = _state.value
+            if (s.onYouTube || s.current == null || (player?.mediaItemCount ?: 0) == 0) return
+            if (s.upNext.firstOrNull()?.track?.isYouTube == true) advance(play = true) else edit { it.copy(playing = false) }
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            val failed = _state.value.current ?: return
+            val failed = _state.value.current?.takeUnless { it.track.isYouTube } ?: return
             errorsInARow++
             if (errorsInARow >= MAX_ERRORS_IN_A_ROW) {
                 errorsInARow = 0
                 edit { it.copy(playing = false) }
-                _messages.tryEmit("Several songs in a row couldn't be played, so the music has stopped")
+                _messages.tryEmit(Notice("Several songs in a row couldn't be played, so the music has stopped"))
                 return
             }
-            _messages.tryEmit("Couldn't play \"${failed.track.title}\", so it was skipped")
+            _messages.tryEmit(Notice("Couldn't play \"${failed.track.title}\", so it was skipped"))
             advance(play = true)
         }
+    }
+
+    private val youTubeListener = object : YouTubeController.Listener {
+        override fun onVideoStarted(key: Long) {
+            val current = _state.value.current?.takeIf { it.key == key } ?: return
+            if (current.key == lastStartedKey) return
+            lastStartedKey = current.key
+            errorsInARow = 0
+            onTrackStarted(current.track)
+        }
+
+        override fun onVideoEnded(key: Long) {
+            if (_state.value.current?.key == key) advance(play = true)
+        }
+
+        override fun onVideoPlayingChanged(key: Long, playing: Boolean) {
+            if (_state.value.current?.key == key) edit { it.copy(playing = playing) }
+        }
+
+        /** Staff see why, with "Open in YouTube"; after a few seconds the next song plays (decided 2026-12-20). */
+        override fun onVideoFailed(key: Long, problem: YouTubeController.Problem) {
+            val failed = _state.value.current?.takeIf { it.key == key } ?: return
+            errorsInARow++
+            if (errorsInARow >= MAX_ERRORS_IN_A_ROW) {
+                errorsInARow = 0
+                edit { it.copy(playing = false) }
+                _messages.tryEmit(Notice("Several songs in a row couldn't be played, so the music has stopped"))
+                return
+            }
+            _messages.tryEmit(Notice("Couldn't play \"${failed.track.title}\" (${problem.text}). Skipping it…", failed.track.video))
+            scope.launch {
+                delay(SKIP_FAILED_VIDEO_MS)
+                if (_state.value.current?.key == key) advance(play = _state.value.playing)
+            }
+        }
+    }
+
+    init {
+        youTube.listener = youTubeListener
     }
 
     // ------------------------------------------------------------------ carrying on after a restart
@@ -379,9 +503,11 @@ class QueueController(
             return
         }
         val byId = library.associateBy { it.id }
-        val current = saved.currentId?.let(byId::get)?.let { QueueItem(nextKey++, it, saved.currentIsRequest) }
+        fun item(song: MixCodec.SavedSong): QueueItem? =
+            (song.video ?: byId[song.id])?.let { QueueItem(nextKey++, it, song.request) }
+        val current = saved.current?.let(::item)
         val upNext = saved.upNext
-            .mapNotNull { (id, request) -> byId[id]?.let { QueueItem(nextKey++, it, request) } }
+            .mapNotNull(::item)
             .filterNot { !it.isRequest && it.track.hidden }
         edit {
             it.copy(
@@ -408,11 +534,11 @@ class QueueController(
     fun snapshot(): Session? {
         if (!restored) return null
         val s = _state.value
+        fun saved(item: QueueItem) = MixCodec.SavedSong(item.track.id, item.isRequest, item.track.takeIf { it.isYouTube })
         return Session(
-            currentId = s.current?.track?.id,
-            currentIsRequest = s.current?.isRequest ?: false,
+            current = s.current?.let(::saved),
             positionMs = positionMs(),
-            upNext = s.upNext.filterNot { it.track.isYouTube }.map { it.track.id to it.isRequest },
+            upNext = s.upNext.map(::saved),
             mix = s.mix,
             presetName = s.presetName,
             presetEdited = s.presetEdited,
@@ -533,6 +659,7 @@ class QueueController(
         private const val HISTORY_SIZE = 50
         private const val HOUR_MS = 3_600_000L
         private const val MAX_ERRORS_IN_A_ROW = 5
+        private const val SKIP_FAILED_VIDEO_MS = 5_000L
         const val MIN_TRIM_DB = -12
         const val MAX_TRIM_DB = 6
     }
