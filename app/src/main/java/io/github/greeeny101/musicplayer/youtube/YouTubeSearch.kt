@@ -20,7 +20,7 @@ class YouTubeSearch(private val context: Context, private val api: YouTubeApi, s
 
     private val dayKey = stringPreferencesKey("searches_day")
     private val searchesKey = intPreferencesKey("searches_used")
-    private var used: Used? = null
+    @Volatile private var used: Used? = null
     private val _left = MutableStateFlow(SearchAllowance.searchesLeft(null, now()))
 
     /** About how many searches are left today. */
@@ -46,8 +46,8 @@ class YouTubeSearch(private val context: Context, private val api: YouTubeApi, s
     suspend fun search(query: String, key: String): YouTubeApi.SearchResult {
         val result = api.search(query, key)
         when {
-            result is YouTubeApi.SearchResult.Found -> save(SearchAllowance.searched(used, now()))
-            result is YouTubeApi.SearchResult.Refused && result.problem == YouTubeText.KeyProblem.USED_UP -> save(SearchAllowance.usedUp(now()))
+            result is YouTubeApi.SearchResult.Found -> save { SearchAllowance.searched(it, now()) }
+            result is YouTubeApi.SearchResult.Refused && result.problem == YouTubeText.KeyProblem.USED_UP -> save { SearchAllowance.usedUp(now()) }
         }
         return result
     }
@@ -55,8 +55,9 @@ class YouTubeSearch(private val context: Context, private val api: YouTubeApi, s
     /** Testing the key doesn't use a search (see [SearchAllowance]). */
     suspend fun testKey(key: String): String? = api.testKey(key)
 
-    private suspend fun save(u: Used) {
-        used = u
+    /** The tablet and phones search on different threads, so the count is changed one at a time. */
+    private suspend fun save(change: (Used?) -> Used) {
+        val u = synchronized(this) { change(used).also { used = it } }
         refresh()
         context.youTubeDataStore.edit {
             it[dayKey] = u.day

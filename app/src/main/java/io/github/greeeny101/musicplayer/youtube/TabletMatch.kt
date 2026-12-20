@@ -36,6 +36,22 @@ class TabletMatch(library: List<Track>) {
     }
 
     companion object {
+        const val SONGS_SHOWN = 5
+
+        /**
+         * Songs on the tablet whose title or artist has every typed word, so they can be played without a
+         * search (YouTube screen and phone page). Hidden songs come last; nothing for under 2 letters.
+         */
+        fun songsMatching(library: List<Track>, typed: String, max: Int = SONGS_SHOWN): List<Track> {
+            val words = typed.trim().split(Regex("\\s+")).map(SongMatch::norm).filter { it.isNotEmpty() }
+            if (words.sumOf { it.length } < 2) return emptyList()
+            return library.filter { t ->
+                val title = SongMatch.norm(t.title)
+                val artist = SongMatch.norm(t.artist)
+                words.all { title.contains(it) || artist.contains(it) }
+            }.sortedBy { it.hidden }.take(max)
+        }
+
         /** (artist, title) pairs the video could be, most likely first. */
         internal fun guesses(videoTitle: String, channel: String): List<Pair<String, String>> {
             val title = tidy(videoTitle)

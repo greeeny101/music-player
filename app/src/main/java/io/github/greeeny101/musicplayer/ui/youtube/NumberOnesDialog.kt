@@ -48,11 +48,16 @@ import java.util.Locale
 @Composable
 fun NumberOnesDialog(vm: AppViewModel) {
     PanelDialog("Number one on a date", Icons.Filled.EmojiEvents, onDismiss = vm::closeNumberOnes, width = 900.dp) {
-        Text(
-            "Type a date, such as a birthday, to see that week's UK number one and the ones just before and after.",
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        DateBox(vm)
+        // Side by side, and the rows kept tight, so three number ones fit on the tablet without scrolling.
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            DateBox(vm)
+            Text(
+                "Type a date, such as a birthday, to see that week's UK number one and the ones either side.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+        }
         Results(vm)
     }
 }
@@ -124,7 +129,7 @@ private fun Results(vm: AppViewModel) {
                 val label = when {
                     i < thatIndex -> "THE ONE BEFORE"
                     i > thatIndex -> "THE ONE AFTER"
-                    else -> "NUMBER ONE ON ${longDate(lookup.date).uppercase()}"
+                    else -> "NUMBER ONE THAT WEEK"
                 }
                 NumberOneRow(
                     row,
@@ -159,18 +164,32 @@ private fun NumberOneRow(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = if (row.thatWeek) colors.primary else colors.onSurfaceVariant,
-                    maxLines = 1,
-                )
+                // The source tag sits beside the label (below it only if there isn't room).
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (row.thatWeek) colors.primary else colors.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                    when (row.source) {
+                        is NumberOneSongs.Source.Tablet -> Tag("ON THIS TABLET", colors.secondaryContainer, colors.onSecondaryContainer)
+                        is NumberOneSongs.Source.SongList -> Tag("YOUTUBE · FROM THE SONG LIST", colors.tertiary, colors.onTertiary)
+                        NumberOneSongs.Source.Search -> Tag("YOUTUBE · ONE SEARCH", colors.tertiary, colors.onTertiary)
+                        is NumberOneSongs.Source.Searched -> Tag("YOUTUBE · FOUND BY SEARCH", colors.tertiary, colors.onTertiary)
+                        is NumberOneSongs.Source.Unavailable -> Unit
+                    }
+                }
                 Text(n.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(n.artist, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
@@ -180,12 +199,8 @@ private fun NumberOneRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                when (val s = row.source) {
-                    is NumberOneSongs.Source.Tablet -> Tag("ON THIS TABLET", colors.secondaryContainer, colors.onSecondaryContainer)
-                    is NumberOneSongs.Source.SongList -> Tag("YOUTUBE · FROM THE SONG LIST", colors.tertiary, colors.onTertiary)
-                    NumberOneSongs.Source.Search -> Tag("YOUTUBE · ONE SEARCH", colors.tertiary, colors.onTertiary)
-                    is NumberOneSongs.Source.Searched -> Tag("YOUTUBE · FOUND BY SEARCH", colors.tertiary, colors.onTertiary)
-                    is NumberOneSongs.Source.Unavailable -> Text(s.why, style = MaterialTheme.typography.bodySmall, color = colors.error)
+                (row.source as? NumberOneSongs.Source.Unavailable)?.let {
+                    Text(it.why, style = MaterialTheme.typography.bodySmall, color = colors.error)
                 }
                 if (note != null) {
                     Text(

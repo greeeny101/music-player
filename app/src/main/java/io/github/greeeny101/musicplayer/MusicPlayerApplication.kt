@@ -78,7 +78,7 @@ class AppContainer(app: Application) {
     val numberOneSongs = NumberOneSongs(numberOnes, library.songs, library, youTubeSearch) { settings.settings.value?.youTubeKey }
     val phoneLink = PhoneLink(app)
     /** The phone link page; started when the app first comes on screen. */
-    val phoneServer = PhoneServer(app, phoneLink, PhoneRequests(queue, library.songs, youTubeApi, recentRequests, numberOneSongs), scope)
+    val phoneServer = PhoneServer(app, phoneLink, PhoneRequests(queue, library.songs, youTubeApi, recentRequests, numberOneSongs, youTubeSearch) { settings.settings.value?.youTubeKey }, scope)
 
     init {
         scope.launch {

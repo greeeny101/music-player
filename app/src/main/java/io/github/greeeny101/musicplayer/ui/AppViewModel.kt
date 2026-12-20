@@ -42,7 +42,6 @@ import io.github.greeeny101.musicplayer.youtube.YouTubeApi
 import io.github.greeeny101.musicplayer.youtube.TabletMatch
 import io.github.greeeny101.musicplayer.youtube.YouTubeText
 import io.github.greeeny101.musicplayer.youtube.YouTubeLinks
-import io.github.greeeny101.musicplayer.library.SongMatch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -774,13 +773,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val tabletShown: List<Track>
         get() {
             if (youTubeLink != null) return emptyList()
-            val words = youTubeQuery.trim().split(Regex("\\s+")).map(SongMatch::norm).filter { it.isNotEmpty() }
-            if (words.sumOf { it.length } < 2) return emptyList()
-            return library.filter { t ->
-                val title = SongMatch.norm(t.title)
-                val artist = SongMatch.norm(t.artist)
-                words.all { title.contains(it) || artist.contains(it) }
-            }.sortedBy { it.hidden }.take(TABLET_MATCHES_SHOWN)
+            return TabletMatch.songsMatching(library, youTubeQuery)
         }
 
     /**
@@ -1020,7 +1013,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         private const val UNLOCK_MILLIS = 5 * 60 * 1000L
-        private const val TABLET_MATCHES_SHOWN = 5
 
         val EQ_PRESETS: Map<String, List<Float>> = linkedMapOf(
             "Flat" to SoundControl.FLAT,

@@ -60,15 +60,15 @@ fun PhoneLinkDialog(vm: AppViewModel) {
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Staff can add YouTube songs from their phones.", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Staff can add songs and skip from their phones.", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 if (problem != null) {
                     Text(problem, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
                 }
                 Step(1, "Connect the phone to the bar's Wi-Fi, the same one as this tablet.")
                 Step(2, "Scan this code with the phone's camera and open the page.")
-                Step(3, "In the YouTube app on the phone, tap Share › Copy link, then paste it on that page.")
+                Step(3, "On that page, search for a song or paste a YouTube link (in the YouTube app: Share › Copy link).")
                 Text(
-                    "Tip: add the page to the phone's home screen. If it stops working, scan again: the router may " +
+                    "Tip: add the page to the phone's home screen. If it won't open, turn off any VPN on the phone. If it stops working, scan again: the router may " +
                         "have given the tablet a new address.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -86,7 +86,7 @@ fun PhoneLinkDialog(vm: AppViewModel) {
                 Text("New code", maxLines = 1)
             }
             Text(
-                "Anyone who scans this code can add songs. A new code (owner) locks out every phone that had the old one.",
+                "Anyone who scans this code can add songs and skip. A new code (owner) locks out every phone that had the old one.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),

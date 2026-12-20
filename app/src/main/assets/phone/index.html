@@ -42,6 +42,15 @@
   input:focus { border-color: var(--amber); }
   input[type=date] { color-scheme: dark; flex: 1 1 auto; width: auto; min-width: 0; }
   .tag.tab { background: #0F3F3B; color: var(--teal); }
+  .controls { display: flex; gap: 10px; margin-top: 12px; }
+  .controls button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 6px; flex: 1 1 0; font-size: 14px; }
+  .controls button svg { width: 30px; height: 30px; fill: currentColor; }
+  .controls button.primary { flex-grow: 1.3; }
+  .item { padding: 12px 0; border-top: 1px solid var(--line); }
+  .group + .item { border-top: none; }
+  .group { margin: 14px 0 0; }
+  .item .title { font-size: 17px; }
+  .done { color: var(--teal); font-weight: 600; }
   .no1 { padding: 12px 0; border-top: 1px solid var(--line); }
   .no1.that { background: var(--card2); border: none; border-radius: 12px; padding: 12px; margin: 8px -4px; }
   .no1 .label { margin-bottom: 2px; }
@@ -88,18 +97,34 @@
   <section class="card" id="nowCard">
     <div class="label" id="nowLabel">PLAYING NOW</div>
     <div id="now"><div class="sub">…</div></div>
+    <div class="controls">
+      <button id="back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>Back</button>
+      <button id="playPause" class="primary" aria-label="Play or pause">
+        <svg id="playIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+        <svg id="pauseIcon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+        <span id="playText">Play</span>
+      </button>
+      <button id="skip" aria-label="Skip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>Skip</button>
+    </div>
   </section>
 
   <section class="card">
-    <div class="label">ADD A YOUTUBE SONG</div>
-    <input id="link" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
-           placeholder="Paste a YouTube link here">
-    <div class="row" id="pasteRow" hidden>
-      <button id="paste">Paste copied link</button>
-      <button id="clear">Clear</button>
+    <div class="label">ADD A SONG</div>
+    <form id="findForm" autocomplete="off">
+      <input id="find" type="text" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"
+             placeholder="Search YouTube, or paste a link" aria-label="Search YouTube, or paste a link">
+    </form>
+    <div class="row">
+      <button id="searchYt" class="primary" type="button">Search YouTube</button>
+      <button id="paste" type="button" hidden>Paste copied link</button>
+      <button id="clear" type="button" hidden>Clear</button>
     </div>
-    <div class="hint" id="help">In the YouTube app tap <b>Share</b> › <b>Copy link</b>, then press and hold the box above and choose <b>Paste</b>.</div>
+    <div class="hint" id="allowance" hidden></div>
+    <div class="hint" id="help">Type a song or an artist: songs on the tablet show straight away, and <b>Search YouTube</b> looks further.
+      Or paste a link: in the YouTube app tap <b>Share</b> › <b>Copy link</b>, then press and hold the box and choose <b>Paste</b>.</div>
     <div id="result"></div>
+    <div id="songs"></div>
+    <div id="yt"></div>
   </section>
 
   <section class="card">
@@ -191,6 +216,7 @@ async function refresh() {
     banner("");
     const now = $("now");
     $("nowLabel").textContent = data.now ? (data.playing ? "PLAYING NOW" : "PAUSED") : "PLAYING NOW";
+    showPlaying(data.playing);
     now.replaceChildren(data.now
       ? el("div", {}, el("div", { class: "title" }, ...tags(data.now), data.now.title), el("div", { class: "sub" }, data.now.artist))
       : el("div", { class: "sub" }, "Nothing playing"));
@@ -205,25 +231,219 @@ async function refresh() {
   }
 }
 
-// ------------------------------------------------------------ the pasted link
+// ------------------------------------------------------------ Back, Play/Pause, Skip
+
+function showPlaying(playing) {
+  $("playIcon").hidden = playing;
+  $("pauseIcon").hidden = !playing;
+  $("playText").textContent = playing ? "Pause" : "Play";
+}
+
+async function control(action) {
+  const buttons = document.querySelectorAll(".controls button");
+  for (const b of buttons) b.disabled = true;
+  try {
+    const { data } = await api("/api/control", { action });
+    banner("");
+    toast(data.text);
+    await refresh();
+  } catch (e) {
+    failed(e);
+  }
+  for (const b of buttons) b.disabled = false;
+}
+
+$("back").addEventListener("click", () => control("back"));
+$("playPause").addEventListener("click", () => control("playpause"));
+$("skip").addEventListener("click", () => control("skip"));
+
+// ------------------------------------------------------------ the search box: words or a link, like the tablet
+
+let mode = "empty";     // "empty", "link" or "words"
+let typedTimer;
+let searchOn = false;   // the tablet has a YouTube key
+let left = null;        // searches left today, shared with the tablet
+let searching = false;
+
+function looksLikeLink(text) {
+  return /^https?:\/\//i.test(text) || /youtu\.be\/|youtube\.com\//i.test(text);
+}
+
+function boxChanged() {
+  clearTimeout(typedTimer);
+  const text = $("find").value.trim();
+  $("clear").hidden = !text;
+  $("paste").hidden = !canPaste;
+  mode = !text ? "empty" : looksLikeLink(text) ? "link" : "words";
+  // As on the tablet, YouTube results go when the words change.
+  $("yt").replaceChildren();
+  if (mode !== "link") { checked = null; $("result").replaceChildren(); }
+  if (mode !== "words") $("songs").replaceChildren();
+  $("help").hidden = mode !== "empty";
+  showSearchButton();
+  if (mode === "link") typedTimer = setTimeout(() => check(text), 300);
+  if (mode === "words") typedTimer = setTimeout(() => findSongs(text), 250);
+}
+
+function showSearchButton() {
+  const b = $("searchYt");
+  b.hidden = mode === "link";
+  b.disabled = searching || mode !== "words" || !searchOn || left === 0;
+  b.textContent = searching ? "Searching…" : "Search YouTube";
+  const a = $("allowance");
+  a.hidden = mode !== "words";
+  a.textContent = !searchOn ? "Searching YouTube needs the owner's key, added on the tablet in Settings. Pasted links work without it."
+    : left === 0 ? "Today's YouTube searches are used up. Pasted links still work."
+    : left == null ? ""
+    : "Each search uses one of today's " + left + " left, shared with the tablet.";
+}
+
+async function loadAllowance() {
+  try {
+    const { data } = await api("/api/songs?q=");
+    searchOn = data.searchOn;
+    left = data.left;
+    showSearchButton();
+  } catch (e) {
+    failed(e);
+  }
+}
+
+// ---- songs on the tablet
+
+async function findSongs(text) {
+  try {
+    const { data } = await api("/api/songs?q=" + encodeURIComponent(text));
+    if ($("find").value.trim() !== text) return;   // changed meanwhile
+    banner("");
+    searchOn = data.searchOn;
+    left = data.left;
+    showSearchButton();
+    const box = $("songs");
+    if (data.songs.length) {
+      box.replaceChildren(el("div", { class: "label group" }, "ON THIS TABLET"), ...data.songs.map(songRow));
+    } else if (text.length >= 2) {
+      box.replaceChildren(el("div", { class: "hint" }, "No songs on the tablet match." + (searchOn ? " Search YouTube to look further." : "")));
+    } else {
+      box.replaceChildren();
+    }
+  } catch (e) {
+    failed(e);
+  }
+}
+
+function songRow(s) {
+  const status = el("div", { class: "hint" });
+  return el("div", { class: "item" },
+    el("div", { class: "title" }, s.title),
+    el("div", { class: "sub" }, [s.artist, time(s.seconds)].filter(Boolean).join(" · ")),
+    actionButtons((action, row) => send("/api/song", { id: s.id, action }, row, status)),
+    status);
+}
+
+/** Play now / Next / Queue; [onAction] gets the action and the row, to turn its buttons off meanwhile. */
+function actionButtons(onAction) {
+  const row = el("div", { class: "row" });
+  row.append(
+    el("button", { class: "primary", onclick: () => onAction("now", row) }, "Play now"),
+    el("button", { onclick: () => onAction("next", row) }, "Next"),
+    el("button", { onclick: () => onAction("queue", row) }, "Queue"));
+  return row;
+}
+
+/** Adds a song and says what happened under it (and in a toast). */
+async function send(path, body, row, status) {
+  const buttons = row ? [...row.querySelectorAll("button")] : [];
+  for (const b of buttons) b.disabled = true;
+  status.textContent = "";
+  let ok = false;
+  try {
+    const { data } = await api(path, body);
+    ok = data.ok;
+    banner("");
+    if (ok) {
+      toast(data.text);
+      status.replaceChildren(el("span", { class: "done" }, "✓ " + data.text));
+    } else {
+      status.replaceChildren(el("span", { class: "problem" }, data.text));
+    }
+    refresh();
+  } catch (e) {
+    failed(e);
+  }
+  for (const b of buttons) b.disabled = false;
+  return ok;
+}
+
+// ---- YouTube search (the tablet's key: it never comes to the phone)
+
+async function searchYouTube() {
+  const text = $("find").value.trim();
+  if (mode !== "words" || searching || !searchOn) return;
+  searching = true;
+  showSearchButton();
+  $("find").blur();   // put the keyboard away, so the results can be seen
+  $("yt").replaceChildren(el("div", { class: "hint" }, "Searching YouTube…"));
+  try {
+    const { data } = await api("/api/search", { q: text });
+    banner("");
+    left = data.left;
+    const box = $("yt");
+    if ($("find").value.trim() !== text) { box.replaceChildren(); return; }   // changed meanwhile
+    const parts = [];
+    if (data.videos.length) parts.push(el("div", { class: "label group" }, "ON YOUTUBE"), ...data.videos.map(videoRow));
+    if (data.problem) parts.push(el("div", { class: "problem" }, data.problem));
+    box.replaceChildren(...parts);
+  } catch (e) {
+    $("yt").replaceChildren();
+    failed(e);
+  } finally {
+    searching = false;
+    showSearchButton();
+  }
+}
+
+function videoRow(v) {
+  const status = el("div", { class: "hint" });
+  const actions = el("div", {});
+  const item = el("div", { class: "item" },
+    el("div", { class: "video" },
+      el("img", { src: v.thumb, alt: "", referrerpolicy: "no-referrer", loading: "lazy" }),
+      el("div", {},
+        el("div", { class: "title" }, v.title),
+        el("div", { class: "sub" }, [v.channel, time(v.seconds)].filter(Boolean).join(" · ")))),
+    actions, status);
+  const add = (action, tabletCopy, row) => send("/api/add", { link: v.watch, action, tabletCopy }, row, status).then(() => showButtons());
+  function showButtons() {
+    const parts = [];
+    if (v.tablet) parts.push(el("div", { class: "hint" }, "This song is also on the tablet: you'll be asked which to play."));
+    parts.push(actionButtons((action, row) => v.tablet ? showOffer(action) : add(action, false, row)));
+    actions.replaceChildren(...parts);
+  }
+  function showOffer(action) {
+    status.textContent = "";
+    const offer = el("div", { class: "offer" },
+      el("div", {}, "Already on this tablet: ", el("b", {}, v.tablet.title), " · " + v.tablet.artist),
+      el("div", { class: "hint" }, "The tablet's copy sounds better. Play YouTube anyway if they asked for this version (live, remix…)."));
+    const choice = el("div", { class: "row" },
+      el("button", { class: "primary", onclick: () => add(action, true, choice) }, "Play the tablet's copy"),
+      el("button", { onclick: () => add(action, false, choice) }, "Play YouTube anyway"));
+    offer.append(choice, el("div", { class: "row" }, el("button", { onclick: showButtons }, "Cancel")));
+    actions.replaceChildren(offer);
+  }
+  showButtons();
+  return item;
+}
+
+// ---- a pasted link
 
 let checked = null;   // the last check's answer, for the link in the box
-let checkTimer;
-
-function linkChanged() {
-  clearTimeout(checkTimer);
-  const text = $("link").value.trim();
-  $("pasteRow").hidden = !canPaste && !text;
-  $("clear").hidden = !text;
-  if (!text) { checked = null; $("result").replaceChildren(); return; }
-  checkTimer = setTimeout(() => check(text), 300);
-}
 
 async function check(text) {
   $("result").replaceChildren(el("div", { class: "hint" }, "Checking the link…"));
   try {
     const { data } = await api("/api/check", { link: text });
-    if ($("link").value.trim() !== text) return;   // changed meanwhile
+    if ($("find").value.trim() !== text) return;   // changed meanwhile
     banner("");
     checked = { text, ...data };
     showChecked();
@@ -294,8 +514,8 @@ async function add(action, tabletCopy) {
     const { data } = await api("/api/add", { link: text, action, tabletCopy });
     if (data.ok) {
       toast(data.text);
-      $("link").value = "";
-      linkChanged();
+      $("find").value = "";
+      boxChanged();
     } else {
       $("result").append(el("div", { class: "problem" }, data.text));
     }
@@ -395,18 +615,21 @@ $("date").addEventListener("change", findNumberOnes);
 // Reading the clipboard needs a secure (https) page, which a tablet on the Wi-Fi can't be, so usually
 // the box's own Paste is used; the button appears where the browser allows it.
 const canPaste = !!(navigator.clipboard && navigator.clipboard.readText);
-$("paste").hidden = !canPaste;
 $("paste").addEventListener("click", async () => {
   try {
-    $("link").value = (await navigator.clipboard.readText()).trim();
-    linkChanged();
+    $("find").value = (await navigator.clipboard.readText()).trim();
+    boxChanged();
   } catch (e) {
     toast("Couldn't read the copied link. Press and hold the box and choose Paste.");
   }
 });
-$("clear").addEventListener("click", () => { $("link").value = ""; linkChanged(); $("link").focus(); });
-$("link").addEventListener("input", linkChanged);
-linkChanged();
+$("clear").addEventListener("click", () => { $("find").value = ""; boxChanged(); $("find").focus(); });
+$("find").addEventListener("input", boxChanged);
+$("searchYt").addEventListener("click", searchYouTube);
+// The keyboard's Search key: words search YouTube, and a link is checked as it is typed anyway.
+$("findForm").addEventListener("submit", (e) => { e.preventDefault(); if (mode === "words") searchYouTube(); });
+boxChanged();
+loadAllowance();
 
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 5000);

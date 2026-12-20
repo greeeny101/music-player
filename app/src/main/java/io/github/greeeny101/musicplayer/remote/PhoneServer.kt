@@ -39,7 +39,8 @@ import java.time.LocalDate
 /**
  * The phone link page (phase 5c): a small web server on the tablet, on port [PhoneLink.PORT], running
  * from when the app first opens until Android closes it. Staff open it by scanning the QR code on the
- * YouTube screen, then paste YouTube links copied on their phones.
+ * YouTube screen, then paste YouTube links copied on their phones, find tablet songs, search YouTube
+ * with the tablet's key (step 5e; the key never leaves the tablet) and use Back / Play-Pause / Skip.
  *
  * Every request needs the hidden code: the QR link carries it (`?k=`), and the page then keeps it in a
  * cookie (and sends it with each request), so the page also works when saved to the phone's home screen.
@@ -116,6 +117,54 @@ class PhoneServer(
             val body = call.jsonBody() ?: return@post call.badRequest()
             val action = action(body.optString("action")) ?: return@post call.badRequest()
             call.sendAdded(requests.add(body.optString("link"), action, useTabletCopy = body.optBoolean("tabletCopy")))
+        }
+        // Step 5e: the Now Playing buttons, tablet songs and YouTube search.
+        post("/api/control") {
+            if (!allowed(call)) return@post call.refuse()
+            val body = call.jsonBody() ?: return@post call.badRequest()
+            val control = when (body.optString("action")) {
+                "back" -> PhoneRequests.Control.BACK
+                "playpause" -> PhoneRequests.Control.PLAY_PAUSE
+                "skip" -> PhoneRequests.Control.SKIP
+                else -> return@post call.badRequest()
+            }
+            call.sendAdded(requests.control(control))
+        }
+        get("/api/songs") {
+            if (!allowed(call)) return@get call.refuse()
+            val found = requests.songs(call.request.queryParameters["q"].orEmpty().take(MAX_QUERY))
+            val reply = JSONObject()
+                .put("songs", JSONArray(found.songs.map(::songJson)))
+                .put("searchOn", found.searchOn)
+                .put("left", found.left)
+            call.send(reply.toString(), JSON)
+        }
+        post("/api/song") {
+            if (!allowed(call)) return@post call.refuse()
+            val body = call.jsonBody() ?: return@post call.badRequest()
+            val action = action(body.optString("action")) ?: return@post call.badRequest()
+            val id = body.optString("id").takeIf { it.isNotEmpty() } ?: return@post call.badRequest()
+            call.sendAdded(requests.addSong(id, action))
+        }
+        post("/api/search") {
+            if (!allowed(call)) return@post call.refuse()
+            val body = call.jsonBody() ?: return@post call.badRequest()
+            val result = requests.search(body.optString("q"))
+            val videos = result.videos.mapNotNull { (track, tabletCopy) ->
+                val v = track.video ?: return@mapNotNull null
+                JSONObject()
+                    .put("title", track.title)
+                    .put("channel", track.artist)
+                    .put("seconds", track.durationSec)
+                    .put("thumb", v.thumbnailUrl)
+                    .put("watch", v.watchUrl)
+                    .apply { tabletCopy?.let { put("tablet", trackJson(it)) } }
+            }
+            val reply = JSONObject()
+                .put("videos", JSONArray(videos))
+                .put("problem", result.problem ?: JSONObject.NULL)
+                .put("left", result.left)
+            call.send(reply.toString(), JSON)
         }
         // "Number one on a date" (step 5d).
         get("/api/numberones") {
@@ -210,6 +259,12 @@ class PhoneServer(
 
     private fun trackJson(t: Track) = JSONObject().put("title", t.title).put("artist", t.artist)
 
+    private fun songJson(t: Track) = JSONObject()
+        .put("id", t.id)
+        .put("title", t.title)
+        .put("artist", t.artist)
+        .put("seconds", t.durationSec)
+
     private fun page(name: String): String = synchronized(pages) {
         pages.getOrPut(name) { context.assets.open("phone/$name").bufferedReader().use { it.readText() } }
     }
@@ -241,6 +296,7 @@ class PhoneServer(
         const val CODE_HEADER = "X-Code"
         const val COOKIE_SECONDS = 10 * 365 * 24 * 3600
         const val MAX_BODY_BYTES = 4096L
+        const val MAX_QUERY = 100
         const val STARTUP_DELAY_MS = 3_000L
         val HTML = ContentType.Text.Html.withCharset(Charsets.UTF_8)
         val JSON = ContentType.Application.Json.withCharset(Charsets.UTF_8)

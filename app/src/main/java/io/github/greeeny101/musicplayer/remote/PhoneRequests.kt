@@ -13,15 +13,20 @@ import io.github.greeeny101.musicplayer.youtube.TabletMatch
 import io.github.greeeny101.musicplayer.youtube.YouTubeApi
 import io.github.greeeny101.musicplayer.youtube.YouTubeApi.LinkCheck
 import io.github.greeeny101.musicplayer.youtube.YouTubeLinks
+import io.github.greeeny101.musicplayer.youtube.YouTubeSearch
+import io.github.greeeny101.musicplayer.youtube.YouTubeText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
+import java.text.DateFormat
 import java.time.LocalDate
+import java.util.Date
 
 /**
- * What the phone link page can do: check a pasted link, add it (or the tablet's copy of its song) to the
- * music, and say what's playing. It works like the YouTube screen: the same link check, the same
- * "Already on this tablet" choice and the same Up Next rules ([Requests]).
+ * What the phone link page can do: check a pasted link, find tablet songs and search YouTube, add a song
+ * (or the tablet's copy of a video's song) to the music, Back / Play-Pause / Skip, and say what's playing.
+ * It works like the tablet: the same link check, the same search (the tablet's key and its 100 a day), the
+ * same "Already on this tablet" choice, the same Up Next rules ([Requests]) and the same transport buttons.
  */
 class PhoneRequests(
     private val queue: QueueController,
@@ -29,6 +34,8 @@ class PhoneRequests(
     private val api: YouTubeApi,
     private val recent: RecentRequests,
     private val numberOnes: NumberOneSongs,
+    private val search: YouTubeSearch,
+    private val youTubeKey: () -> String?,
 ) {
     enum class Status { PLAYABLE, UNCHECKED, NOT_EMBEDDABLE, NOT_FOUND, PLAYLIST, NOT_A_LINK }
 
@@ -39,14 +46,29 @@ class PhoneRequests(
 
     data class Now(val current: QueueItem?, val playing: Boolean, val upNext: List<QueueItem>, val upNextCount: Int)
 
+    /** Tablet songs matching typed words, and whether a YouTube search could be made (how many are left). */
+    data class Songs(val songs: List<Track>, val searchOn: Boolean, val left: Int)
+
+    /** A YouTube search: the videos (each with the tablet's copy of its song, if any), or why there are none. */
+    data class Searched(val videos: List<Pair<Track, Track?>>, val problem: String?, val left: Int)
+
+    enum class Control { BACK, PLAY_PAUSE, SKIP }
+
     private val checks = object : LinkedHashMap<YouTubeVideo, LinkCheck>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<YouTubeVideo, LinkCheck>?) = size > CHECKS_KEPT
     }
     private var matcher: Pair<List<Track>, TabletMatch>? = null
 
+    /** Videos found by phone searches, by id: choosing one keeps its length and needs no second check. */
+    private val found = object : LinkedHashMap<String, Track>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Track>?) = size > FOUND_KEPT
+    }
+
     suspend fun check(text: String): Checked {
         val video = YouTubeLinks.video(text)
             ?: return Checked(if (YouTubeLinks.isPlaylist(text)) Status.PLAYLIST else Status.NOT_A_LINK)
+        val fromSearch = if (video.startSec == 0 && video.endSec == null) synchronized(found) { found[video.id] } else null
+        if (fromSearch != null) return Checked(Status.PLAYABLE, video, fromSearch, tabletCopy(fromSearch))
         return when (val c = linkCheck(video)) {
             is LinkCheck.Playable -> Checked(Status.PLAYABLE, video, c.track, tabletCopy(c.track))
             is LinkCheck.Unchecked -> Checked(Status.UNCHECKED, video, c.track, null)
@@ -61,6 +83,81 @@ class PhoneRequests(
         val video = checked.track ?: return Added(false, problem(checked.status))
         val chosen = checked.tabletCopy?.takeIf { useTabletCopy } ?: withKnownLength(video)
         return put(chosen, action)
+    }
+
+    /** Tablet songs matching [typed], as on the YouTube screen (no search used). */
+    fun songs(typed: String): Songs {
+        val key = youTubeKey()
+        search.refresh()
+        return Songs(TabletMatch.songsMatching(songs.value.orEmpty(), typed), !key.isNullOrBlank(), search.left.value)
+    }
+
+    /** Adds the tablet song with this id. */
+    suspend fun addSong(id: String, action: RequestAction): Added {
+        val song = songs.value?.find { it.id == id } ?: return Added(false, "That song isn't on the tablet any more")
+        return put(song, action)
+    }
+
+    /** Searches YouTube for [query] with the tablet's key: one of the day's 100, shared with the tablet. */
+    suspend fun search(query: String): Searched {
+        val q = query.trim().take(MAX_QUERY)
+        val key = youTubeKey()
+        search.refresh()
+        fun refused(text: String) = Searched(emptyList(), text, search.left.value)
+        if (q.isEmpty()) return refused("Type a song or an artist first")
+        if (key.isNullOrBlank()) return refused("Searching YouTube needs a key: the owner adds it on the tablet in Settings. Pasted links work without one")
+        if (search.left.value == 0) return refused("Today's searches are used up until ${resetTime()}. Pasted links still work")
+        return when (val r = search.search(q, key)) {
+            is YouTubeApi.SearchResult.Found -> {
+                synchronized(found) { r.tracks.forEach { t -> t.video?.let { found[it.id] = t } } }
+                Log.i(TAG, "Searched YouTube from a phone (${r.tracks.size} found)")
+                val problem = if (r.tracks.isEmpty()) "YouTube found nothing for \"$q\" that can play here" else null
+                Searched(r.tracks.map { it to tabletCopy(it) }, problem, search.left.value)
+            }
+            is YouTubeApi.SearchResult.Refused -> refused(
+                if (r.problem == YouTubeText.KeyProblem.USED_UP) "Today's searches are used up until ${resetTime()}. Pasted links still work" else r.problem.text,
+            )
+            YouTubeApi.SearchResult.Offline -> refused("The tablet has no internet, so YouTube can't be searched")
+        }
+    }
+
+    /** The Now Playing buttons, from a phone: exactly what they do on the tablet, and the tablet says so. */
+    suspend fun control(c: Control): Added = withContext(Dispatchers.Main.immediate) {
+        val before = queue.state.value
+        val result: Added = when (c) {
+            Control.BACK -> {
+                val was = before.current
+                if (was == null) {
+                    Added(false, "Nothing is playing")
+                } else {
+                    queue.previous()
+                    val now = queue.state.value.current
+                    Added(true, if (now == null || now.key == was.key) "Back to the start of ${was.track.title}" else "Back to ${now.track.title}")
+                }
+            }
+            Control.SKIP -> if (before.current == null && before.upNext.isEmpty()) {
+                Added(false, "Nothing to skip to")
+            } else {
+                queue.next()
+                Added(true, queue.state.value.current?.let { "Skipped to ${it.track.title}" } ?: "Skipped. Up Next is empty")
+            }
+            Control.PLAY_PAUSE -> {
+                queue.togglePlay()
+                val after = queue.state.value
+                when {
+                    after.playing != before.playing ->
+                        Added(true, if (after.playing) "Playing ${after.current?.track?.title.orEmpty()}" else "Paused")
+                    // YouTube only lets a video play while it's on the screen, so the tablet must show MusicPlayer.
+                    before.current?.track?.isYouTube == true -> Added(false, "Open MusicPlayer on the tablet to play a YouTube song")
+                    else -> Added(false, "Nothing to play")
+                }
+            }
+        }
+        if (result.ok) {
+            queue.announce("From a phone: ${result.text}")
+            Log.i(TAG, "${c.name} from a phone")
+        }
+        result
     }
 
     suspend fun numberOnes(date: LocalDate): NumberOneSongs.Lookup = numberOnes.lookup(date)
@@ -116,6 +213,8 @@ class PhoneRequests(
         return m.find(video)
     }
 
+    private fun resetTime(): String = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(search.nextReset()))
+
     /** A pasted link doesn't say how long it is; it's known if it was requested before. */
     private fun withKnownLength(track: Track): Track {
         if (track.durationSec > 0) return track
@@ -134,5 +233,7 @@ class PhoneRequests(
         const val TAG = "PhoneRequests"
         const val CHECKS_KEPT = 20
         const val UP_NEXT_SHOWN = 5
+        const val FOUND_KEPT = 60
+        const val MAX_QUERY = 100
     }
 }

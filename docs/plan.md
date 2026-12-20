@@ -161,12 +161,13 @@ Commits: Claude offers a commit at the end of each phase, but only makes it when
 
 ## Phase 5 in detail (planned 2026-12-20)
 
-Version **0.5.0** (versionCode 5). Built in four steps, each tried on the virtual tablet before the next (all four built by 2026-12-20; 5a committed):
+Version **0.5.0** (versionCode 5). Built in four steps, each tried on the virtual tablet before the next (all four built and committed by 2026-12-20), then a fifth (5e) once the phone page had been used on the bar's Wi-Fi:
 
 - **5a:** YouTube songs play (links, the video, handing over, failures, volume, recent requests).
 - **5b:** search with the API key.
 - **5c:** the phone link page.
 - **5d:** "Number one on a date" (added 2026-12-20): the UK number one for a date's chart week, plus the weeks either side, on the phone page and the YouTube screen. Built-in list of every UK number one since 1952 from Wikipedia's lists, checked for new ones about weekly when online. Plays the tablet's copy if there is one, else YouTube (the song list's link, else one search, remembered while the app is open). The song list's YouTube links are kept in the database from version 5, so each tablet re-imports the list once after installing 0.5.0.
+- **5e:** the phone page gets the Now Playing buttons and search (added 2026-12-20). **Back, Play/Pause, Skip** do exactly what the tablet's buttons do (Back restarts the song after 5 s), and the tablet says "From a phone: …"; no volume. **One box, "Search YouTube, or paste a link"**, like the tablet's: a link is checked as before; words list matching tablet songs straight away (no search used); **Search YouTube** shows up to 10 videos, using the tablet's key and the same 100 searches a day (the key never goes to phones), and a video whose song is on the tablet asks first. A YouTube song can only start playing while MusicPlayer is on the tablet's screen (YouTube's rule), and the phone says so.
 
 ### What was decided
 
@@ -184,7 +185,7 @@ Version **0.5.0** (versionCode 5). Built in four steps, each tried on the virtua
 | Recent requests | The YouTube screen lists the **last 30 YouTube songs played**, newest first, before anything is searched. Typing filters them; YouTube is only searched when Search is pressed. |
 | API key | Entered in Settings (PIN), with the "How to get one" guide. It's restricted to the YouTube Data API only, and never goes in the code, logs or screenshots. The owner makes it now, with Claude walking through it. |
 | Saved session | YouTube requests in Up Next, and a YouTube song playing, are **kept** when the app reopens (`MixCodec` learns YouTube items). |
-| Phone link page | **In phase 5.** It's a web page served by the tablet. Paste a YouTube link copied on the phone, see its title and picture, then Play now / Next / Queue; it also shows what's playing and the next few songs. The full remote (play/pause, skip, volume, search) comes later on the same page. |
+| Phone link page | **In phase 5.** It's a web page served by the tablet. Paste a YouTube link copied on the phone, see its title and picture, then Play now / Next / Queue; it also shows what's playing and the next few songs. Step 5e added Back / Play-Pause / Skip and search (tablet songs and YouTube); volume stays on the tablet. |
 | Phone access | Through a **QR code with a hidden secret**. The phone keeps it, so the page can be saved to the home screen. Making a new QR code (PIN) locks out every phone that had the old one. It runs while the app is open, on the tablet's Wi-Fi address. If the router gives the tablet a new address, staff scan again. |
 | QR code | A **Phone link** button on the YouTube screen shows the QR code and the address. Any staff member can show it; a new code needs the PIN. |
 | Libraries | `android-youtube-player` **core 13.1.0**; **Ktor server (CIO)** for the phone page, brought forward from phase 7; **ZXing core** for the QR code (approved 2026-12-20). YouTube searches use Android's built-in `HttpURLConnection` + `org.json`, like the song-info lookups. kotlinx.serialization isn't needed: the phone page's small JSON uses `org.json`. |
