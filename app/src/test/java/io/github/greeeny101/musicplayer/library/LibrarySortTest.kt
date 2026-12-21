@@ -8,8 +8,15 @@ import org.junit.Test
 
 class LibrarySortTest {
 
-    private fun song(title: String, artist: String = "A", year: Int? = null, decade: Decade? = null, added: Long = 0) =
-        Track(id = title, title = title, artist = artist, durationSec = 200, year = year, guessedDecade = decade, addedAt = added)
+    private fun song(
+        title: String,
+        artist: String = "A",
+        year: Int? = null,
+        decade: Decade? = null,
+        added: Long = 0,
+        genre: String? = null,
+        seconds: Int = 200,
+    ) = Track(id = title, title = title, artist = artist, durationSec = seconds, year = year, guessedDecade = decade, addedAt = added, genre = genre)
 
     private fun List<Track>.titles() = map { it.title }
 
@@ -72,6 +79,21 @@ class LibrarySortTest {
         assertEquals(LibrarySort(Column.ADDED, descending = true), first)
         assertEquals(listOf("New", "Old", "Unknown"), first.sort(songs).titles())
         assertEquals(listOf("Old", "New", "Unknown"), first.tap(Column.ADDED).sort(songs).titles())
+    }
+
+    @Test
+    fun `genre sorts A-Z, with no-genre songs last both ways`() {
+        val songs = listOf(song("None"), song("Rock song", genre = "Rock"), song("Disco song", genre = "disco"))
+        assertEquals(listOf("Disco song", "Rock song", "None"), LibrarySort(Column.GENRE).sort(songs).titles())
+        assertEquals(listOf("Rock song", "Disco song", "None"), LibrarySort(Column.GENRE, descending = true).sort(songs).titles())
+    }
+
+    @Test
+    fun `time starts shortest first`() {
+        val songs = listOf(song("Long", seconds = 400), song("Short", seconds = 150), song("Middle", seconds = 240))
+        val first = LibrarySort().tap(Column.TIME)
+        assertEquals(listOf("Short", "Middle", "Long"), first.sort(songs).titles())
+        assertEquals(listOf("Long", "Middle", "Short"), first.tap(Column.TIME).sort(songs).titles())
     }
 
     @Test

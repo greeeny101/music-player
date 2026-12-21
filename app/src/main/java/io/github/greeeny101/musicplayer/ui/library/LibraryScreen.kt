@@ -6,6 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -244,13 +245,21 @@ private fun SongTable(
             SortHeaderCell(LibrarySort.Column.TITLE, TITLE_WEIGHT, sort, vm::tapSortHeading)
             SortHeaderCell(LibrarySort.Column.ARTIST, ARTIST_WEIGHT, sort, vm::tapSortHeading)
             SortHeaderCell(LibrarySort.Column.YEAR, YEAR_WEIGHT, sort, vm::tapSortHeading)
-            HeaderCell("Genre", GENRE_WEIGHT)
-            HeaderCell("Time", TIME_WEIGHT)
+            SortHeaderCell(LibrarySort.Column.GENRE, GENRE_WEIGHT, sort, vm::tapSortHeading)
+            SortHeaderCell(LibrarySort.Column.TIME, TIME_WEIGHT, sort, vm::tapSortHeading)
             SortHeaderCell(LibrarySort.Column.ADDED, ADDED_WEIGHT, sort, vm::tapSortHeading)
             Spacer(Modifier.width(48.dp))
         }
         HorizontalDivider()
-        LazyColumn(Modifier.weight(1f)) {
+        // A new sort starts at the top; otherwise the list would keep the song that was at the top in view.
+        val listState = rememberLazyListState()
+        val sort = vm.librarySort
+        var shownSort by remember { mutableStateOf(sort) }
+        if (sort != shownSort) {
+            shownSort = sort
+            listState.requestScrollToItem(0)
+        }
+        LazyColumn(Modifier.weight(1f), state = listState) {
             items(songs, key = { it.id }) { song ->
                 SongRow(song, selected = song.id in vm.selection, vm = vm, onEditInfo = onEditInfo, onAddToPlaylist = onAddToPlaylist)
             }
@@ -258,24 +267,13 @@ private fun SongTable(
     }
 }
 
-// Column widths, shared by the headings and the rows. Added took Album's place (decided 2026-12-21).
+// Column widths, shared by the headings and the rows. Added took Album's place, and every heading sorts (2026-12-21).
 private const val TITLE_WEIGHT = 3.3f
 private const val ARTIST_WEIGHT = 2.4f
 private const val YEAR_WEIGHT = 0.9f
 private const val GENRE_WEIGHT = 1.3f
 private const val TIME_WEIGHT = 0.7f
 private const val ADDED_WEIGHT = 1.1f
-
-@Composable
-private fun RowScope.HeaderCell(text: String, weight: Float) {
-    Text(
-        text,
-        modifier = Modifier.weight(weight),
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-    )
-}
 
 /** A heading that sorts the list: tap to sort by it, again to reverse; an arrow shows the sorted one. */
 @Composable

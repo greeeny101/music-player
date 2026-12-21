@@ -4,13 +4,13 @@ import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.Track
 
 /**
- * How the Library's song list is sorted (decided 2026-12-21): tap Title, Artist, Year or Added to sort by
- * it, and again to reverse it. Plain Kotlin, so it can be tested.
+ * How the Library's song list is sorted (decided 2026-12-21): tap any column's heading to sort by it, and
+ * again to reverse it. Plain Kotlin, so it can be tested.
  *
  * - **Artist** ignores a leading "The", so The Killers file under K.
  * - **Year** goes by decade, then year; a song with only a decade comes after that decade's dated songs.
- * - **Added** starts newest first, the others A–Z / oldest first.
- * - Songs with no year, or no known date added, stay at the end either way round.
+ * - **Time** starts shortest first; **Added** starts newest first; the others A–Z / oldest first.
+ * - Songs with no year, no genre, or no known date added, stay at the end either way round.
  * - Ties go by title, then artist, always A–Z.
  */
 data class LibrarySort(val column: Column = Column.TITLE, val descending: Boolean = false) {
@@ -19,6 +19,8 @@ data class LibrarySort(val column: Column = Column.TITLE, val descending: Boolea
         TITLE("Title"),
         ARTIST("Artist"),
         YEAR("Year"),
+        GENRE("Genre"),
+        TIME("Time"),
         ADDED("Added", startsDescending = true),
     }
 
@@ -31,10 +33,13 @@ data class LibrarySort(val column: Column = Column.TITLE, val descending: Boolea
             Column.TITLE -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
             Column.ARTIST -> compareBy(String.CASE_INSENSITIVE_ORDER) { artistSortName(it.artist) }
             Column.YEAR -> compareBy<Track> { it.decade.ordinal }.thenBy { it.year ?: Int.MAX_VALUE }
+            Column.GENRE -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.effectiveGenre.orEmpty() }
+            Column.TIME -> compareBy { it.durationSec }
             Column.ADDED -> compareBy { it.addedAt }
         }
         val known: (Track) -> Boolean = when (column) {
             Column.YEAR -> { t -> t.decade != Decade.UNKNOWN }
+            Column.GENRE -> { t -> t.effectiveGenre != null }
             Column.ADDED -> { t -> t.addedAt > 0 }
             else -> { _ -> true }
         }
