@@ -21,8 +21,9 @@ captures/
 # macOS
 .DS_Store
 
-# Claude Code personal settings
+# Claude Code personal settings, and private notes kept off GitHub
 .claude/settings.local.json
+CLAUDE.local.md
 
 # VS Code Local History extension
 .history/
