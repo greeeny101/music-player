@@ -1,7 +1,9 @@
 package io.github.greeeny101.musicplayer.ui.nowplaying
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -21,6 +23,7 @@ import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
@@ -36,9 +39,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -60,10 +68,13 @@ import io.github.greeeny101.musicplayer.ui.components.DialogPlacement
 import io.github.greeeny101.musicplayer.ui.components.DropdownButton
 import io.github.greeeny101.musicplayer.ui.components.Panel
 import io.github.greeeny101.musicplayer.ui.components.PanelDialog
+import io.github.greeeny101.musicplayer.ui.components.ReorderState
 import io.github.greeeny101.musicplayer.ui.components.SectionLabel
 import io.github.greeeny101.musicplayer.ui.components.Tag
 import io.github.greeeny101.musicplayer.ui.components.VerticalFader
 import io.github.greeeny101.musicplayer.ui.components.VideoSlotBox
+import io.github.greeeny101.musicplayer.ui.components.dragHandle
+import io.github.greeeny101.musicplayer.ui.components.rememberReorderState
 import io.github.greeeny101.musicplayer.playback.QueueController
 import kotlin.math.roundToInt
 
@@ -102,6 +113,18 @@ fun NowPlayingScreen(vm: AppViewModel) {
 
 // ------------------------------------------------------------------ deck
 
+/**
+ * Text that doesn't fit scrolls slowly sideways, waiting about 3 s before each pass; text that fits
+ * stays still. Calm on purpose: it's a bar screen.
+ */
+private fun Modifier.slowScroll(): Modifier = basicMarquee(
+    iterations = Int.MAX_VALUE,
+    initialDelayMillis = 3_000,
+    repeatDelayMillis = 3_000,
+    spacing = MarqueeSpacing(64.dp),
+    velocity = 40.dp,
+)
+
 @Composable
 private fun DeckPanel(vm: AppViewModel, onOpenSound: () -> Unit) {
     val item = vm.current
@@ -133,7 +156,7 @@ private fun DeckPanel(vm: AppViewModel, onOpenSound: () -> Unit) {
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.slowScroll(),
                 )
                 Text(
                     text = track?.let(::trackSubtitle) ?: when {
@@ -144,7 +167,7 @@ private fun DeckPanel(vm: AppViewModel, onOpenSound: () -> Unit) {
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.slowScroll(),
                 )
                 ProgressRow(position = vm.positionSec, duration = vm.currentDurationSec, onSeek = vm::seek)
             }
@@ -617,16 +640,45 @@ private fun UpNextPanel(vm: AppViewModel, modifier: Modifier) {
             )
         }
         // A song put back at the top (Previous, Play next) would otherwise appear above the visible list.
+        // Not when staff just dragged the top song further down: the list stays where they dropped it.
         val listState = rememberLazyListState()
         val firstKey = vm.upNext.firstOrNull()?.key
-        LaunchedEffect(firstKey) { listState.scrollToItem(0) }
+        var topDraggedAway by remember { mutableStateOf(false) }
+        LaunchedEffect(firstKey) { if (topDraggedAway) topDraggedAway = false else listState.scrollToItem(0) }
+
+        // While a row is dragged by its handle, the list shown is this copy; Up Next itself changes once,
+        // when the finger lifts (decided 2026-12-21: a moved random song becomes a request).
+        val reorder = rememberReorderState(listState)
+        var dragOrder by remember { mutableStateOf<List<QueueItem>?>(null) }
+        LaunchedEffect(vm.upNext) { if (reorder.draggingKey == null) dragOrder = null }
+        reorder.onMove = { from, to ->
+            dragOrder = (dragOrder ?: vm.upNext).toMutableList().apply { add(to, removeAt(from)) }
+        }
+        reorder.onDrop = { key, from, to ->
+            topDraggedAway = from == 0 && to != 0
+            if (from == to || !vm.moveInUpNext(key as Long, to)) {
+                topDraggedAway = false
+                dragOrder = null
+            }
+        }
+        val shown = dragOrder ?: vm.upNext
         LazyColumn(Modifier.weight(1f), state = listState) {
-            itemsIndexed(vm.upNext, key = { _, item -> item.key }) { index, item ->
+            itemsIndexed(shown, key = { _, item -> item.key }) { index, item ->
+                val dragging = reorder.isDragging(item.key)
                 UpNextRow(
                     number = index + 1,
                     item = item,
                     onRemove = { vm.removeFromUpNext(item.key) },
-                    modifier = Modifier.animateItem(),
+                    onMoveToTop = { vm.moveInUpNext(item.key, 0) },
+                    reorder = reorder,
+                    lifted = dragging,
+                    modifier = if (dragging) {
+                        Modifier
+                            .zIndex(1f)
+                            .graphicsLayer { translationY = reorder.draggingOffset }
+                    } else {
+                        Modifier.animateItem()
+                    },
                 )
             }
         }
@@ -737,13 +789,25 @@ private fun SourceRow(name: String, count: Int, selected: Boolean, isCheckbox: B
 }
 
 @Composable
-private fun UpNextRow(number: Int, item: QueueItem, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+private fun UpNextRow(
+    number: Int,
+    item: QueueItem,
+    onRemove: () -> Unit,
+    onMoveToTop: () -> Unit,
+    reorder: ReorderState,
+    lifted: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val track = item.track
     val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(10.dp)
     Row(
         modifier
             .fillMaxWidth()
-            .height(56.dp),
+            .height(56.dp)
+            .then(if (lifted) Modifier.shadow(8.dp, shape).background(colors.surfaceContainerHighest, shape) else Modifier)
+            // For TalkBack, which can't drag: the same as the phone's move-to-top.
+            .semantics { customActions = listOf(CustomAccessibilityAction("Play next") { onMoveToTop(); true }) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -779,6 +843,20 @@ private fun UpNextRow(number: Int, item: QueueItem, onRemove: () -> Unit, modifi
                 color = colors.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+        // Hold the grip and drag the song up or down (decided 2026-12-21).
+        Box(
+            Modifier
+                .dragHandle(reorder, item.key)
+                .size(48.dp)
+                .semantics { contentDescription = "Drag to move ${track.title}" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.DragHandle,
+                contentDescription = null,
+                tint = if (lifted) colors.primary else colors.onSurfaceVariant,
             )
         }
         IconButton(onClick = onRemove) {

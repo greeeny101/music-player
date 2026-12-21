@@ -136,6 +136,7 @@ class LibraryRepository(
             add(MediaStore.Audio.Media.DURATION)
             add(MediaStore.Audio.Media.SIZE)
             add(MediaStore.Audio.Media.DATE_MODIFIED)
+            add(MediaStore.Audio.Media.DATE_ADDED)
             add(MediaStore.Audio.Media.YEAR)
             if (Build.VERSION.SDK_INT >= 30) add(MediaStore.Audio.Media.GENRE)
         }.toTypedArray()
@@ -175,6 +176,7 @@ class LibraryRepository(
                     durationMs = long(MediaStore.Audio.Media.DURATION) ?: 0,
                     sizeBytes = long(MediaStore.Audio.Media.SIZE) ?: 0,
                     dateModified = long(MediaStore.Audio.Media.DATE_MODIFIED) ?: 0,
+                    dateAdded = long(MediaStore.Audio.Media.DATE_ADDED) ?: 0,
                     yearTag = yearTag,
                     genreTag = genreTag,
                     decade = info.decade?.name,

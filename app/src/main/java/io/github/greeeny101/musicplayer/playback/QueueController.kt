@@ -259,6 +259,17 @@ class QueueController(
         _messages.tryEmit(Notice(text))
     }
 
+    /**
+     * Moves a song within Up Next (see [Requests.move]); false if it isn't there any more. Moving a song into
+     * or out of the top spot changes what the player lines up next, like Play next does.
+     */
+    fun move(key: Long, toIndex: Int): Boolean {
+        val list = Requests.move(_state.value.upNext, key, toIndex) ?: return false
+        edit { it.copy(upNext = list) }
+        syncNextSlot()
+        return true
+    }
+
     fun remove(key: Long) {
         edit { it.copy(upNext = it.upNext.filterNot { q -> q.key == key }) }
         refill()

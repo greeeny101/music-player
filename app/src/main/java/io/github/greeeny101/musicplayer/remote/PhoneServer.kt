@@ -130,6 +130,12 @@ class PhoneServer(
             }
             call.sendAdded(requests.control(control))
         }
+        post("/api/move") {
+            if (!allowed(call)) return@post call.refuse()
+            val body = call.jsonBody() ?: return@post call.badRequest()
+            val key = body.optLong("key", -1L).takeIf { it >= 0 } ?: return@post call.badRequest()
+            call.sendAdded(requests.moveToTop(key))
+        }
         get("/api/songs") {
             if (!allowed(call)) return@get call.refuse()
             val found = requests.songs(call.request.queryParameters["q"].orEmpty().take(MAX_QUERY))
@@ -198,6 +204,7 @@ class PhoneServer(
     }
 
     private fun itemJson(item: QueueItem) = JSONObject()
+        .put("key", item.key)
         .put("title", item.track.title)
         .put("artist", item.track.artist)
         .put("youtube", item.track.isYouTube)

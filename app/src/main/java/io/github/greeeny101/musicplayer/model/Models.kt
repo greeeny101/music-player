@@ -62,6 +62,8 @@ data class Track(
     val foundOnlineToCheck: Boolean = false,
     /** The owner's song list has this song (its year, cover or both). */
     val inSongList: Boolean = false,
+    /** When the song came onto the tablet (milliseconds since 1970); 0 if not known, or for YouTube. */
+    val addedAt: Long = 0,
     /** How loud the song is, in LUFS, for auto-level. Null until measured, or when it couldn't be. */
     val loudnessLufs: Float? = null,
     /** Measuring has been done (or tried: then [loudnessLufs] stays null and the song plays as it is). */

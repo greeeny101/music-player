@@ -69,11 +69,26 @@
   .problem { color: var(--error); font-weight: 600; margin-top: 8px; }
   .offer { background: var(--card2); border-radius: 12px; padding: 12px; margin-top: 12px; }
   .offer b { overflow-wrap: anywhere; }
+  .nextLabel { display: flex; justify-content: space-between; margin: 16px 0 4px; }
+  .nextLabel span + span { font-weight: 600; letter-spacing: normal; }
+  /* About five and a half songs show, so the cut-off one says the list scrolls. */
+  #nextBox {
+    max-height: min(340px, 48vh); overflow-y: auto; -webkit-overflow-scrolling: touch;
+    background: var(--bg); border-radius: 12px; padding: 0 12px;
+  }
+  /* Fades out the last visible row while there are more songs below. */
+  #nextBox.moreBelow { -webkit-mask-image: linear-gradient(#000 calc(100% - 56px), transparent); mask-image: linear-gradient(#000 calc(100% - 56px), transparent); }
   ol { list-style: none; margin: 0; padding: 0; }
   li { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
   li:first-child { border-top: none; }
-  li .n { color: var(--muted); width: 18px; flex: none; text-align: right; }
+  li .n { color: var(--muted); width: 22px; flex: none; text-align: right; }
+  #more { margin: 0; padding: 8px 0 10px; }
   li div { min-width: 0; }
+  li { align-items: center; }
+  li .n { align-self: flex-start; }
+  li .song { flex: 1 1 auto; }
+  li button.top { flex: none; min-height: 44px; width: 44px; padding: 0; display: grid; place-items: center; }
+  li button.top svg { width: 22px; height: 22px; fill: currentColor; }
   #banner { display: none; background: #3A1518; color: #FFD7D7; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
   #toast {
     position: fixed; left: 14px; right: 14px; bottom: max(18px, env(safe-area-inset-bottom)); max-width: 520px; margin: 0 auto;
@@ -106,6 +121,11 @@
       </button>
       <button id="skip" aria-label="Skip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>Skip</button>
     </div>
+    <div class="label nextLabel"><span>UP NEXT</span><span id="nextCount"></span></div>
+    <div id="nextBox">
+      <ol id="next"></ol>
+      <div class="hint" id="more" hidden></div>
+    </div>
   </section>
 
   <section class="card">
@@ -135,12 +155,6 @@
     </div>
     <div class="hint">The UK number one that week, with the ones just before and after: for a birthday, an anniversary…</div>
     <div id="no1"></div>
-  </section>
-
-  <section class="card">
-    <div class="label">UP NEXT</div>
-    <ol id="next"></ol>
-    <div class="hint" id="more" hidden></div>
   </section>
 </main>
 <div id="toast" role="status"></div>
@@ -222,14 +236,53 @@ async function refresh() {
       : el("div", { class: "sub" }, "Nothing playing"));
     $("next").replaceChildren(...data.next.map((item, i) =>
       el("li", {}, el("span", { class: "n" }, String(i + 1)),
-        el("div", {}, el("div", {}, ...tags(item), item.title), el("div", { class: "sub" }, item.artist)))));
+        el("div", { class: "song" }, el("div", {}, ...tags(item), item.title), el("div", { class: "sub" }, item.artist)),
+        // The first song is next already.
+        i === 0 ? null : el("button", { class: "top", "aria-label": "Play " + item.title + " next", title: "Play next",
+          onclick: (e) => moveToTop(item, e.currentTarget) }, topIcon()))));
     if (!data.next.length) $("next").append(el("li", {}, el("div", { class: "sub" }, "Nothing yet")));
+    const count = data.next.length + data.more;
+    $("nextCount").textContent = count === 1 ? "1 song" : count ? count + " songs" : "";
     $("more").hidden = !data.more;
     $("more").textContent = data.more ? "and " + data.more + " more" : "";
+    fadeNext();
   } catch (e) {
     failed(e);
   }
 }
+
+/** ⤒: an arrow up to a line. */
+function topIcon() {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", "M5 4h14v2H5zm7 4l-6 6h4v6h4v-6h4z");
+  svg.append(path);
+  return svg;
+}
+
+/** The ⤒ button: that song plays next (it becomes a request, as when it's dragged on the tablet). */
+async function moveToTop(item, button) {
+  button.disabled = true;
+  try {
+    const { data } = await api("/api/move", { key: item.key });
+    banner("");
+    toast(data.text);
+    await refresh();
+    if (data.ok) $("nextBox").scrollTop = 0;
+  } catch (e) {
+    failed(e);
+  }
+  button.disabled = false;
+}
+
+function fadeNext() {
+  const box = $("nextBox");
+  box.classList.toggle("moreBelow", box.scrollTop + box.clientHeight < box.scrollHeight - 4);
+}
+$("nextBox").addEventListener("scroll", fadeNext, { passive: true });
 
 // ------------------------------------------------------------ Back, Play/Pause, Skip
 

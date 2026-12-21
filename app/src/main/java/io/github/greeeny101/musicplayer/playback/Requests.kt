@@ -86,6 +86,20 @@ object Requests {
     }
 
     /**
+     * Moves the song with [key] to [toIndex] in Up Next: dragged on the tablet, or "move to top" on a phone.
+     * A random song that's moved becomes a request (decided 2026-12-21), so moving a fader won't replace it.
+     * Null if the song isn't in Up Next any more (it may have started playing meanwhile).
+     */
+    fun move(upNext: List<QueueItem>, key: Long, toIndex: Int): List<QueueItem>? {
+        val from = upNext.indexOfFirst { it.key == key }
+        if (from < 0) return null
+        val list = upNext.toMutableList()
+        val item = list.removeAt(from)
+        list.add(toIndex.coerceIn(0, list.size), item.copy(isRequest = true))
+        return list
+    }
+
+    /**
      * Says what a request did, including songs that were already in Up Next or playing, e.g. "Faith will
      * play next". [musicPlaying] is whether music is playing now. Shown on the tablet and the phone page.
      */

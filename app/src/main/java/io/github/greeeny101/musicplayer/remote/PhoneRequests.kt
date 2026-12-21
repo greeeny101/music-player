@@ -160,6 +160,16 @@ class PhoneRequests(
         result
     }
 
+    /** The ⤒ button on a phone's Up Next row: that song plays next (and becomes a request). */
+    suspend fun moveToTop(key: Long): Added = withContext(Dispatchers.Main.immediate) {
+        val item = queue.state.value.upNext.find { it.key == key }
+        if (item == null || !queue.move(key, 0)) return@withContext Added(false, "That song isn't in Up Next any more")
+        val result = Added(true, "${item.track.title} will play next")
+        queue.announce("From a phone: ${result.text}")
+        Log.i(TAG, "Move to top from a phone")
+        result
+    }
+
     suspend fun numberOnes(date: LocalDate): NumberOneSongs.Lookup = numberOnes.lookup(date)
 
     /** Adds the number one that reached the top in the week ending [week] (a search happens here if needed). */
@@ -232,7 +242,8 @@ class PhoneRequests(
     private companion object {
         const val TAG = "PhoneRequests"
         const val CHECKS_KEPT = 20
-        const val UP_NEXT_SHOWN = 5
+        // The phone shows the whole of Up Next in a box that scrolls; this only caps a very long queue.
+        const val UP_NEXT_SHOWN = 100
         const val FOUND_KEPT = 60
         const val MAX_QUERY = 100
     }

@@ -44,6 +44,7 @@ object ScanPlan {
             val list = listed(row)
             // Keep what was set in the app or found online; refresh everything that comes from the file.
             val merged = row.copy(
+                dateAdded = earlierDate(old?.dateAdded, row.dateAdded),
                 decadeOverride = old?.decadeOverride,
                 genreOverride = old?.genreOverride,
                 hidden = old?.hidden ?: false,
@@ -72,6 +73,16 @@ object ScanPlan {
             }
         }
         return Result(changed, gone, moved)
+    }
+
+    /**
+     * A song keeps the date it first came onto the tablet, even when Android lists it again under a new id
+     * (e.g. its SD card went back in). 0 means not known.
+     */
+    private fun earlierDate(old: Long?, new: Long): Long = when {
+        old == null || old <= 0 -> new
+        new <= 0 -> old
+        else -> minOf(old, new)
     }
 
     /** A file that changed is measured again. */

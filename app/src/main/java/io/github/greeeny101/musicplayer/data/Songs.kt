@@ -39,6 +39,11 @@ data class SongEntity(
     val durationMs: Long,
     val sizeBytes: Long,
     val dateModified: Long,
+    /**
+     * When the song first came onto the tablet, in seconds since 1970 (Android's "date added"), for the
+     * Library's Added column; 0 if not known. A file listed again under a new id keeps the earlier date (ScanPlan).
+     */
+    @ColumnInfo(defaultValue = "0") val dateAdded: Long = 0,
     /** The tags exactly as found, kept so the Fix song info screen can show them. */
     val yearTag: Int?,
     val genreTag: String?,
@@ -128,6 +133,7 @@ fun SongEntity.toTrack(): Track {
         loudnessLufs = loudnessLufs,
         loudnessMeasured = loudnessCheckedAt != null,
         savedSound = savedTrimDb?.let { SavedSound(it, decodeEq(savedEq)) },
+        addedAt = dateAdded * 1000,
     )
 }
 
@@ -223,9 +229,13 @@ abstract class SongDao {
         PresetEntity::class,
         SongListEntry::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5),
+        // 6: songs.dateAdded (the Library's Added column); filled in by the scan at the next start.
+        AutoMigration(from = 5, to = 6),
+    ],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun songs(): SongDao

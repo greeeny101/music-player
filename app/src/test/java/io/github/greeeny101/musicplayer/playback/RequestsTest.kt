@@ -31,6 +31,34 @@ class RequestsTest {
 
     private val random = listOf("a" to false, "b" to false, "c" to false)
 
+    private fun upNext(vararg songs: Pair<String, Boolean>) = songs.mapIndexed { i, (id, request) -> QueueItem(10L + i, song(id), request) }
+
+    private fun List<QueueItem>.shownList() = map { if (it.isRequest) "${it.track.id} R" else it.track.id }
+
+    @Test
+    fun `a moved song goes where it was dropped and becomes a request`() {
+        val list = upNext("a" to false, "b" to false, "c" to true, "d" to false)
+        // "d" (key 13) to the top, as the phone's move-to-top does.
+        assertEquals(listOf("d R", "a", "b", "c R"), Requests.move(list, 13, 0)!!.shownList())
+        // "a" (key 10) dragged down below "c".
+        assertEquals(listOf("b", "c R", "a R", "d"), Requests.move(list, 10, 2)!!.shownList())
+        // A request moved stays a request.
+        assertEquals(listOf("c R", "a", "b", "d"), Requests.move(list, 12, 0)!!.shownList())
+    }
+
+    @Test
+    fun `moving keeps each song's key, and past the end means the bottom`() {
+        val list = upNext("a" to false, "b" to false)
+        val moved = Requests.move(list, 10, 99)!!
+        assertEquals(listOf(11L, 10L), moved.map { it.key })
+        assertEquals(listOf("b", "a R"), moved.shownList())
+    }
+
+    @Test
+    fun `moving a song no longer in Up Next does nothing`() {
+        assertEquals(null, Requests.move(upNext("a" to false), 99, 0))
+    }
+
     @Test
     fun `new songs go to the top or the bottom`() {
         assertEquals(listOf("x R", "a", "b", "c"), insert("now", random, listOf("x"), atFront = true).shown())

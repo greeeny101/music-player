@@ -71,6 +71,20 @@ class ScanPlanTest {
     }
 
     @Test
+    fun `a song listed again keeps the date it first came onto the tablet`() {
+        val missing = listed(1).copy(dateAdded = 500, missingSince = now - day)
+        val again = listed(50, file = "song1.mp3").copy(dateAdded = 900)
+        assertEquals(500L, plan(found = listOf(again), saved = listOf(missing)).changed.single().dateAdded)
+    }
+
+    @Test
+    fun `after the upgrade the scan fills in the date added`() {
+        val upgraded = listed(1)   // dateAdded 0: saved before version 6
+        val result = plan(found = listOf(listed(1).copy(dateAdded = 700)), saved = listOf(upgraded))
+        assertEquals(700L, result.changed.single().dateAdded)
+    }
+
+    @Test
     fun `missing for more than 90 days - removed`() {
         val longGone = listed(1).copy(missingSince = now - 91 * day)
         val recentlyGone = listed(2).copy(missingSince = now - 89 * day)

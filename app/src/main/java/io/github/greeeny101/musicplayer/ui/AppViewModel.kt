@@ -18,6 +18,7 @@ import io.github.greeeny101.musicplayer.audio.Limiter
 import io.github.greeeny101.musicplayer.audio.LoudnessScanner
 import io.github.greeeny101.musicplayer.audio.SoundControl
 import io.github.greeeny101.musicplayer.data.SavedSettings
+import io.github.greeeny101.musicplayer.library.LibrarySort
 import io.github.greeeny101.musicplayer.library.OnlineLookup
 import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.InfoChange
@@ -319,6 +320,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         screen = if (screen == Screen.FIX_INFO) Screen.LIBRARY else Screen.NOW_PLAYING
     }
 
+    // ---------------------------------------------------------------- library sorting
+
+    /** Shown straight away when a heading is tapped, before the saved setting catches up. */
+    private var sortTapped by mutableStateOf<LibrarySort?>(null)
+
+    /** How the Library's songs are sorted; remembered after the app closes. */
+    val librarySort: LibrarySort get() = sortTapped ?: LibrarySort.decode(saved?.librarySort)
+
+    fun tapSortHeading(column: LibrarySort.Column) {
+        val next = librarySort.tap(column)
+        sortTapped = next
+        viewModelScope.launch { container.settings.setLibrarySort(next.encode()) }
+    }
+
     fun changeTheme(dark: Boolean) {
         viewModelScope.launch { container.settings.setDarkTheme(dark) }
     }
@@ -401,6 +416,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun removeFromUpNext(key: Long) = queue.remove(key)
+
+    /** A song dragged to a new place in Up Next; false if it had already left Up Next. */
+    fun moveInUpNext(key: Long, toIndex: Int): Boolean = queue.move(key, toIndex)
 
     fun reshuffle() {
         queue.reshuffle()

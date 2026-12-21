@@ -12,6 +12,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -28,12 +30,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.greeeny101.musicplayer.library.LibrarySort
 import io.github.greeeny101.musicplayer.model.COMMON_GENRES
 import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.InfoChange
@@ -49,6 +53,11 @@ import io.github.greeeny101.musicplayer.ui.components.LockedLabel
 import io.github.greeeny101.musicplayer.ui.components.Panel
 import io.github.greeeny101.musicplayer.ui.components.Tag
 import io.github.greeeny101.musicplayer.ui.components.TextInputDialog
+import java.time.Instant
+import java.time.Year
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private enum class LibraryTab(val label: String, val singular: String) {
     SONGS("Songs", "Song"),
@@ -84,8 +93,11 @@ fun LibraryScreen(vm: AppViewModel) {
     var infoTarget by remember { mutableStateOf<Set<String>?>(null) }
     var playlistTarget by remember { mutableStateOf<Set<String>?>(null) }
 
-    val searched = vm.library.filter { matches(it, query) }
-    val songs = searched.filter { t -> filter?.let { groupKey(it.tab, t) == it.value } ?: true }
+    val sort = vm.librarySort
+    val searched = remember(vm.library, query) { vm.library.filter { matches(it, query) } }
+    val songs = remember(searched, filter, sort) {
+        sort.sort(searched.filter { t -> filter?.let { groupKey(it.tab, t) == it.value } ?: true })
+    }
     val missingCount = vm.library.count { it.needsInfo }
 
     Column(
@@ -228,12 +240,13 @@ private fun SongTable(
                 checked = allSelected,
                 onCheckedChange = { if (it) vm.selectAll(songs.map { s -> s.id }) else vm.clearSelection() },
             )
-            HeaderCell("Title", 3f)
-            HeaderCell("Artist", 2f)
-            HeaderCell("Album", 2f)
-            HeaderCell("Year", 0.8f)
-            HeaderCell("Genre", 1.2f)
-            HeaderCell("Time", 0.7f)
+            val sort = vm.librarySort
+            SortHeaderCell(LibrarySort.Column.TITLE, TITLE_WEIGHT, sort, vm::tapSortHeading)
+            SortHeaderCell(LibrarySort.Column.ARTIST, ARTIST_WEIGHT, sort, vm::tapSortHeading)
+            SortHeaderCell(LibrarySort.Column.YEAR, YEAR_WEIGHT, sort, vm::tapSortHeading)
+            HeaderCell("Genre", GENRE_WEIGHT)
+            HeaderCell("Time", TIME_WEIGHT)
+            SortHeaderCell(LibrarySort.Column.ADDED, ADDED_WEIGHT, sort, vm::tapSortHeading)
             Spacer(Modifier.width(48.dp))
         }
         HorizontalDivider()
@@ -245,6 +258,14 @@ private fun SongTable(
     }
 }
 
+// Column widths, shared by the headings and the rows. Added took Album's place (decided 2026-12-21).
+private const val TITLE_WEIGHT = 3.3f
+private const val ARTIST_WEIGHT = 2.4f
+private const val YEAR_WEIGHT = 0.9f
+private const val GENRE_WEIGHT = 1.3f
+private const val TIME_WEIGHT = 0.7f
+private const val ADDED_WEIGHT = 1.1f
+
 @Composable
 private fun RowScope.HeaderCell(text: String, weight: Float) {
     Text(
@@ -252,7 +273,58 @@ private fun RowScope.HeaderCell(text: String, weight: Float) {
         modifier = Modifier.weight(weight),
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
     )
+}
+
+/** A heading that sorts the list: tap to sort by it, again to reverse; an arrow shows the sorted one. */
+@Composable
+private fun RowScope.SortHeaderCell(
+    column: LibrarySort.Column,
+    weight: Float,
+    sort: LibrarySort,
+    onTap: (LibrarySort.Column) -> Unit,
+) {
+    val sorted = sort.column == column
+    val color = if (sorted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier
+            .weight(weight)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClickLabel = "Sort by ${column.label}") { onTap(column) }
+            .padding(end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            column.label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (sorted) FontWeight.Bold else null,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Clip,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (sorted) {
+            Icon(
+                if (sort.descending) Icons.Filled.ArrowDownward else Icons.Filled.ArrowUpward,
+                contentDescription = if (sort.descending) "reversed" else null,
+                tint = color,
+                modifier = Modifier.padding(start = 2.dp).size(18.dp),
+            )
+        }
+    }
+}
+
+private val thisYear = Year.now().value
+private val dayMonth = DateTimeFormatter.ofPattern("d MMM", Locale.UK)
+private val monthYear = DateTimeFormatter.ofPattern("MMM yyyy", Locale.UK)
+
+/** "12 Dec" this year, "Dec 2025" before; "—" when not known. */
+private fun addedText(addedAt: Long): String {
+    if (addedAt <= 0) return "—"
+    val date = Instant.ofEpochMilli(addedAt).atZone(ZoneId.systemDefault()).toLocalDate()
+    return (if (date.year == thisYear) dayMonth else monthYear).format(date)
 }
 
 @Composable
@@ -288,7 +360,7 @@ private fun SongRow(
         Checkbox(checked = selected, onCheckedChange = { vm.toggleSelected(song.id) })
         Row(
             Modifier
-                .weight(3f)
+                .weight(TITLE_WEIGHT)
                 .padding(end = 8.dp)
                 .alpha(if (song.hidden) 0.5f else 1f),
             verticalAlignment = Alignment.CenterVertically,
@@ -304,11 +376,11 @@ private fun SongRow(
             )
             if (song.hidden) Tag("HIDDEN", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Cell(song.artist, 2f)
-        Cell(song.album ?: "—", 2f)
-        Cell(yearOrDecade(song) ?: "??", 0.8f, missing = song.decade == Decade.UNKNOWN)
-        Cell(song.effectiveGenre ?: "??", 1.2f, missing = song.effectiveGenre == null)
-        Cell(formatDuration(song.durationSec), 0.7f)
+        Cell(song.artist, ARTIST_WEIGHT)
+        Cell(yearOrDecade(song) ?: "??", YEAR_WEIGHT, missing = song.decade == Decade.UNKNOWN)
+        Cell(song.effectiveGenre ?: "??", GENRE_WEIGHT, missing = song.effectiveGenre == null)
+        Cell(formatDuration(song.durationSec), TIME_WEIGHT)
+        Cell(addedText(song.addedAt), ADDED_WEIGHT)
         SongMenu(song, vm, onEditInfo, onAddToPlaylist)
     }
 }
@@ -403,6 +475,9 @@ private fun GroupList(tab: LibraryTab, songs: List<Track>, onOpen: (String) -> U
     val groups = songs.groupBy { groupKey(tab, it) }.toList().let { list ->
         if (tab == LibraryTab.DECADES) {
             list.sortedBy { (name, _) -> Decade.entries.indexOfFirst { it.label == name }.let { i -> if (i < 0) 99 else i } }
+        } else if (tab == LibraryTab.ARTISTS) {
+            // The Killers under K, as in the song list (decided 2026-12-21).
+            list.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { LibrarySort.artistSortName(it.first) })
         } else {
             list.sortedBy { it.first.lowercase() }
         }
