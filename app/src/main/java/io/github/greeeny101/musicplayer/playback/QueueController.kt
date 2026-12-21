@@ -16,6 +16,8 @@ import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.model.YouTubeVideo
 import io.github.greeeny101.musicplayer.mix.MixCodec
 import io.github.greeeny101.musicplayer.playlists.PlaylistRules
+import io.github.greeeny101.musicplayer.playlists.SongFinder
+import io.github.greeeny101.musicplayer.youtube.SearchAllowance
 import io.github.greeeny101.musicplayer.youtube.YouTubeController
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
@@ -60,6 +62,8 @@ class QueueController(
     private val onTrackStarted: (QueueItem) -> Unit,
     private val sound: SoundControl,
     private val youTube: YouTubeController,
+    /** Finds playlist songs not on the tablet whose video isn't known yet (step 6c). */
+    private val finder: SongFinder? = null,
     private val engine: MixEngine = MixEngine(),
 ) {
     /** Something staff should know about; [video] adds an "Open in YouTube" button. */
@@ -114,6 +118,16 @@ class QueueController(
      */
     private val youTubePlayedAt = HashMap<String, Long>()
 
+    /** Songs to find being searched for now, by id. */
+    private val finding = HashSet<String>()
+
+    /**
+     * Songs looked for today, left out of the mix as songs to find: ones that couldn't be looked for (no
+     * internet…) until tomorrow (Google's day), and found or not-on-YouTube ones until their playlist reloads.
+     */
+    private val notToday = HashSet<String>()
+    private var notTodayDay = ""
+
     private fun keptOutToday(lists: List<Playlist>) = PlaylistRules.keptOutSongs(lists, PlaylistRules.dayOf(LocalDate.now()))
 
     /** False until the last session has been put back, so it isn't saved over before then. */
@@ -154,6 +168,7 @@ class QueueController(
     private fun edit(block: (State) -> State) {
         val s = block(_state.value)
         _state.value = s
+        findAhead(s)
         pushSound(s)
         youTube.setNeeded(s.current?.track?.isYouTube == true || s.upNext.firstOrNull()?.track?.isYouTube == true)
         val volume = youTubeVolume(s)
@@ -217,6 +232,11 @@ class QueueController(
 
     fun setPlaying(play: Boolean) {
         val p = player
+        if (_state.value.current?.track?.toFind == true) {
+            // Still being looked for on YouTube: it plays (or not) once found.
+            edit { it.copy(playing = play) }
+            return
+        }
         if (_state.value.onYouTube) {
             if (play && !youTube.onScreen) return
             edit { it.copy(playing = play) }
@@ -426,6 +446,17 @@ class QueueController(
         val s = _state.value
         val current = s.current
         resumePositionMs = startMs
+        if (current?.track?.toFind == true) {
+            // Being looked for on YouTube (see findAhead): it's loaded when found, or skipped.
+            player?.run {
+                playWhenReady = false
+                stop()
+                clearMediaItems()
+            }
+            youTube.stop(stillNeeded = true)
+            edit { it.copy(playing = play) }
+            return
+        }
         val video = current?.track?.video
         if (video != null) {
             player?.run {
@@ -572,6 +603,64 @@ class QueueController(
         youTube.listener = youTubeListener
     }
 
+    // ------------------------------------------------------------------ finding songs on YouTube (step 6c)
+
+    /**
+     * Songs to find that are playing or near the top of Up Next are looked for on YouTube now, so their video
+     * is ready by their turn. Found: the video takes their place. Not found, or no search possible: they leave
+     * Up Next (and, if playing, the next song plays).
+     */
+    private fun findAhead(s: State) {
+        val f = finder ?: return
+        val items = listOfNotNull(s.current) + s.upNext.take(FIND_AHEAD)
+        for (item in items) {
+            val track = item.track
+            // Each song once: not again while its outcome is being dealt with (that edits the state, calling this).
+            if (!track.toFind || track.id in notToday || !finding.add(track.id)) continue
+            scope.launch {
+                val outcome = f.find(track, staffAsked = item.isRequest)
+                try {
+                    onFindOutcome(track, outcome)
+                } finally {
+                    finding -= track.id
+                }
+            }
+        }
+    }
+
+    private fun onFindOutcome(track: Track, outcome: SongFinder.Outcome) {
+        val s = _state.value
+        val wasCurrent = s.current?.track?.id == track.id
+        if (outcome is SongFinder.Outcome.Found) {
+            refreshNotToday()
+            notToday += track.id
+            fun swap(item: QueueItem) = if (item.track.id == track.id) item.copy(track = outcome.track) else item
+            edit { it.copy(current = it.current?.let(::swap), upNext = it.upNext.map(::swap)) }
+            if (wasCurrent) loadIntoPlayer(0, s.playing)
+            return
+        }
+        val asked = (listOfNotNull(s.current) + s.upNext).any { it.track.id == track.id && it.isRequest }
+        if (wasCurrent || asked) {
+            val text = when (outcome) {
+                is SongFinder.Outcome.NotNow -> "Couldn't look for \"${track.title}\" on YouTube (${outcome.why}), so it was skipped"
+                else -> "\"${track.title}\" isn't on YouTube, so it was skipped"
+            }
+            _messages.tryEmit(Notice(text))
+        }
+        refreshNotToday()
+        notToday += track.id
+        edit { it.copy(upNext = it.upNext.filterNot { q -> q.track.id == track.id }) }
+        if (wasCurrent) advance(play = s.playing) else refill()
+    }
+
+    private fun refreshNotToday() {
+        val today = SearchAllowance.googleDay(System.currentTimeMillis())
+        if (today != notTodayDay) {
+            notTodayDay = today
+            notToday.clear()
+        }
+    }
+
     // ------------------------------------------------------------------ carrying on after a restart
 
     private fun restore(saved: Session?, library: List<Track>) {
@@ -612,10 +701,11 @@ class QueueController(
         if (!restored) return null
         val s = _state.value
         fun saved(item: QueueItem) = MixCodec.SavedSong(item.track.id, item.isRequest, item.track.takeIf { it.isYouTube })
+        // Songs still to find have no video to save: the mix picks them again.
         return Session(
-            current = s.current?.let(::saved),
+            current = s.current?.takeUnless { it.track.toFind }?.let(::saved),
             positionMs = positionMs(),
-            upNext = s.upNext.map(::saved),
+            upNext = s.upNext.filterNot { it.track.toFind }.map(::saved),
             mix = s.mix,
             presetName = s.presetName,
             presetEdited = s.presetEdited,
@@ -729,16 +819,24 @@ class QueueController(
                 val byId = library.associateBy { it.id }
                 source.playlistIds
                     .mapNotNull { id -> playlists.value.find { it.id == id } }
-                    .flatMap { list -> list.trackIds.filterNot { it in list.byHandOnly }.mapNotNull { list.track(it, byId) } }
+                    .flatMap { list ->
+                        list.trackIds.filterNot { it in list.byHandOnly || it in list.notOnYouTube }.mapNotNull { list.track(it, byId) }
+                    }
                     .distinctBy { it.id }
                     .map { track -> youTubePlayedAt[track.id]?.let { track.copy(lastPlayedAt = it) } ?: track }
             }
         }
-        return base.filter { it.isYouTube || it.uri != null }
+        // Songs to find only while searches for them are left today (decided 2026-12-21: 20 a day, 60 after an import).
+        val canFind = finder?.canFind() == true
+        refreshNotToday()
+        return base.filter { (it.isYouTube || it.uri != null) && (!it.toFind || (canFind && it.id !in notToday)) }
     }
 
     companion object {
         const val UP_NEXT_SIZE = 10
+
+        /** Songs to find are looked for once they're this near the top of Up Next. */
+        private const val FIND_AHEAD = 2
         private const val HISTORY_SIZE = 50
         private const val HOUR_MS = 3_600_000L
         private const val MAX_ERRORS_IN_A_ROW = 5

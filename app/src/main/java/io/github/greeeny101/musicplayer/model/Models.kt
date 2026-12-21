@@ -78,6 +78,9 @@ data class Track(
     val decade: Decade get() = decadeOverride ?: guessedDecade ?: Decade.of(year)
     val effectiveGenre: String? get() = genreOverride ?: genre
     val isYouTube: Boolean get() = source == TrackSource.YOUTUBE
+
+    /** A playlist song not on the tablet whose video isn't known yet (step 6c): YouTube is searched at its turn. */
+    val toFind: Boolean get() = isYouTube && video == null
     val needsInfo: Boolean get() = !isYouTube && (decade == Decade.UNKNOWN || effectiveGenre == null)
 }
 
@@ -117,6 +120,10 @@ data class Playlist(
     val savedIds: Map<String, String> = emptyMap(),
     /** Long mixes that never come up at random, only when played by hand. */
     val byHandOnly: Set<String> = emptySet(),
+    /** Songs searched for and not found on YouTube (step 6c): listed, never played. In [trackIds] and [videos]. */
+    val notOnYouTube: Set<String> = emptySet(),
+    /** How many of [trackIds] are still to find on YouTube. */
+    val toFindCount: Int = 0,
 ) {
     val isFolder: Boolean get() = folder != null
 

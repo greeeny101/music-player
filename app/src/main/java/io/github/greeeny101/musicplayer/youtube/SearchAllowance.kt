@@ -38,6 +38,31 @@ object SearchAllowance {
     /** Google said the allowance has run out: none left until its next day. */
     fun usedUp(nowMs: Long): Used = Used(googleDay(nowMs), DAILY_SEARCHES)
 
+    // ------------------------------------------------------------------ finding playlist songs (step 6c)
+
+    /** Searches a day for playlist songs not found yet, so 80 stay for staff and phones (decided 2026-12-21). */
+    const val FINDS_A_DAY = 20
+
+    /** For 3 days after importing a playlist with songs to find: 60 a day (40 stay for staff). */
+    const val FINDS_AFTER_IMPORT = 60
+    const val IMPORT_DAYS = 3
+
+    /**
+     * Searches left today for finding playlist songs: the day's cap ([FINDS_AFTER_IMPORT] until [boostUntilMs],
+     * else [FINDS_A_DAY]) less the finds made today, and never more than the day's searches left.
+     */
+    fun findsLeft(finds: Used?, searches: Used?, boostUntilMs: Long, nowMs: Long): Int {
+        val cap = if (nowMs < boostUntilMs) FINDS_AFTER_IMPORT else FINDS_A_DAY
+        val today = if (finds?.day == googleDay(nowMs)) finds.searches else 0
+        return minOf((cap - today).coerceAtLeast(0), searchesLeft(searches, nowMs))
+    }
+
+    /** [finds] after one more find now. */
+    fun found(finds: Used?, nowMs: Long): Used {
+        val today = googleDay(nowMs)
+        return Used(today, (if (finds?.day == today) finds.searches else 0) + 1)
+    }
+
     /** When Google's next day starts, in milliseconds (shown in the tablet's own time). */
     fun nextReset(nowMs: Long): Long =
         LocalDate.parse(googleDay(nowMs)).plusDays(1).atStartOfDay(GOOGLE_TIME).toInstant().toEpochMilli()

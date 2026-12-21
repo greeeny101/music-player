@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.PlaylistRemove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -98,11 +99,11 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
                     count = selected.size,
                     editable = editable,
                     onPlayNext = {
-                        vm.queueTracks(songs.filter { it.id in selected }, next = true)
+                        vm.queueTracks(songs.filter { it.id in selected && it.id !in playlist.notOnYouTube }, next = true)
                         selected = emptySet()
                     },
                     onQueue = {
-                        vm.queueTracks(songs.filter { it.id in selected }, next = false)
+                        vm.queueTracks(songs.filter { it.id in selected && it.id !in playlist.notOnYouTube }, next = false)
                         selected = emptySet()
                     },
                     onRemove = {
@@ -182,6 +183,7 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
     if (showAdd) {
         AddSongsDialog(vm, playlist, onDismiss = { showAdd = false })
     }
+    vm.chooseVideo?.takeIf { it.playlistId == playlist.id }?.let { ChooseVideoDialog(vm, it) }
 }
 
 /** Show the search box for playlists longer than this. */
@@ -226,10 +228,10 @@ private fun FolderNote(folder: String) {
 }
 
 // Column widths, shared by the headings and the rows.
-private const val TITLE_WEIGHT = 3.3f
-private const val ARTIST_WEIGHT = 2.4f
+private const val TITLE_WEIGHT = 3.1f
+private const val ARTIST_WEIGHT = 2.1f
 private const val YEAR_WEIGHT = 0.9f
-private const val FROM_WEIGHT = 1.1f
+private const val FROM_WEIGHT = 1.6f
 private const val TIME_WEIGHT = 0.7f
 
 @Composable
@@ -318,9 +320,16 @@ private fun SongList(
                     Cell(song.title, Modifier.weight(TITLE_WEIGHT), bold = true)
                     Cell(song.artist, Modifier.weight(ARTIST_WEIGHT))
                     Cell(song.year?.toString() ?: song.decade.takeIf { it != Decade.UNKNOWN }?.label ?: "—", Modifier.weight(YEAR_WEIGHT))
-                    Cell(if (song.isYouTube) "YouTube" else "Tablet", Modifier.weight(FROM_WEIGHT), muted = !song.isYouTube)
+                    Cell(playsFrom(song, playlist), Modifier.weight(FROM_WEIGHT), muted = !song.isYouTube || song.video == null)
                     Cell(if (song.durationSec > 0) formatDuration(song.durationSec) else "—", Modifier.weight(TIME_WEIGHT))
-                    SongMenu(song, editable, vm, onRemove = { vm.removeFromPlaylist(playlist.id, setOf(song.id)) })
+                    SongMenu(
+                        song = song,
+                        editable = editable,
+                        playable = song.id !in playlist.notOnYouTube,
+                        vm = vm,
+                        onChooseVideo = { vm.openChooseVideo(playlist.id, song) },
+                        onRemove = { vm.removeFromPlaylist(playlist.id, setOf(song.id)) },
+                    )
                 }
                 HorizontalDivider()
             }
@@ -352,15 +361,34 @@ private fun Cell(text: String, modifier: Modifier, bold: Boolean = false, muted:
     )
 }
 
+/** Where a song plays from; songs to find (step 6c) say whether they've been looked for. */
+private fun playsFrom(song: Track, playlist: Playlist): String = when {
+    !song.isYouTube -> "Tablet"
+    song.id in playlist.notOnYouTube -> "Not on YouTube"
+    song.toFind -> "Not found yet"
+    else -> "YouTube"
+}
+
 @Composable
-private fun SongMenu(song: Track, editable: Boolean, vm: AppViewModel, onRemove: () -> Unit) {
+private fun SongMenu(
+    song: Track,
+    editable: Boolean,
+    playable: Boolean,
+    vm: AppViewModel,
+    onChooseVideo: () -> Unit,
+    onRemove: () -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${song.title}") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            MenuItem("Play now", Icons.Filled.PlayArrow) { open = false; vm.playNow(song) }
-            MenuItem("Play next", Icons.Filled.SkipNext) { open = false; vm.playNext(song) }
-            MenuItem("Add to queue", Icons.AutoMirrored.Filled.QueueMusic) { open = false; vm.addToQueue(song) }
+            if (playable) {
+                MenuItem("Play now", Icons.Filled.PlayArrow) { open = false; vm.playNow(song) }
+                MenuItem("Play next", Icons.Filled.SkipNext) { open = false; vm.playNext(song) }
+                MenuItem("Add to queue", Icons.AutoMirrored.Filled.QueueMusic) { open = false; vm.addToQueue(song) }
+            }
+            // Songs not on the tablet: pick their video from YouTube's results (1 search).
+            if (editable && song.isYouTube) MenuItem("Choose video…", Icons.Filled.VideoLibrary) { open = false; onChooseVideo() }
             if (editable) MenuItem("Remove from playlist", Icons.Filled.PlaylistRemove) { open = false; onRemove() }
         }
     }

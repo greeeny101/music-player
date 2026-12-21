@@ -17,6 +17,7 @@ import io.github.greeeny101.musicplayer.data.SettingsStore
 import io.github.greeeny101.musicplayer.library.LibraryRepository
 import io.github.greeeny101.musicplayer.library.OnlineLookup
 import io.github.greeeny101.musicplayer.playback.QueueController
+import io.github.greeeny101.musicplayer.playlists.SongFinder
 import io.github.greeeny101.musicplayer.remote.PhoneLink
 import io.github.greeeny101.musicplayer.remote.PhoneRequests
 import io.github.greeeny101.musicplayer.remote.PhoneServer
@@ -72,6 +73,7 @@ class AppContainer(app: Application) {
         },
         sound = sound,
         youTube = youTube,
+        finder = SongFinder(youTubeSearch, playlists) { settings.settings.value?.youTubeKey },
     )
     val loudness = LoudnessScanner(app, library, scope, library.songs, queue.state)
     /** Every UK number one, and where each would play from (step 5d). */

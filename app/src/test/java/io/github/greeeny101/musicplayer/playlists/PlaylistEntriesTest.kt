@@ -68,14 +68,32 @@ class PlaylistEntriesTest {
     }
 
     @Test
-    fun `songs found nowhere are left out, and each song shows once`() {
+    fun `songs to find are YouTube songs with no video yet, and each song shows once`() {
         val entries = listOf(
-            Entry("find:someone|something", title = "Something", artist = "Someone"),
+            Entry("find:someone|something", title = "Something", artist = "Someone", year = 1983),
             Entry("1"),
             video("ccccccccccc", "Venus", "Bananarama"),
             Entry("999"), // deleted from the tablet, nothing else known
         )
-        assertEquals(listOf("1"), PlaylistEntries.resolve(entries, library, index).trackIds)
+        val r = PlaylistEntries.resolve(entries, library, index)
+        assertEquals(listOf("find:someone|something", "1"), r.trackIds)
+        val toFind = r.videos.getValue("find:someone|something")
+        assertTrue(toFind.toFind)
+        assertEquals(Decade.EIGHTIES, toFind.decade)
+        assertEquals(1, r.toFind)
+    }
+
+    @Test
+    fun `a found video plays, and a song not on YouTube is listed but marked`() {
+        val entries = listOf(
+            Entry("find:a|one", title = "One", artist = "A", videoId = "eeeeeeeeeee"),
+            Entry("find:b|two", title = "Two", artist = "B", kind = PlaylistEntries.NOT_ON_YOUTUBE),
+        )
+        val r = PlaylistEntries.resolve(entries, library, index)
+        assertEquals(listOf("yt:eeeeeeeeeee", "find:b|two"), r.trackIds)
+        assertEquals(mapOf("yt:eeeeeeeeeee" to "find:a|one"), r.savedIds)
+        assertEquals(setOf("find:b|two"), r.notOnYouTube)
+        assertEquals(0, r.toFind)
     }
 
     @Test

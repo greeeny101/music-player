@@ -147,7 +147,9 @@ In **Library**, tick the songs, then **Set decade / genre**. **Fix song info** (
 2. In **Playlists**, tap **Import playlist file** and choose the file. If it holds several playlists, pick one.
 3. If a playlist with that name is already on the tablet, choose **Replace** (new songs, same name and settings) or **Keep both**.
 
-The app then says where the songs will play from: the tablet's own copy if it has one, otherwise the song's YouTube video (from the file, or from your song list). A song that's in the playlist twice is kept once. *Coming soon:* songs it can't find yet will be looked up on YouTube when they come up. Until then they don't play.
+The app then says where the songs will play from: the tablet's own copy if it has one, otherwise the song's YouTube video (from the file, or from your song list). A song that's in the playlist twice is kept once.
+
+Songs with neither say **Not found yet**. The app looks each one up on YouTube once, just before its turn, and keeps the video it finds. To leave searches for staff, it uses at most 60 a day for the first 3 days after an import, then 20 a day. A song YouTube doesn't have says **Not on YouTube** and is skipped. If the app picked the wrong video, or found none, tap **⋮** on the song and choose **Choose video…** to pick the right one from YouTube's results.
 
 *Coming in version 0.6:* importing playlists from YouTube.
 

@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.greeeny101.musicplayer.ui.AppViewModel
+import io.github.greeeny101.musicplayer.youtube.SearchAllowance
 import io.github.greeeny101.musicplayer.ui.components.PanelDialog
 
 /** Whichever import question or summary is waiting (step 6c). */
@@ -113,7 +114,9 @@ private fun ImportSummaryDialog(vm: AppViewModel, summary: AppViewModel.ImportSu
             if (r.toFind > 0) {
                 Line("${songs(r.toFind)} to find on YouTube when ${if (r.toFind == 1) "it comes" else "they come"} up")
                 Text(
-                    "Test version: finding them isn't built yet, so they don't play for now.",
+                    "Each is searched for once, using up to ${SearchAllowance.FINDS_AFTER_IMPORT} of the day's searches for the next " +
+                        "${SearchAllowance.IMPORT_DAYS} days, then ${SearchAllowance.FINDS_A_DAY} a day, so staff always have some left. " +
+                        "A song YouTube doesn't have is marked Not on YouTube; ⋮ › Choose video… picks one by hand.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 16.dp),

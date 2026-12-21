@@ -73,10 +73,12 @@ class PlaylistRepository(
                 val r = PlaylistEntries.resolve(byList[p.id].orEmpty().map { it.toEntry() }, library.byId, library.byKey)
                 base.copy(
                     trackIds = r.trackIds,
-                    youTubeCount = r.videos.size,
                     videos = r.videos,
                     savedIds = r.savedIds,
                     byHandOnly = r.byHandOnly,
+                    notOnYouTube = r.notOnYouTube,
+                    toFindCount = r.toFind,
+                    youTubeCount = r.videos.size - r.notOnYouTube.size - r.toFind,
                 )
             }
         }
@@ -219,6 +221,18 @@ class PlaylistRepository(
         }
         dao.setEntries(id, rows)
         return id.toString()
+    }
+
+    /** A video found on YouTube for a song to find ([findId] is its "find:…" id), in every playlist. */
+    suspend fun saveFoundVideo(findId: String, videoId: String) = dao.setFoundVideo(findId, videoId)
+
+    /** Searched for and not found: "Not on YouTube", never searched again (unless a video is chosen by hand). */
+    suspend fun markNotOnYouTube(findId: String) = dao.setKind(findId, PlaylistEntries.NOT_ON_YOUTUBE)
+
+    /** "Choose video…": the video staff picked for one song of one playlist. [shownId] is the song as shown. */
+    suspend fun chooseVideo(playlistId: String, shownId: String, videoId: String) {
+        val key = playlistId.toLongOrNull() ?: return
+        dao.setChosenVideo(key, savedIds(playlistId, listOf(shownId)).single(), videoId)
     }
 
     private fun find(id: String): Playlist? = playlists.value.find { it.id == id }

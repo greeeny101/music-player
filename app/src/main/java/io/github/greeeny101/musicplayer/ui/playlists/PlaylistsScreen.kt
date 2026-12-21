@@ -258,6 +258,8 @@ internal fun playlistSubtitle(playlist: Playlist): String {
     val total = playlist.trackIds.size
     val parts = mutableListOf(if (total == 1) "1 song" else "$total songs")
     if (playlist.youTubeCount > 0) parts += "${playlist.youTubeCount} from YouTube"
+    if (playlist.toFindCount > 0) parts += "${playlist.toFindCount} not found yet"
+    if (playlist.notOnYouTube.isNotEmpty()) parts += "${playlist.notOnYouTube.size} not on YouTube"
     if (playlist.isFolder) parts += "from a folder"
     if (playlist.isSongList) parts += "your song list"
     if (playlist.receivedFrom != null) parts += "received from ${playlist.receivedFrom} on ${playlist.receivedOn}"

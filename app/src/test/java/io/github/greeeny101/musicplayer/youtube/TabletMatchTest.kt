@@ -27,6 +27,20 @@ class TabletMatchTest {
     private fun found(title: String, channel: String) = match.find(video(title, channel))?.id
 
     @Test
+    fun `a search result is the song only if artist and title match`() {
+        val results = listOf(
+            video("Fireball (Cover) - Some Singer", "Some Singer"),
+            video("Pitbull - Fireball ft. John Ryan (Official Video)", "PitbullVEVO"),
+            video("Fireball", "Pitbull - Topic"),
+        )
+        assertEquals(results[1], TabletMatch.firstMatching(results, "Pitbull", "Fireball"))
+        assertEquals(results[2], TabletMatch.firstMatching(results.drop(2), "Pitbull", "Fireball [Explicit]"))
+        assertNull(TabletMatch.firstMatching(results.take(1), "Pitbull", "Fireball"))
+        // No artist known: the title alone.
+        assertEquals(results[1], TabletMatch.firstMatching(results.drop(1), null, "Fireball"))
+    }
+
+    @Test
     fun `finds the song from Artist - Title`() {
         assertEquals("1", found("The Killers - Mr. Brightside (Official Music Video) [4K]", "TheKillersVEVO"))
         assertEquals("2", found("ABBA - Dancing Queen (Official Lyric Video)", "ABBA"))

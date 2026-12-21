@@ -52,6 +52,23 @@ class TabletMatch(library: List<Track>) {
             }.sortedBy { it.hidden }.take(max)
         }
 
+        /**
+         * Is [video] (a search result) the song [artist] – [title]? Both must match, as for "Already on this tablet";
+         * live and remix videos count. With no artist known, the title alone has to match.
+         */
+        fun isSong(video: Track, artist: String?, title: String): Boolean {
+            val guesses = guesses(video.title, video.artist)
+            if (artist.isNullOrBlank()) {
+                val want = SongMatch.norm(SongMatch.baseTitle(title))
+                return want.isNotEmpty() && guesses.any { (_, t) -> SongMatch.norm(SongMatch.baseTitle(t)) == want }
+            }
+            val want = SongMatch.keys(artist, title).toSet()
+            return guesses.any { (a, t) -> keys(a, t).any(want::contains) }
+        }
+
+        /** The first of [results] that is the song, or null (step 6c: then it's "Not on YouTube"). */
+        fun firstMatching(results: List<Track>, artist: String?, title: String): Track? = results.firstOrNull { isSong(it, artist, title) }
+
         /** (artist, title) pairs the video could be, most likely first. */
         internal fun guesses(videoTitle: String, channel: String): List<Pair<String, String>> {
             val title = tidy(videoTitle)

@@ -20,6 +20,7 @@ import io.github.greeeny101.musicplayer.audio.SoundControl
 import io.github.greeeny101.musicplayer.data.SavedSettings
 import io.github.greeeny101.musicplayer.library.LibrarySort
 import io.github.greeeny101.musicplayer.library.OnlineLookup
+import io.github.greeeny101.musicplayer.library.SongMatch
 import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.InfoChange
 import io.github.greeeny101.musicplayer.model.MixPreset
@@ -882,6 +883,58 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (openIt) openPlaylist(summary.playlistId)
     }
 
+    // ---------------------------------------------------------------- choosing a song's video (step 6c)
+
+    /** "Choose video…" for [song] of a playlist: YouTube's 10 results (null while searching), or why there are none. */
+    data class ChooseVideo(val playlistId: String, val song: Track, val results: List<Track>? = null, val problem: String? = null)
+
+    var chooseVideo by mutableStateOf<ChooseVideo?>(null)
+        private set
+
+    fun openChooseVideo(playlistId: String, song: Track) {
+        val key = saved?.youTubeKey
+        if (key.isNullOrBlank()) {
+            message = "Searching YouTube needs a key: the owner adds it in Settings"
+            return
+        }
+        val search = container.youTubeSearch
+        search.refresh()
+        if (searchesLeft == 0) {
+            message = "Today's searches are used up until ${resetTime()}"
+            return
+        }
+        val asked = ChooseVideo(playlistId, song)
+        chooseVideo = asked
+        viewModelScope.launch {
+            val query = listOf(song.artist, SongMatch.baseTitle(song.title)).filter { it.isNotBlank() }.joinToString(" ")
+            val shown = when (val r = search.search(query, key)) {
+                is YouTubeApi.SearchResult.Found ->
+                    asked.copy(results = r.tracks, problem = "YouTube found nothing for \"$query\" that can play here".takeIf { r.tracks.isEmpty() })
+                is YouTubeApi.SearchResult.Refused -> asked.copy(
+                    results = emptyList(),
+                    problem = if (r.problem == YouTubeText.KeyProblem.USED_UP) "Today's searches are used up until ${resetTime()}" else r.problem.text,
+                )
+                YouTubeApi.SearchResult.Offline -> asked.copy(results = emptyList(), problem = "No internet, so YouTube can't be searched")
+            }
+            if (chooseVideo === asked) chooseVideo = shown
+        }
+    }
+
+    /** Saves [video] as the song's video in that playlist; it plays from then on. */
+    fun useVideo(video: Track) {
+        val c = chooseVideo ?: return
+        val id = video.video?.id ?: return
+        chooseVideo = null
+        viewModelScope.launch {
+            container.playlists.chooseVideo(c.playlistId, c.song.id, id)
+            message = "\"${c.song.title}\" now plays this video"
+        }
+    }
+
+    fun closeChooseVideo() {
+        chooseVideo = null
+    }
+
     private fun saveImport(imported: PlaylistFiles.Imported, replaceId: String?) {
         importingPlaylist = true
         viewModelScope.launch {
@@ -890,6 +943,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val result = withContext(Dispatchers.Default) { container.playlists.importMatcher(songs).match(imported.songs) }
                 val name = if (replaceId != null) playlistName(replaceId) else freePlaylistName(imported.name.trim().ifEmpty { "Imported playlist" })
                 val id = container.playlists.import(name, result.entries, replaceId)
+                // More searches a day for a few days, to find its songs (decided 2026-12-21).
+                if (result.toFind > 0) container.youTubeSearch.startImportBoost()
                 importSummary = ImportSummary(name, id, result, replaced = replaceId != null)
             } catch (e: Exception) {
                 message = "Couldn't save that playlist (${e.message ?: "unknown problem"})"

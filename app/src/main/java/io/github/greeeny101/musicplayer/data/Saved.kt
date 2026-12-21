@@ -158,6 +158,17 @@ abstract class PlaylistDao {
 
     @Query("SELECT * FROM playlist_songs")
     abstract suspend fun allEntries(): List<PlaylistSongEntity>
+
+    /** A video found for a song (step 6c), in every playlist that has it; a whole video, so no times. */
+    @Query("UPDATE playlist_songs SET videoId = :videoId, startSec = NULL, endSec = NULL, kind = NULL WHERE songId = :songId")
+    abstract suspend fun setFoundVideo(songId: String, videoId: String)
+
+    /** A video chosen by staff for a song of one playlist. */
+    @Query("UPDATE playlist_songs SET videoId = :videoId, startSec = NULL, endSec = NULL, kind = NULL WHERE playlistId = :playlistId AND songId = :songId")
+    abstract suspend fun setChosenVideo(playlistId: Long, songId: String, videoId: String)
+
+    @Query("UPDATE playlist_songs SET kind = :kind WHERE songId = :songId AND videoId IS NULL")
+    abstract suspend fun setKind(songId: String, kind: String)
 }
 
 // ---------------------------------------------------------------------------------------------- mix presets
