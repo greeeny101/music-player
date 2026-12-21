@@ -1,5 +1,6 @@
 package io.github.greeeny101.musicplayer.data
 
+import io.github.greeeny101.musicplayer.library.SongList
 import io.github.greeeny101.musicplayer.library.SongMatch
 import io.github.greeeny101.musicplayer.model.Playlist
 import io.github.greeeny101.musicplayer.model.Track
@@ -183,6 +184,25 @@ class PlaylistRepository(
         val rows = entries.mapIndexed { i, entry -> PlaylistSongEntity.of(entry, id, i) }
         dao.setEntries(id, rows)
         return rows.size
+    }
+
+    /**
+     * After a song list import: songs in saved playlists with no year get the list's year, so a newer list from
+     * the combiner reaches playlists imported earlier. Folder playlists (their songs are the tablet's) and the
+     * song list itself are left alone. Returns how many songs got a year.
+     */
+    suspend fun fillYearsFromSongList(): Int {
+        val index = db.songList().all().associateBy { it.key }
+        if (index.isEmpty()) return 0
+        var filled = 0
+        for (p in dao.allPlaylists()) {
+            if (p.removed || p.folder != null || p.builtIn != null) continue
+            val before = dao.entries(p.id)
+            val after = PlaylistRules.fillYears(before) { artist, title -> SongList.find(index, artist, title)?.year } ?: continue
+            filled += after.count { it.year != null } - before.count { it.year != null }
+            dao.setEntries(p.id, after)
+        }
+        return filled
     }
 
     /** Matches imported songs against the tablet's [library] and the owner's song list (its years and videos). */

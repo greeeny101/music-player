@@ -330,7 +330,24 @@ class QueueController(
         refill()
     }
 
-    fun reshuffle() = refill(regenerate = true)
+    enum class Reshuffled { DONE, NOW_SHUFFLED, ALL_REQUESTS }
+
+    /**
+     * New random songs in Up Next; requests stay where they are. A playlist playing in order (its Play button)
+     * is shuffled first: rebuilt in order, Up Next came back exactly the same (found in the bar, 2026-12-21).
+     */
+    fun reshuffle(): Reshuffled {
+        val s = _state.value
+        if (s.upNext.isNotEmpty() && s.upNext.all { it.isRequest }) return Reshuffled.ALL_REQUESTS
+        val source = s.source
+        if (source is PlaySource.FromPlaylists && !source.shuffle) {
+            edit { it.copy(source = source.copy(shuffle = true)) }
+            refill(regenerate = true)
+            return Reshuffled.NOW_SHUFFLED
+        }
+        refill(regenerate = true)
+        return Reshuffled.DONE
+    }
 
     /** [presetName] and [edited] are only shown, as the preset button's name and the dot on Save. */
     fun setMix(mix: MixSettings, presetName: String?, edited: Boolean) {

@@ -13,6 +13,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
@@ -29,6 +31,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -43,6 +46,7 @@ import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.model.formatDuration
 import io.github.greeeny101.musicplayer.playlists.FolderPlaylists
 import io.github.greeeny101.musicplayer.playlists.PlaylistRules
+import io.github.greeeny101.musicplayer.playlists.PlaylistSort
 import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.components.DropdownButton
 import io.github.greeeny101.musicplayer.ui.components.EmptyState
@@ -67,7 +71,9 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
     var selected by remember(playlist.id) { mutableStateOf(emptySet<String>()) }
     var showAdd by remember { mutableStateOf(false) }
     var query by remember(playlist.id) { mutableStateOf("") }
-    val shown = remember(songs, query) { filterSongs(songs, query) }
+    // Sorting only changes the view; each playlist opens in its own order (decided 2026-12-21).
+    var sort by remember(playlist.id) { mutableStateOf(PlaylistSort()) }
+    val shown = remember(songs, query, sort, playlist) { sort.sort(filterSongs(songs, query)) { fromRank(it, playlist) } }
 
     Column(
         Modifier
@@ -170,8 +176,10 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
                     songs = shown,
                     allSongs = songs,
                     editable = editable,
-                    // Dragging a song among search results would move it somewhere unexpected in the whole list.
-                    canDrag = editable && query.isBlank(),
+                    // Dragging a song among search results, or in another order, would move it somewhere unexpected.
+                    canDrag = editable && query.isBlank() && sort.inPlaylistOrder,
+                    sort = sort,
+                    onSort = { sort = sort.tap(it) },
                     selected = selected,
                     onToggle = { id -> selected = if (id in selected) selected - id else selected + id },
                     onToggleAll = { all -> selected = if (all) selected + shown.map { it.id } else selected - shown.mapTo(HashSet()) { it.id } },
@@ -242,11 +250,19 @@ private fun SongList(
     allSongs: List<Track>,
     editable: Boolean,
     canDrag: Boolean,
+    sort: PlaylistSort,
+    onSort: (PlaylistSort.Column) -> Unit,
     selected: Set<String>,
     onToggle: (String) -> Unit,
     onToggleAll: (Boolean) -> Unit,
 ) {
     val listState = rememberLazyListState()
+    // A new sort starts at the top, as in the Library.
+    var shownSort by remember { mutableStateOf(sort) }
+    if (sort != shownSort) {
+        shownSort = sort
+        listState.requestScrollToItem(0)
+    }
     // While a song is dragged by its handle, the list shown is this copy; the playlist is saved once, when the
     // finger lifts (the same as Up Next).
     val reorder = rememberReorderState(listState)
@@ -273,12 +289,12 @@ private fun SongList(
         ) {
             if (canDrag) Spacer(Modifier.width(48.dp))
             Checkbox(checked = songs.all { it.id in selected }, onCheckedChange = onToggleAll)
-            HeaderCell("#", Modifier.width(56.dp))
-            HeaderCell("Title", Modifier.weight(TITLE_WEIGHT))
-            HeaderCell("Artist", Modifier.weight(ARTIST_WEIGHT))
-            HeaderCell("Year", Modifier.weight(YEAR_WEIGHT))
-            HeaderCell("Plays from", Modifier.weight(FROM_WEIGHT))
-            HeaderCell("Time", Modifier.weight(TIME_WEIGHT))
+            SortHeaderCell(PlaylistSort.Column.PLACE, Modifier.width(56.dp), sort, onSort)
+            SortHeaderCell(PlaylistSort.Column.TITLE, Modifier.weight(TITLE_WEIGHT), sort, onSort)
+            SortHeaderCell(PlaylistSort.Column.ARTIST, Modifier.weight(ARTIST_WEIGHT), sort, onSort)
+            SortHeaderCell(PlaylistSort.Column.YEAR, Modifier.weight(YEAR_WEIGHT), sort, onSort)
+            SortHeaderCell(PlaylistSort.Column.FROM, Modifier.weight(FROM_WEIGHT), sort, onSort)
+            SortHeaderCell(PlaylistSort.Column.TIME, Modifier.weight(TIME_WEIGHT), sort, onSort)
             Spacer(Modifier.width(48.dp))
         }
         HorizontalDivider()
@@ -337,15 +353,45 @@ private fun SongList(
     }
 }
 
+/** A heading that sorts the list, like the Library's: tap to sort by it, again to reverse; an arrow shows which. */
 @Composable
-private fun HeaderCell(text: String, modifier: Modifier) {
-    Text(
-        text,
-        modifier = modifier.padding(end = 8.dp),
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-    )
+private fun SortHeaderCell(column: PlaylistSort.Column, modifier: Modifier, sort: PlaylistSort, onTap: (PlaylistSort.Column) -> Unit) {
+    val sorted = sort.column == column
+    val color = if (sorted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClickLabel = if (column == PlaylistSort.Column.PLACE) "Show in playlist order" else "Sort by ${column.label}") { onTap(column) }
+            .padding(end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            column.label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (sorted) FontWeight.Bold else null,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Clip,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (sorted) {
+            Icon(
+                if (sort.descending) Icons.Filled.ArrowDownward else Icons.Filled.ArrowUpward,
+                contentDescription = if (sort.descending) "reversed" else null,
+                tint = color,
+                modifier = Modifier.padding(start = 2.dp).size(18.dp),
+            )
+        }
+    }
+}
+
+/** The "Plays from" order when sorting by it: Tablet, YouTube, Not found yet, Not on YouTube. */
+private fun fromRank(song: Track, playlist: Playlist): Int = when {
+    !song.isYouTube -> 0
+    song.id in playlist.notOnYouTube -> 3
+    song.toFind -> 2
+    else -> 1
 }
 
 @Composable

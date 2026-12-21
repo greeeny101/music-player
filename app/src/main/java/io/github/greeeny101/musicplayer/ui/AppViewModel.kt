@@ -434,8 +434,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun moveInUpNext(key: Long, toIndex: Int): Boolean = queue.move(key, toIndex)
 
     fun reshuffle() {
-        queue.reshuffle()
-        message = "Up next reshuffled"
+        val playing = source
+        message = when (queue.reshuffle()) {
+            QueueController.Reshuffled.DONE -> "Up next reshuffled"
+            QueueController.Reshuffled.NOW_SHUFFLED -> "Up next reshuffled: ${sourceName(playing)} now plays shuffled, not in order"
+            QueueController.Reshuffled.ALL_REQUESTS -> "Nothing to reshuffle: every song in Up Next is a request"
+        }
     }
 
     fun chooseSource(newSource: PlaySource, announce: Boolean = true) {
@@ -452,7 +456,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleSourcePlaylist(id: String) {
         val current = shownSource as? PlaySource.FromPlaylists
         val ids = current?.playlistIds.orEmpty().let { if (id in it) it - id else it + id }
-        val next = if (ids.isEmpty()) PlaySource.Everything else PlaySource.FromPlaylists(ids, current?.shuffle ?: true)
+        // Always shuffled: the dialog has no "in order", so a playlist's Play button mustn't stick (2026-12-21).
+        val next = if (ids.isEmpty()) PlaySource.Everything else PlaySource.FromPlaylists(ids, shuffle = true)
         // The tick shows straight away; Up Next is rebuilt just after, once for several quick taps.
         tickedSource = next
         applyTicks?.cancel()
@@ -697,9 +702,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     (resolver.openInputStream(uri) ?: error("Couldn't open that file")).bufferedReader()
                 }
                 container.playlists.replaceSongList(r.playlist)
+                val filled = container.playlists.fillYearsFromSongList()
                 "Song list imported: ${r.listSongs} songs, and it's in Playlists. " +
                     "${songs(r.matched)} on this tablet are in it" +
-                    if (r.decadeChanged > 0) ", ${songs(r.decadeChanged)} moved to another decade." else "."
+                    (if (r.decadeChanged > 0) ", ${songs(r.decadeChanged)} moved to another decade." else ".") +
+                    if (filled > 0) " ${songs(filled)} in other playlists got a year." else ""
             } catch (e: Exception) {
                 "Couldn't read that song list (${e.message ?: "unknown problem"})"
             }

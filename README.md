@@ -47,7 +47,7 @@ The right-hand side shows the next songs.
 - **✕** takes a song off the list.
 - **Drag the ≡ handle** to move a song up or down.
 - **R** marks a request.
-- **Reshuffle** picks new random songs (requests stay put).
+- **Reshuffle** picks new random songs. Requests stay put, so if every song in Up Next is a request, there's nothing to reshuffle. A playlist started with **Play** (in order) switches to shuffled.
 
 ### Too loud or too quiet?
 - **VOLUME** (the slider at the right of the mix) is the main volume.
@@ -137,6 +137,7 @@ In **Library**, tick the songs, then **Set decade / genre**. **Fix song info** (
 - **Merge** combines two or more playlists into one.
 
 - **Tap a playlist** to open it: drag songs into a new order with **≡**, take songs out, or **+ Add songs**.
+- In an open playlist, tap a heading (Title, Artist, Year, Plays from, Time) to sort the list, and again to reverse it. This only changes what you see: **Play** still plays the playlist's own order. Tap **#** to go back to that order (you can only drag songs in it).
 - **⋮ › Keep out of Everything** (needs the PIN) is for Christmas or football playlists: their songs only play when you choose that playlist, or between dates you set (for example 1–31 December).
 
 ### Bring in a playlist from another app
@@ -148,6 +149,8 @@ In **Library**, tick the songs, then **Set decade / genre**. **Fix song info** (
 3. If a playlist with that name is already on the tablet, choose **Replace** (new songs, same name and settings) or **Keep both**.
 
 The app then says where the songs will play from: the tablet's own copy if it has one, otherwise the song's YouTube video (from the file, or from your song list). A song that's in the playlist twice is kept once.
+
+Each song's year (for the decade sliders) also comes from your song list. When you import a newer song list (**Library › Fix song info › Import song info**), songs in your playlists that had no year get one. Songs still without a year play under the **No year** slider.
 
 Songs with neither say **Not found yet**. The app looks each one up on YouTube once, just before its turn, and keeps the video it finds. To leave searches for staff, it uses at most 60 a day for the first 3 days after an import, then 20 a day. A song YouTube doesn't have says **Not on YouTube** and is skipped. If the app picked the wrong video, or found none, tap **⋮** on the song and choose **Choose video…** to pick the right one from YouTube's results.
 

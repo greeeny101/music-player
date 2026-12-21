@@ -1,10 +1,27 @@
 package io.github.greeeny101.musicplayer.playlists
 
+import io.github.greeeny101.musicplayer.data.PlaylistSongEntity
 import io.github.greeeny101.musicplayer.model.Playlist
 import java.time.LocalDate
 
 /** Rules for playlists that don't need Android: kept-out dates and changing a playlist's order. */
 object PlaylistRules {
+
+    /**
+     * Saved playlist songs with no year get one from the song list ([yearOf] by artist and title), e.g. after a
+     * newer song list from the combiner is imported (decided 2026-12-21). A year already there is never changed.
+     * Null when nothing changed.
+     */
+    fun fillYears(entries: List<PlaylistSongEntity>, yearOf: (artist: String?, title: String?) -> Int?): List<PlaylistSongEntity>? {
+        var changed = false
+        val filled = entries.map { entry ->
+            if (entry.year != null || entry.title.isNullOrBlank()) return@map entry
+            val year = yearOf(entry.artist, entry.title) ?: return@map entry
+            changed = true
+            entry.copy(year = year)
+        }
+        return filled.takeIf { changed }
+    }
 
     /** A day of the year as month × 100 + day: 1201 is 1 December. */
     fun dayOf(date: LocalDate): Int = date.monthValue * 100 + date.dayOfMonth

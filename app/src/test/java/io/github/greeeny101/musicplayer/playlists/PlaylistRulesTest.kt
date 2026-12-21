@@ -1,13 +1,35 @@
 package io.github.greeeny101.musicplayer.playlists
 
+import io.github.greeeny101.musicplayer.data.PlaylistSongEntity
 import io.github.greeeny101.musicplayer.model.Playlist
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
 class PlaylistRulesTest {
+
+    @Test
+    fun `songs with no year get the song list's year, and years already there stay`() {
+        val years = mapOf(("Roy Orbison" to "Crying") to 1961, ("Coldplay" to "Amazing Day") to 2015)
+        val entries = listOf(
+            PlaylistSongEntity(1, 0, "find:a", title = "Crying", artist = "Roy Orbison"),
+            PlaylistSongEntity(1, 1, "find:b", title = "Amazing Day", artist = "Coldplay", year = 2016),
+            PlaylistSongEntity(1, 2, "find:c", title = "Unknown Song", artist = "Nobody"),
+            PlaylistSongEntity(1, 3, "42"),
+        )
+        val filled = PlaylistRules.fillYears(entries) { artist, title -> years[artist to title] }!!
+        assertEquals(listOf(1961, 2016, null, null), filled.map { it.year })
+        assertEquals(entries.map { it.songId }, filled.map { it.songId })
+    }
+
+    @Test
+    fun `filling years reports no change when nothing matched`() {
+        val entries = listOf(PlaylistSongEntity(1, 0, "find:c", title = "Unknown Song", artist = "Nobody"))
+        assertNull(PlaylistRules.fillYears(entries) { _, _ -> null })
+    }
 
     @Test
     fun `day of the year is month times 100 plus day`() {
