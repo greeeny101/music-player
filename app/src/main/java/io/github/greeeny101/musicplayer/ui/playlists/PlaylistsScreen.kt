@@ -1,5 +1,7 @@
 package io.github.greeeny101.musicplayer.ui.playlists
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -50,7 +52,12 @@ fun PlaylistsScreen(vm: AppViewModel) {
     var keepingOut by remember { mutableStateOf<Playlist?>(null) }
     val locked = !vm.isUnlocked
 
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importPlaylistFile(uri)
+    }
+
     keepingOut?.let { playlist -> KeepOutDialog(vm, playlist, onDismiss = { keepingOut = null }) }
+    ImportDialogs(vm)
     vm.playlists.find { it.id == vm.openedPlaylistId }?.let { opened ->
         PlaylistDetail(vm, opened)
         return
@@ -74,7 +81,10 @@ fun PlaylistsScreen(vm: AppViewModel) {
                 mergePlaylistId = null
                 showMerge = true
             }) { LockedLabel(Icons.Filled.Merge, "Merge", locked = false) }
-            OutlinedButton(onClick = vm::importVlcPlaylist) { LockedLabel(Icons.Filled.FolderOpen, "Import VLC file", locked = false) }
+            // Any file: playlist files have many different types (audio/x-mpegurl, application/xspf+xml, text/csv…).
+            OutlinedButton(onClick = { pickFile.launch(arrayOf("*/*")) }, enabled = !vm.importingPlaylist) {
+                LockedLabel(Icons.Filled.FolderOpen, if (vm.importingPlaylist) "Importing…" else "Import playlist file", locked = false)
+            }
             OutlinedButton(onClick = { showYouTubeImport = true }) { LockedLabel(Icons.Filled.Link, "Import YouTube link", locked = false) }
             Button(onClick = {
                 vm.requirePin("Send or receive songs") {
@@ -83,7 +93,7 @@ fun PlaylistsScreen(vm: AppViewModel) {
                 }
             }) { LockedLabel(Icons.AutoMirrored.Filled.Send, "Send / receive", locked = locked) }
         }
-        TestVersionNote("Test version: tap a playlist to open it. Importing and sending are still pretend.")
+        TestVersionNote("Test version: importing YouTube playlists and sending to other tablets are still pretend.")
         Panel(
             Modifier
                 .weight(1f)

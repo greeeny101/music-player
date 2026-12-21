@@ -97,7 +97,7 @@ fun LibraryScreen(vm: AppViewModel) {
     val sort = vm.librarySort
     val searched = remember(vm.library, query) { vm.library.filter { matches(it, query) } }
     val songs = remember(searched, filter, sort) {
-        sort.sort(searched.filter { t -> filter?.let { groupKey(it.tab, t) == it.value } ?: true })
+        sort.sort(searched.filter { t -> filter?.let { groupKey(it.tab, t).equals(it.value, ignoreCase = true) } ?: true })
     }
     val missingCount = vm.library.count { it.needsInfo }
 
@@ -471,7 +471,10 @@ private fun SelectionBar(vm: AppViewModel, onEditInfo: () -> Unit, onAddToPlayli
 
 @Composable
 private fun GroupList(tab: LibraryTab, songs: List<Track>, onOpen: (String) -> Unit) {
-    val groups = songs.groupBy { groupKey(tab, it) }.toList().let { list ->
+    // "A-ha" and "A-Ha" are one group, named the way most of its songs spell it (found in the bar, 2026-12-21).
+    val groups = songs.groupBy { groupKey(tab, it).lowercase() }.values.map { tracks ->
+        tracks.groupingBy { groupKey(tab, it) }.eachCount().maxBy { it.value }.key to tracks
+    }.let { list ->
         if (tab == LibraryTab.DECADES) {
             list.sortedBy { (name, _) -> Decade.entries.indexOfFirst { it.label == name }.let { i -> if (i < 0) 99 else i } }
         } else if (tab == LibraryTab.ARTISTS) {

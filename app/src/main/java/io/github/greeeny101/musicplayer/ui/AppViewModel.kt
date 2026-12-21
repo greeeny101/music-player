@@ -33,7 +33,12 @@ import io.github.greeeny101.musicplayer.model.YouTubeVideo
 import io.github.greeeny101.musicplayer.model.formatDb
 import io.github.greeeny101.musicplayer.playback.PlaybackService
 import io.github.greeeny101.musicplayer.playback.QueueController
+import io.github.greeeny101.musicplayer.playlists.PlaylistFiles
+import io.github.greeeny101.musicplayer.playlists.PlaylistMatcher
 import io.github.greeeny101.musicplayer.playlists.PlaylistRules
+import android.provider.OpenableColumns
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import io.github.greeeny101.musicplayer.charts.NumberOneSongs
 import io.github.greeeny101.musicplayer.playback.RequestAction
 import io.github.greeeny101.musicplayer.remote.PhoneServer
@@ -797,8 +802,107 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun importVlcPlaylist() {
-        message = "Importing VLC playlists comes in phase 6"
+    // ---------------------------------------------------------------- importing playlist files (step 6c)
+
+    /** A file with several playlists, waiting for staff to pick one. */
+    data class ImportPick(val fileName: String, val playlists: List<PlaylistFiles.Imported>)
+
+    /** An imported playlist whose name is already on the tablet: Replace or Keep both. */
+    data class ImportClash(val imported: PlaylistFiles.Imported, val existing: Playlist)
+
+    /** What an import did, shown until staff close it. */
+    data class ImportSummary(val name: String, val playlistId: String, val result: PlaylistMatcher.Result, val replaced: Boolean)
+
+    var importPick by mutableStateOf<ImportPick?>(null)
+        private set
+    var importClash by mutableStateOf<ImportClash?>(null)
+        private set
+    var importSummary by mutableStateOf<ImportSummary?>(null)
+        private set
+    var importingPlaylist by mutableStateOf(false)
+        private set
+
+    /** A playlist file chosen with Android's file picker: VLC (.m3u, .m3u8, .xspf), CSV or text. */
+    fun importPlaylistFile(uri: Uri) {
+        if (importingPlaylist) return
+        importingPlaylist = true
+        val resolver = getApplication<Application>().contentResolver
+        viewModelScope.launch {
+            try {
+                val (fileName, lists) = withContext(Dispatchers.IO) {
+                    val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) c.getString(0) else null
+                    } ?: "Imported playlist"
+                    val bytes = (resolver.openInputStream(uri) ?: error("Couldn't open that file")).use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            out.write(buffer, 0, n)
+                            if (out.size() > MAX_PLAYLIST_FILE) error("it's too big for a playlist")
+                        }
+                        out.toByteArray()
+                    }
+                    name to PlaylistFiles.read(name, bytes.decodeToString())
+                }
+                when {
+                    lists.isEmpty() -> message = "No songs found in \"$fileName\""
+                    lists.size == 1 -> choosePlaylistToImport(lists.single())
+                    else -> importPick = ImportPick(fileName, lists)
+                }
+            } catch (e: Exception) {
+                message = "Couldn't read that playlist file (${e.message ?: "unknown problem"})"
+            }
+            importingPlaylist = false
+        }
+    }
+
+    /** One playlist from the file: saved, unless its name is already taken by a playlist that can be replaced. */
+    fun choosePlaylistToImport(imported: PlaylistFiles.Imported) {
+        importPick = null
+        val clash = playlists.find { !it.readOnly && it.name.equals(imported.name.trim(), ignoreCase = true) }
+        if (clash != null) importClash = ImportClash(imported, clash) else saveImport(imported, replaceId = null)
+    }
+
+    fun settleImportClash(replace: Boolean) {
+        val clash = importClash ?: return
+        importClash = null
+        saveImport(clash.imported, replaceId = clash.existing.id.takeIf { replace })
+    }
+
+    fun cancelImport() {
+        importPick = null
+        importClash = null
+    }
+
+    fun closeImportSummary(openIt: Boolean) {
+        val summary = importSummary ?: return
+        importSummary = null
+        if (openIt) openPlaylist(summary.playlistId)
+    }
+
+    private fun saveImport(imported: PlaylistFiles.Imported, replaceId: String?) {
+        importingPlaylist = true
+        viewModelScope.launch {
+            try {
+                val songs = library
+                val result = withContext(Dispatchers.Default) { container.playlists.importMatcher(songs).match(imported.songs) }
+                val name = if (replaceId != null) playlistName(replaceId) else freePlaylistName(imported.name.trim().ifEmpty { "Imported playlist" })
+                val id = container.playlists.import(name, result.entries, replaceId)
+                importSummary = ImportSummary(name, id, result, replaced = replaceId != null)
+            } catch (e: Exception) {
+                message = "Couldn't save that playlist (${e.message ?: "unknown problem"})"
+            }
+            importingPlaylist = false
+        }
+    }
+
+    /** "Friday Mix", or "Friday Mix (2)" if that's taken. */
+    private fun freePlaylistName(name: String): String {
+        val taken = playlists.mapTo(HashSet()) { it.name.lowercase() }
+        if (name.lowercase() !in taken) return name
+        return (2..999).map { "$name ($it)" }.first { it.lowercase() !in taken }
     }
 
     fun importYouTubePlaylist(link: String): Boolean {
@@ -1097,6 +1201,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private const val TICK_DELAY_MS = 120L
 
         private const val UNLOCK_MILLIS = 5 * 60 * 1000L
+
+        /** Bigger than any playlist file (the owner's 3,528-song XSPF is 1.7 MB). */
+        private const val MAX_PLAYLIST_FILE = 20 * 1024 * 1024
 
         val EQ_PRESETS: Map<String, List<Float>> = linkedMapOf(
             "Flat" to SoundControl.FLAT,

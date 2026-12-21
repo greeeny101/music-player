@@ -136,7 +136,20 @@ In **Library**, tick the songs, then **Set decade / genre**. **Fix song info** (
 - **Play** plays it in order, and **Shuffle** plays it in a random order. The decade sliders still apply.
 - **Merge** combines two or more playlists into one.
 
-*Coming in version 0.6:* opening a playlist to see and change its songs; Christmas and football playlists that stay out of the everyday mix; importing playlists from VLC and from YouTube.
+- **Tap a playlist** to open it: drag songs into a new order with **≡**, take songs out, or **+ Add songs**.
+- **⋮ › Keep out of Everything** (needs the PIN) is for Christmas or football playlists: their songs only play when you choose that playlist, or between dates you set (for example 1–31 December).
+
+### Bring in a playlist from another app
+1. Save the playlist as a file and put it in the tablet's **Download** folder (with a USB cable, or by email or Google Drive).
+   - **VLC**: save the playlist (.m3u or .xspf).
+   - **Amazon Music, Spotify and others**: use the free **Tune My Music** website to save it as a CSV file.
+   - Or a plain text file (.txt) with one song a line, like `Toto - Africa`.
+2. In **Playlists**, tap **Import playlist file** and choose the file. If it holds several playlists, pick one.
+3. If a playlist with that name is already on the tablet, choose **Replace** (new songs, same name and settings) or **Keep both**.
+
+The app then says where the songs will play from: the tablet's own copy if it has one, otherwise the song's YouTube video (from the file, or from your song list). A song that's in the playlist twice is kept once. *Coming soon:* songs it can't find yet will be looked up on YouTube when they come up. Until then they don't play.
+
+*Coming in version 0.6:* importing playlists from YouTube.
 
 ---
 

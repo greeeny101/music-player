@@ -1,9 +1,12 @@
 package io.github.greeeny101.musicplayer.data
 
+import io.github.greeeny101.musicplayer.library.SongMatch
 import io.github.greeeny101.musicplayer.model.Playlist
 import io.github.greeeny101.musicplayer.model.Track
+import io.github.greeeny101.musicplayer.model.YouTubeVideo
 import io.github.greeeny101.musicplayer.playlists.FolderPlaylists
 import io.github.greeeny101.musicplayer.playlists.PlaylistEntries
+import io.github.greeeny101.musicplayer.playlists.PlaylistMatcher
 import io.github.greeeny101.musicplayer.playlists.PlaylistRules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -178,6 +181,44 @@ class PlaylistRepository(
         val rows = entries.mapIndexed { i, entry -> PlaylistSongEntity.of(entry, id, i) }
         dao.setEntries(id, rows)
         return rows.size
+    }
+
+    /** Matches imported songs against the tablet's [library] and the owner's song list (its years and videos). */
+    suspend fun importMatcher(library: List<Track>): PlaylistMatcher {
+        // The song list's own artist and title, from its playlist: the video plays that version, not "(Live …)".
+        val names = HashMap<String, Pair<String?, String?>>()
+        dao.allPlaylists().find { it.builtIn == PlaylistEntity.SONG_LIST }?.let { list ->
+            for (entry in dao.entries(list.id)) {
+                SongMatch.keys(entry.artist, entry.title).forEach { names.putIfAbsent(it, entry.artist to entry.title) }
+            }
+        }
+        val list = db.songList().all().associate { row ->
+            val (artist, title) = names[row.key] ?: (null to null)
+            row.key to PlaylistMatcher.ListSong(row.year, row.videoId?.let { YouTubeVideo(it, row.videoStart ?: 0, row.videoEnd) }, title, artist)
+        }
+        return PlaylistMatcher(library, list)
+    }
+
+    /**
+     * Saves an imported playlist file (step 6c): a new playlist called [name], or, with [replaceId], new songs
+     * for that playlist (its name and Keep out settings stay). A video already found for a song is kept.
+     * Returns the playlist's id.
+     */
+    suspend fun import(name: String, entries: List<PlaylistEntries.Entry>, replaceId: String?): String {
+        val target = replaceId?.toLongOrNull()
+        val id = target ?: dao.insert(PlaylistEntity(name = name, createdAt = System.currentTimeMillis()))
+        val before = if (target != null) dao.entries(target).associateBy { it.songId } else emptyMap()
+        val rows = entries.mapIndexed { i, entry ->
+            val row = PlaylistSongEntity.of(entry, id, i)
+            val old = before[entry.songId]
+            if (row.videoId == null && old?.videoId != null) {
+                row.copy(videoId = old.videoId, startSec = old.startSec, endSec = old.endSec, kind = old.kind)
+            } else {
+                row
+            }
+        }
+        dao.setEntries(id, rows)
+        return id.toString()
     }
 
     private fun find(id: String): Playlist? = playlists.value.find { it.id == id }

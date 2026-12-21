@@ -66,11 +66,12 @@ data class PlaylistSongEntity(
     /** Where the file was in an imported playlist file (VLC), for matching. */
     val path: String? = null,
 ) {
-    fun toEntry() = PlaylistEntries.Entry(songId, title, artist, year, videoId, startSec, endSec, kind)
+    fun toEntry() = PlaylistEntries.Entry(songId, title, artist, year, videoId, startSec, endSec, kind, path)
 
     companion object {
         fun of(entry: PlaylistEntries.Entry, playlistId: Long, position: Int) = PlaylistSongEntity(
             playlistId, position, entry.songId, entry.title, entry.artist, entry.year, entry.videoId, entry.startSec, entry.endSec, entry.kind,
+            entry.path,
         )
     }
 }

@@ -1,0 +1,146 @@
+package io.github.greeeny101.musicplayer.ui.playlists
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.greeeny101.musicplayer.ui.AppViewModel
+import io.github.greeeny101.musicplayer.ui.components.PanelDialog
+
+/** Whichever import question or summary is waiting (step 6c). */
+@Composable
+fun ImportDialogs(vm: AppViewModel) {
+    vm.importPick?.let { ImportPickDialog(vm, it) }
+    vm.importClash?.let { ImportClashDialog(vm, it) }
+    vm.importSummary?.let { ImportSummaryDialog(vm, it) }
+}
+
+private fun songs(n: Int) = if (n == 1) "1 song" else "%,d songs".format(n)
+
+/** A file with several playlists in it (Tune My Music's CSV): pick one. */
+@Composable
+private fun ImportPickDialog(vm: AppViewModel, pick: AppViewModel.ImportPick) {
+    var chosen by remember(pick) { mutableStateOf(pick.playlists.first()) }
+    PanelDialog(title = "Which playlist from \"${pick.fileName}\"?", icon = Icons.Filled.FolderOpen, onDismiss = vm::cancelImport, width = 640.dp) {
+        Column {
+            pick.playlists.forEach { list ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .selectable(selected = list == chosen, role = Role.RadioButton, onClick = { chosen = list }),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = list == chosen, onClick = null, modifier = Modifier.padding(horizontal = 12.dp))
+                    Text(
+                        list.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        songs(list.songs.size),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 12.dp),
+                    )
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = vm::cancelImport) { Text("Cancel") }
+            Spacer(Modifier.width(8.dp))
+            Button(onClick = { vm.choosePlaylistToImport(chosen) }) { Text("Import") }
+        }
+    }
+}
+
+/** The playlist's name is already on the tablet. */
+@Composable
+private fun ImportClashDialog(vm: AppViewModel, clash: AppViewModel.ImportClash) {
+    val name = clash.existing.name
+    PanelDialog(title = "\"$name\" is already on this tablet", icon = Icons.AutoMirrored.Filled.PlaylistAdd, onDismiss = vm::cancelImport, width = 640.dp) {
+        Text(
+            "Replace its songs with the file's ${songs(clash.imported.songs.size)}, or keep both? " +
+                "Replacing keeps its name and its Keep out of Everything setting.",
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = vm::cancelImport) { Text("Cancel") }
+            Spacer(Modifier.weight(1f))
+            OutlinedButton(onClick = { vm.settleImportClash(replace = false) }) { Text("Keep both") }
+            Button(onClick = { vm.settleImportClash(replace = true) }) { Text("Replace") }
+        }
+    }
+}
+
+/** What the import did. */
+@Composable
+private fun ImportSummaryDialog(vm: AppViewModel, summary: AppViewModel.ImportSummary) {
+    val r = summary.result
+    val title = if (summary.replaced) "Updated \"${summary.name}\"" else "Imported \"${summary.name}\""
+    PanelDialog(title = title, icon = Icons.AutoMirrored.Filled.PlaylistAdd, onDismiss = { vm.closeImportSummary(openIt = false) }, width = 640.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Line("${songs(r.onTablet)} on this tablet")
+            if (r.fromFile > 0) Line("${songs(r.fromFile)} from YouTube links in the file")
+            if (r.fromSongList > 0) Line("${songs(r.fromSongList)} from your song list's YouTube videos")
+            if (r.toFind > 0) {
+                Line("${songs(r.toFind)} to find on YouTube when ${if (r.toFind == 1) "it comes" else "they come"} up")
+                Text(
+                    "Test version: finding them isn't built yet, so they don't play for now.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp),
+                )
+            }
+            if (r.repeats > 0) {
+                Text(
+                    if (r.repeats == 1) {
+                        "1 song was already in it (the same song twice, or another version of it), so it's in it once."
+                    } else {
+                        "${songs(r.repeats)} were already in it (the same song twice, or another version of it), so each is in it once."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.weight(1f))
+            OutlinedButton(onClick = { vm.closeImportSummary(openIt = true) }) { Text("Open playlist") }
+            Spacer(Modifier.width(8.dp))
+            Button(onClick = { vm.closeImportSummary(openIt = false) }) { Text("Done") }
+        }
+    }
+}
+
+@Composable
+private fun Line(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 16.dp))
+}

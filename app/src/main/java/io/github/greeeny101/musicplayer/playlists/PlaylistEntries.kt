@@ -26,6 +26,8 @@ object PlaylistEntries {
         val endSec: Int? = null,
         /** The song list's "type": video, mix_segment or whole_video. */
         val kind: String? = null,
+        /** Where the file was in an imported playlist file, for matching. */
+        val path: String? = null,
     ) {
         val video: YouTubeVideo?
             get() = videoId?.let { YouTubeVideo(it, startSec ?: 0, endSec) }
