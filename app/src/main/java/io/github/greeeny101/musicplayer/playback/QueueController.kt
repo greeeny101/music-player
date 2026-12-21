@@ -15,7 +15,9 @@ import io.github.greeeny101.musicplayer.model.QueueItem
 import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.model.YouTubeVideo
 import io.github.greeeny101.musicplayer.mix.MixCodec
+import io.github.greeeny101.musicplayer.playlists.PlaylistRules
 import io.github.greeeny101.musicplayer.youtube.YouTubeController
+import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -102,6 +104,11 @@ class QueueController(
     private var lastStartedKey: Long? = null
     private var youTubeVolume = -1
 
+    /** Songs kept out of Everything, as last seen (to notice when that changes). */
+    private var keptOut: Set<String> = emptySet()
+
+    private fun keptOutToday(lists: List<Playlist>) = PlaylistRules.keptOutSongs(lists, PlaylistRules.dayOf(LocalDate.now()))
+
     /** False until the last session has been put back, so it isn't saved over before then. */
     val restored: Boolean get() = _state.value.restored
 
@@ -109,11 +116,24 @@ class QueueController(
         scope.launch {
             val saved = loadSession()
             restore(saved, songs.filterNotNull().first())
+            keptOut = keptOutToday(playlists.value)
             edit { it.copy(restored = true) }
             songs.collect { if (it != null) onLibraryChanged(it) }
         }
-        // A playlist being played may have gained or lost songs.
-        scope.launch { playlists.collect { if (restored) refill() } }
+        // A playlist being played may have gained or lost songs. Random songs that have just been kept out of
+        // Everything leave Up Next (requests stay), and the gaps are filled.
+        scope.launch {
+            playlists.collect { lists ->
+                if (!restored) return@collect
+                val now = keptOutToday(lists)
+                val added = now - keptOut
+                keptOut = now
+                if (added.isNotEmpty() && _state.value.source == PlaySource.Everything) {
+                    edit { s -> s.copy(upNext = s.upNext.filterNot { !it.isRequest && it.track.id in added }) }
+                }
+                refill()
+            }
+        }
     }
 
     private fun edit(block: (State) -> State) {
@@ -658,7 +678,11 @@ class QueueController(
     private fun pool(source: PlaySource): List<Track> {
         val library = songs.value.orEmpty()
         val base = when (source) {
-            PlaySource.Everything -> library
+            PlaySource.Everything -> {
+                // Christmas, football teams…: only when chosen, requested, or within their dates (decided 2026-12-21).
+                val out = keptOutToday(playlists.value)
+                if (out.isEmpty()) library else library.filter { it.id !in out }
+            }
             is PlaySource.FromPlaylists -> {
                 val byId = library.associateBy { it.id }
                 source.playlistIds

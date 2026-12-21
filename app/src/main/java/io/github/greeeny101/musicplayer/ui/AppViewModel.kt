@@ -33,6 +33,7 @@ import io.github.greeeny101.musicplayer.model.YouTubeVideo
 import io.github.greeeny101.musicplayer.model.formatDb
 import io.github.greeeny101.musicplayer.playback.PlaybackService
 import io.github.greeeny101.musicplayer.playback.QueueController
+import io.github.greeeny101.musicplayer.playlists.PlaylistRules
 import io.github.greeeny101.musicplayer.charts.NumberOneSongs
 import io.github.greeeny101.musicplayer.playback.RequestAction
 import io.github.greeeny101.musicplayer.remote.PhoneServer
@@ -290,6 +291,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { container.library.scanning.collect { scanning = it } }
         viewModelScope.launch { container.settings.settings.collect { saved = it } }
         viewModelScope.launch { container.playlists.playlists.collect { playlists = it } }
+        viewModelScope.launch { container.playlists.notices.collect { message = it } }
         viewModelScope.launch { container.presets.presets.collect { presets = it } }
         viewModelScope.launch { container.lookup.status.collect { lookupStatus = it } }
         viewModelScope.launch { container.library.songListSize.collect { songListSize = it } }
@@ -313,11 +315,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- navigation
 
     fun open(target: Screen) {
+        if (target == Screen.PLAYLISTS) openedPlaylistId = null
         if (target == Screen.SETTINGS) requirePin("Open settings") { screen = Screen.SETTINGS } else screen = target
     }
 
     fun back() {
-        screen = if (screen == Screen.FIX_INFO) Screen.LIBRARY else Screen.NOW_PLAYING
+        when {
+            screen == Screen.PLAYLISTS && openedPlaylistId != null -> openedPlaylistId = null
+            screen == Screen.FIX_INFO -> screen = Screen.LIBRARY
+            else -> screen = Screen.NOW_PLAYING
+        }
     }
 
     // ---------------------------------------------------------------- library sorting
@@ -706,7 +713,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             chooseSource(if (rest.isEmpty()) PlaySource.Everything else s.copy(playlistIds = rest), announce = false)
         }
         viewModelScope.launch { container.playlists.delete(id) }
-        message = "Deleted \"$name\""
+        if (openedPlaylistId == id) openedPlaylistId = null
+        message = if (playlists.find { it.id == id }?.isFolder == true) {
+            "Deleted \"$name\". The songs are still in their folder, and it won't be made into a playlist again."
+        } else {
+            "Deleted \"$name\""
+        }
     }
 
     /**
@@ -731,6 +743,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (clean.isEmpty()) return
             viewModelScope.launch { container.playlists.create(clean, trackIds) }
             message = "Created \"$clean\" with ${songs(total)}"
+        }
+    }
+
+    /** The playlist open on the Playlists screen, or null for the list of playlists. */
+    var openedPlaylistId by mutableStateOf<String?>(null)
+        private set
+
+    fun openPlaylist(id: String) {
+        openedPlaylistId = id
+    }
+
+    fun closePlaylist() {
+        openedPlaylistId = null
+    }
+
+    /** Takes songs out of a playlist; they stay on the tablet. */
+    fun removeFromPlaylist(id: String, songIds: Collection<String>) {
+        if (songIds.isEmpty()) return
+        viewModelScope.launch { container.playlists.remove(id, songIds) }
+        message = "Took ${songs(songIds.size)} out of \"${playlistName(id)}\""
+    }
+
+    /** A playlist's songs in a new order, after one was dragged. */
+    fun reorderPlaylist(id: String, shownOrder: List<String>) {
+        viewModelScope.launch { container.playlists.reorder(id, shownOrder) }
+    }
+
+    /** "Keep out of Everything" and its dates (the screen asks for the PIN first). */
+    fun setKeptOut(id: String, keptOut: Boolean, joinFrom: Int?, joinTo: Int?) {
+        viewModelScope.launch { container.playlists.setKeptOut(id, keptOut, joinFrom, joinTo) }
+        val name = playlistName(id)
+        message = when {
+            !keptOut -> "\"$name\" is part of Everything again"
+            joinFrom != null && joinTo != null ->
+                "\"$name\" is kept out of Everything, except ${PlaylistRules.dayLabel(joinFrom)} to ${PlaylistRules.dayLabel(joinTo)}"
+            else -> "\"$name\" is kept out of Everything"
         }
     }
 

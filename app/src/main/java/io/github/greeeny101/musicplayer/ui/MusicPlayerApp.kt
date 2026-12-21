@@ -65,7 +65,7 @@ fun MusicPlayerApp(vm: AppViewModel = viewModel()) {
                 vm.consumeMessage()
             }
         }
-        BackHandler(enabled = vm.screen != Screen.NOW_PLAYING) { vm.back() }
+        BackHandler(enabled = vm.screen != Screen.NOW_PLAYING) { vm.back() } // closes an open playlist first
 
         // The owner may allow or remove the music permission in Android's settings while the app is open.
         LifecycleResumeEffect(Unit) {

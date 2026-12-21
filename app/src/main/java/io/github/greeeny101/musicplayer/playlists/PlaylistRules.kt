@@ -1,0 +1,55 @@
+package io.github.greeeny101.musicplayer.playlists
+
+import io.github.greeeny101.musicplayer.model.Playlist
+import java.time.LocalDate
+
+/** Rules for playlists that don't need Android: kept-out dates and changing a playlist's order. */
+object PlaylistRules {
+
+    /** A day of the year as month × 100 + day: 1201 is 1 December. */
+    fun dayOf(date: LocalDate): Int = date.monthValue * 100 + date.dayOfMonth
+
+    /**
+     * Whether [today] is within a kept-out playlist's "joins Everything" dates, both days included. The range may
+     * cross New Year (1215 to 106: 15 December to 6 January). No dates: never.
+     */
+    fun inDates(from: Int?, to: Int?, today: Int): Boolean {
+        if (from == null || to == null) return false
+        return if (from <= to) today in from..to else today >= from || today <= to
+    }
+
+    /**
+     * Songs kept out of Everything today: those in any kept-out playlist that isn't within its dates, even if
+     * they're in a normal playlist too (decided 2026-12-21).
+     */
+    fun keptOutSongs(playlists: List<Playlist>, today: Int): Set<String> =
+        playlists.filter { it.keptOut && !inDates(it.joinFrom, it.joinTo, today) }.flatMapTo(HashSet()) { it.trackIds }
+
+    /**
+     * A playlist's saved order after staff reordered the songs they can see. Songs not on the tablet now are
+     * kept (in case they come back) at their old places; the visible ones fill the other places in [shownOrder].
+     */
+    fun reorder(saved: List<String>, shownOrder: List<String>): List<String> {
+        val shown = shownOrder.toSet()
+        val next = shownOrder.iterator()
+        return saved.map { if (it in shown && next.hasNext()) next.next() else it }
+    }
+
+    /** Moves the song at [from] to [to] (indexes in [list]). */
+    fun <T> move(list: List<T>, from: Int, to: Int): List<T> {
+        if (from !in list.indices || to !in list.indices || from == to) return list
+        return list.toMutableList().apply { add(to, removeAt(from)) }
+    }
+
+    /** "1 Dec" for 1201. */
+    fun dayLabel(day: Int): String = "${day % 100} ${MONTHS.getOrElse(day / 100 - 1) { "?" }}"
+
+    val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+    /** Days in each month (29 for February, so 29 Feb can be chosen). */
+    fun daysIn(month: Int): Int = when (month) {
+        2 -> 29
+        4, 6, 9, 11 -> 30
+        else -> 31
+    }
+}

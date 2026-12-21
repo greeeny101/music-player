@@ -1,5 +1,6 @@
 package io.github.greeeny101.musicplayer.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Index
@@ -20,6 +21,17 @@ data class PlaylistEntity(
     /** Name of the tablet it came from (phase 7), null when made here. */
     val receivedFrom: String? = null,
     val receivedAt: Long? = null,
+    /** Keep its songs out of Everything (database 7), except from [joinFrom] to [joinTo] (month × 100 + day). */
+    @ColumnInfo(defaultValue = "0") val keptOut: Boolean = false,
+    val joinFrom: Int? = null,
+    val joinTo: Int? = null,
+    /** For a playlist made from a folder in Music/Playlists: the folder's name, compared without case. */
+    val folder: String? = null,
+    /**
+     * A folder playlist that was deleted: kept, unseen, so the folder isn't made into a playlist again.
+     * Other playlists are really deleted.
+     */
+    @ColumnInfo(defaultValue = "0") val removed: Boolean = false,
 )
 
 /** One song in a playlist, in order. [songId] is text so YouTube entries (phase 6) can share the table. */
@@ -50,6 +62,15 @@ abstract class PlaylistDao {
 
     @Query("DELETE FROM playlists WHERE id = :id")
     abstract suspend fun deletePlaylist(id: Long)
+
+    @Query("SELECT * FROM playlists")
+    abstract suspend fun allPlaylists(): List<PlaylistEntity>
+
+    @Query("UPDATE playlists SET keptOut = :keptOut, joinFrom = :joinFrom, joinTo = :joinTo WHERE id = :id")
+    abstract suspend fun setKeptOut(id: Long, keptOut: Boolean, joinFrom: Int?, joinTo: Int?)
+
+    @Query("UPDATE playlists SET removed = 1 WHERE id = :id")
+    abstract suspend fun markRemoved(id: Long)
 
     @Query("SELECT songId FROM playlist_songs WHERE playlistId = :id ORDER BY position")
     abstract suspend fun songIds(id: Long): List<String>

@@ -72,6 +72,8 @@ data class Track(
     val savedSound: SavedSound? = null,
     /** The video, for YouTube songs (see [youTubeTrack]). */
     val video: YouTubeVideo? = null,
+    /** The file's name, for the order of folder playlists ("01 - …" first). Empty for YouTube. */
+    val fileName: String = "",
 ) {
     val decade: Decade get() = decadeOverride ?: guessedDecade ?: Decade.of(year)
     val effectiveGenre: String? get() = genreOverride ?: genre
@@ -98,7 +100,16 @@ data class Playlist(
     val youTubeCount: Int = 0,
     val receivedFrom: String? = null,
     val receivedOn: String? = null,
-)
+    /** Its songs stay out of Everything (Christmas, football teams), except between [joinFrom] and [joinTo]. */
+    val keptOut: Boolean = false,
+    /** Month × 100 + day, e.g. 1201 for 1 December (see PlaylistRules). */
+    val joinFrom: Int? = null,
+    val joinTo: Int? = null,
+    /** For a playlist made from a folder in Music/Playlists: the folder's name. Its songs come from the folder. */
+    val folder: String? = null,
+) {
+    val isFolder: Boolean get() = folder != null
+}
 
 /** Fader positions (0–100 per decade) and genres switched off. */
 data class MixSettings(

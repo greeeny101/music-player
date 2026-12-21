@@ -163,6 +163,8 @@ fun ArtworkTile(
     artUri: String? = null,
     artSizePx: Int = 128,
     coverUrl: String? = null,
+    /** Drawn when there's no picture (a folder for folder playlists). */
+    icon: ImageVector = Icons.Filled.MusicNote,
 ) {
     val art by rememberArtwork(artUri, artSizePx, coverUrl)
     val (start, end) = artworkGradients[abs(seed.hashCode()) % artworkGradients.size]
@@ -177,7 +179,7 @@ fun ArtworkTile(
             Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
             Icon(
-                Icons.Filled.MusicNote,
+                icon,
                 contentDescription = null,
                 tint = Color.White.copy(alpha = 0.85f),
                 modifier = Modifier.fillMaxSize(0.45f),

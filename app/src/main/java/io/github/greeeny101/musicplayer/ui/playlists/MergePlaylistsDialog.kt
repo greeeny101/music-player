@@ -36,12 +36,14 @@ fun MergePlaylistsDialog(vm: AppViewModel, initialId: String?, onDismiss: () -> 
     var name by remember { mutableStateOf("") }
 
     val chosen = vm.playlists.filter { it.id in chosenIds }
-    val target = chosen.find { it.id == intoId } ?: chosen.firstOrNull()
+    // A folder playlist's songs come from its folder, so it can be merged from but not into.
+    val targets = chosen.filterNot { it.isFolder }
+    val target = targets.find { it.id == intoId } ?: targets.firstOrNull()
     val suggestedName = chosen.joinToString(" + ") { it.name }
     val allSongs = chosen.flatMap { it.trackIds }
     val duplicates = allSongs.size - allSongs.distinct().size
     val total = allSongs.distinct().size + chosen.sumOf { it.youTubeCount }
-    val canMerge = chosen.size >= 2 && (intoExisting || (name.ifBlank { suggestedName }).isNotBlank())
+    val canMerge = chosen.size >= 2 && (if (intoExisting) target != null else name.ifBlank { suggestedName }.isNotBlank())
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(shape = RoundedCornerShape(20.dp), color = colors.surfaceContainerHigh, modifier = Modifier.width(820.dp)) {
@@ -98,7 +100,7 @@ fun MergePlaylistsDialog(vm: AppViewModel, initialId: String?, onDismiss: () -> 
                         Box(Modifier.padding(start = 48.dp)) {
                             DropdownButton(
                                 label = target?.name ?: "Tick some playlists first",
-                                options = chosen,
+                                options = targets,
                                 optionLabel = { it.name },
                                 onSelect = {
                                     intoId = it.id

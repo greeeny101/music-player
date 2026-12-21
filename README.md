@@ -1,0 +1,170 @@
+# MusicPlayer
+
+A music app for the bar's tablet. It plays an endless mix of the music on the tablet and lets you choose how much of each decade you hear. Staff can add requests from the tablet, from YouTube or from their own phones.
+
+This guide covers everyday use. You don't need to know anything technical to follow it.
+
+![Now Playing: the song, Up Next, and a slider for each decade](docs/images/now-playing.png)
+
+---
+
+## The screens
+
+Along the top of the app:
+
+- **Now Playing**: what's playing, what's next, and the mix controls. This is the main screen.
+- **Library**: every song on the tablet.
+- **Playlists**: saved lists of songs.
+- **YouTube**: search YouTube, paste links, and connect phones.
+- **⚙ Settings**: owner settings (needs the PIN).
+- **🔒**: some things need the owner's PIN (see "The owner PIN" below).
+
+---
+
+## Everyday use
+
+### Start the music
+Open MusicPlayer and press **Play**. It carries on from where it was last time.
+
+### Choose the mood: the decade sliders
+Under the player there's a slider for each decade (50s, 60s, 70s and so on).
+- **Push a slider up** to hear more of that decade, and **down** for less.
+- **All the way down** means that decade won't play.
+- Up Next changes as soon as you let go.
+
+**Genres** (beside the sliders) lets you skip a style of music, for example "No Hip-Hop tonight".
+
+### Save a favourite mix
+Set the sliders how you like them, then tap the **💾 save icon** beside the mix name and give it a name (for example "Friday night"). Next time, pick it from the list beside **MIX**.
+
+### Play from everything, or from playlists
+**Source** (top of the right-hand side) chooses where the music comes from:
+- **Everything**: all the songs on the tablet.
+- **Playlists**: tick one or more playlists.
+
+### Up Next
+The right-hand side shows the next songs.
+- **✕** takes a song off the list.
+- **Drag the ≡ handle** to move a song up or down.
+- **R** marks a request.
+- **Reshuffle** picks new random songs (requests stay put).
+
+### Too loud or too quiet?
+- **VOLUME** (the slider at the right of the mix) is the main volume.
+- **This song − / +** changes just the song that's playing. The next song goes back to normal.
+- **EQ** adjusts bass and treble for this song.
+- **Remember for this song** keeps your change for every time that song plays.
+
+The app evens out loud and quiet songs by itself, so you shouldn't need these often.
+
+![This song: volume and bass/treble for the song that's playing](docs/images/this-song.png)
+
+---
+
+## Requests
+
+### A song that's on the tablet
+Go to **Library** and find the song (type in **Search library**, or tap a heading such as Artist to sort). Tap **⋮** at the end of its row, or tick it, and choose:
+- **Play now**: plays it straight away.
+- **Play next**: puts it at the top of Up Next.
+- **Add to queue**: puts it at the bottom of Up Next.
+
+You can tick several songs at once.
+
+![Library: every song on the tablet](docs/images/library.png)
+
+### A song from YouTube
+Go to **YouTube**, type the song name and tap **Search**, or paste a YouTube link. Then choose **Play now**, **Next** or **Queue**.
+- If the song is already on the tablet, the app asks which one to play. The tablet's copy usually sounds better.
+- YouTube allows about **100 searches a day**. Pasting a link doesn't use any.
+- The video only plays while MusicPlayer is open on the tablet's screen (YouTube's rule).
+
+![YouTube: search, paste a link, or replay a recent request](docs/images/youtube.png)
+
+### Number one on a date
+Someone's birthday? On the **YouTube** screen, tap **Number 1s** and type a date. It shows the UK number one that week, and the weeks either side.
+
+---
+
+## Using your phone as a remote
+
+Staff can add requests and skip songs from their own phone, with nothing to install.
+
+1. On the tablet, go to **YouTube** and tap **Phone link**. A QR code appears.
+2. Scan it with the phone's camera. The phone must be on the **bar's Wi-Fi**.
+3. The page opens. Save it to the phone's home screen to find it again easily.
+
+From the phone you can search, paste YouTube links, pick songs from the tablet, use Back / Play-Pause / Skip, and move songs up in Up Next.
+
+<img src="docs/images/phone-page.png" alt="The phone page" width="300">
+
+
+If a phone gets lost or someone leaves, tap **New code** (needs the PIN). Every phone then has to scan the new QR code.
+
+---
+
+## Putting music on the tablet
+
+Copy music into the tablet's **Music** folder, using a USB cable from a computer or an SD card. Then, in **Library**, tap **⟳** (beside Search library) to look for new songs.
+
+**A suggested layout:**
+
+```
+Music/
+├─ Library/          ← most of your music, in any folders you like
+├─ Playlists/        ← one folder per playlist (see below)
+│  ├─ Christmas/
+│  └─ Football/
+└─ …
+```
+
+- **From version 0.6:** each folder inside **Music/Playlists** becomes a playlist by itself, named after the folder. Songs you add to that folder later join the playlist.
+- Use the same layout on an SD card. A folder with the same name on the tablet and the card makes one playlist.
+
+### Wrong decade or genre?
+In **Library**, tick the songs, then **Set decade / genre**. **Fix song info** (top right of Library) lists songs the app wasn't sure about. Your music files are never changed. The fixes are only kept in the app.
+
+### Hide or delete songs
+- **Hide from mix**: the song stays on the tablet but won't come up at random.
+- **Delete**: removes the file from the tablet (needs the PIN).
+
+---
+
+## Playlists
+
+- **+ New** makes an empty playlist. In **Library**, tick songs and choose **Add to playlist**.
+- **Play** plays it in order, and **Shuffle** plays it in a random order. The decade sliders still apply.
+- **Merge** combines two or more playlists into one.
+
+*Coming in version 0.6:* opening a playlist to see and change its songs; Christmas and football playlists that stay out of the everyday mix; importing playlists from VLC and from YouTube.
+
+---
+
+## The owner PIN
+
+Staff can do everything they need without it. The PIN is only asked for things that are hard to undo:
+- deleting songs or playlists
+- Settings
+- the YouTube key
+- changing or deleting saved mixes
+- making a new phone code
+
+Once entered, it stays unlocked for 5 minutes. Tap **🔒 › Lock now** to lock it straight away.
+
+**The PIN starts as 0000. Change it in Settings › Change PIN** on day one.
+
+---
+
+## Getting the app
+
+MusicPlayer is for Android tablets (Android 10 or newer) and is designed to be used sideways (landscape). It's free, with no adverts or tracking. Ready-to-install versions will be on this page's **Releases** section once the app is finished.
+
+---
+
+## If something goes wrong
+
+- **No sound:** check the tablet's own volume and the **VOLUME** slider, and that the speaker is connected.
+- **A YouTube song won't play:** check the Wi-Fi. The app skips it after a few seconds and carries on.
+- **New songs don't show up:** Library › **⟳**.
+- **Phone page won't open:** the phone must be on the bar's Wi-Fi, not mobile data. If the tablet's address has changed, scan the QR code again. A VPN on the phone can also block it.
+- **Anything else:** close MusicPlayer and open it again. It carries on where it left off.

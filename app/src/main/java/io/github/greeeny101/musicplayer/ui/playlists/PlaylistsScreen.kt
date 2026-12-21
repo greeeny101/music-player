@@ -1,11 +1,15 @@
 package io.github.greeeny101.musicplayer.ui.playlists
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
@@ -22,6 +26,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.greeeny101.musicplayer.model.Playlist
+import io.github.greeeny101.musicplayer.playlists.PlaylistRules
+import java.time.LocalDate
 import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.components.ArtworkTile
 import io.github.greeeny101.musicplayer.ui.components.LockedLabel
@@ -40,7 +46,14 @@ fun PlaylistsScreen(vm: AppViewModel) {
     var showMerge by remember { mutableStateOf(false) }
     var mergePlaylistId by remember { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf<Playlist?>(null) }
+    var keepingOut by remember { mutableStateOf<Playlist?>(null) }
     val locked = !vm.isUnlocked
+
+    keepingOut?.let { playlist -> KeepOutDialog(vm, playlist, onDismiss = { keepingOut = null }) }
+    vm.playlists.find { it.id == vm.openedPlaylistId }?.let { opened ->
+        PlaylistDetail(vm, opened)
+        return
+    }
 
     Column(
         Modifier
@@ -69,7 +82,7 @@ fun PlaylistsScreen(vm: AppViewModel) {
                 }
             }) { LockedLabel(Icons.AutoMirrored.Filled.Send, "Send / receive", locked = locked) }
         }
-        TestVersionNote("Test version: playlists are saved on this tablet. Importing and sending are still pretend.")
+        TestVersionNote("Test version: tap a playlist to open it. Importing and sending are still pretend.")
         Panel(
             Modifier
                 .weight(1f)
@@ -95,6 +108,8 @@ fun PlaylistsScreen(vm: AppViewModel) {
                             showMerge = true
                         },
                         onRename = { renaming = playlist },
+                        onOpen = { vm.openPlaylist(playlist.id) },
+                        onKeepOut = { vm.requirePin("Keep \"${playlist.name}\" out of Everything") { keepingOut = playlist } },
                         onDelete = { vm.deletePlaylist(playlist.id) },
                     )
                     HorizontalDivider()
@@ -149,6 +164,8 @@ private fun PlaylistRow(
     onSend: () -> Unit,
     onMerge: () -> Unit,
     onRename: () -> Unit,
+    onOpen: () -> Unit,
+    onKeepOut: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -156,11 +173,16 @@ private fun PlaylistRow(
         Modifier
             .fillMaxWidth()
             .height(76.dp)
+            .clickable(onClickLabel = "Open ${playlist.name}", onClick = onOpen)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        ArtworkTile(seed = playlist.name, modifier = Modifier.size(52.dp))
+        ArtworkTile(
+            seed = playlist.name,
+            modifier = Modifier.size(52.dp),
+            icon = if (playlist.isFolder) Icons.Filled.Folder else Icons.Filled.MusicNote,
+        )
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -195,6 +217,12 @@ private fun PlaylistRow(
                     onClick = { open = false; onMerge() },
                 )
                 DropdownMenuItem(
+                    text = {
+                        LockedLabel(Icons.Filled.Block, if (playlist.keptOut) "Kept out of Everything…" else "Keep out of Everything…", locked)
+                    },
+                    onClick = { open = false; onKeepOut() },
+                )
+                DropdownMenuItem(
                     text = { LockedLabel(Icons.Filled.Edit, "Rename", locked = false) },
                     onClick = { open = false; onRename() },
                 )
@@ -207,12 +235,27 @@ private fun PlaylistRow(
     }
 }
 
-private fun playlistSubtitle(playlist: Playlist): String {
+/** "24 songs · from a folder · kept out of Everything, joins it 1 Dec to 31 Dec". */
+internal fun playlistSubtitle(playlist: Playlist): String {
     val total = playlist.trackIds.size + playlist.youTubeCount
     val parts = mutableListOf(if (total == 1) "1 song" else "$total songs")
     if (playlist.youTubeCount > 0) parts += "${playlist.youTubeCount} from YouTube"
+    if (playlist.isFolder) parts += "from a folder"
     if (playlist.receivedFrom != null) parts += "received from ${playlist.receivedFrom} on ${playlist.receivedOn}"
+    if (playlist.keptOut) parts += keptOutText(playlist)
     return parts.joinToString(" · ")
+}
+
+private fun keptOutText(playlist: Playlist): String {
+    val from = playlist.joinFrom
+    val to = playlist.joinTo
+    if (from == null || to == null) return "kept out of Everything"
+    val dates = "${PlaylistRules.dayLabel(from)} to ${PlaylistRules.dayLabel(to)}"
+    return if (PlaylistRules.inDates(from, to, PlaylistRules.dayOf(LocalDate.now()))) {
+        "in Everything until ${PlaylistRules.dayLabel(to)}"
+    } else {
+        "kept out of Everything, joins it $dates"
+    }
 }
 
 @Composable

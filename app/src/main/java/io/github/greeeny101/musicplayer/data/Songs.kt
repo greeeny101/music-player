@@ -134,6 +134,7 @@ fun SongEntity.toTrack(): Track {
         loudnessMeasured = loudnessCheckedAt != null,
         savedSound = savedTrimDb?.let { SavedSound(it, decodeEq(savedEq)) },
         addedAt = dateAdded * 1000,
+        fileName = fileName,
     )
 }
 
@@ -229,12 +230,14 @@ abstract class SongDao {
         PresetEntity::class,
         SongListEntry::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5),
         // 6: songs.dateAdded (the Library's Added column); filled in by the scan at the next start.
         AutoMigration(from = 5, to = 6),
+        // 7 (step 6a): playlists kept out of Everything (with dates), and folder playlists.
+        AutoMigration(from = 6, to = 7),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {

@@ -283,6 +283,94 @@ Version **0.5.0** (versionCode 5). Built in four steps, each tried on the virtua
 - **Phone page:** `remote/PhoneServer` (Ktor CIO on port 8765, only while the app is open). Pages come from `assets/phone/`. The secret is a random code in DataStore; the QR link carries it once, then a cookie remembers it. It has `GET /api/now` and `POST /api/link` (which goes through the same link check and Play now / Next / Queue as the tablet).
 - No database change is expected (recent requests and the secret go in DataStore).
 
+## Phase 6 in detail (planned 2026-12-21)
+
+Version **0.6.0**, **database 7 onwards (one version per step that changes it)**. **6e is postponed** (2026-12-21: the owner will come back to it after the remaining phases; see Parked). Built in steps, each tried on the virtual tablet before the next. Before testing, the newer song list (`Combined_Playlist.json`, 3,528 entries) replaced `playlist.json`, and each tablet re-imports it once after installing 0.6.0 (the list gains a column).
+
+- **6a: Playlists you can open and change.** Open a playlist; remove, drag, play and add songs. "Keep out of Everything" with optional dates. Folders in `Music/Playlists/` become playlists.
+- **6b: The song list as a playlist, and YouTube songs in playlists.** Entries that aren't tablet songs can be stored and played. The mix can pick them, with the off-screen rule and the search cap.
+- **6c: VLC import** (.m3u, .m3u8, .xspf), tested with made-up files until the owner has real ones, **plus CSV and text files** (proposed 2026-12-21: Amazon Music only exports those; columns to be checked against the owner's file).
+- **6d: YouTube playlist import** (Public and Unlisted, with the key), with the update check.
+- **6e: Google sign-in** for the bar owner's Private playlists.
+
+### What was decided
+
+| Topic | Decision |
+|---|---|
+| Opening a playlist | Tap its row: the playlist **fills the Playlists screen** (← goes back), with Play, Shuffle and **+ Add songs**. Each row shows where it plays from: **Tablet**, **YouTube** or **Not found yet**. Rows have a **≡ drag handle** (the Up Next code) and a ⋮ menu: Play now, Play next, Add to queue, Remove from playlist. Ticking several songs gives Remove. |
+| Add songs | A searchable list of tablet songs to tick. The Library's "Add to playlist" works as before. |
+| Song list as a playlist | **"Song list"** is in Source like any playlist: faders, genres and no-repeat apply. A song plays the **tablet's copy if there is one, otherwise its YouTube video**. It's **read-only**: open, play and search it, but it changes only by re-importing the list, and it can't be renamed or deleted. **Mix segments** play just their part. The **3 whole-video mixes never come up at random**; they can be played from the opened list by hand. |
+| YouTube songs in a mix | A random or playlist YouTube song that comes up **while MusicPlayer isn't on screen is skipped for a tablet song** and kept for later. Requests still wait, as in phase 5. |
+| Where an entry plays from | Checked each time it comes up. **(1)** a tablet song: by its id, or by artist and title (`SongMatch`), so **a song copied onto the tablet later plays from the tablet**. **(2)** a known video: the song list's, the YouTube playlist's, or one found before. **(3)** a **YouTube search at its turn, at most 20 a day** (80 stay for staff and phones). The video found is saved to the entry, so each song is searched only once. Over the cap, it's skipped until tomorrow. |
+| Decades of YouTube entries | From the song list when it has the song. Otherwise the online year lookup, the same rule as tablet songs with no decade (2026-12-18). Failing that, **No year**. |
+| Keep out of Everything | ⋮ › **Keep out of Everything** (**owner PIN**), e.g. Christmas or football teams. Its songs only play when that playlist is the source, or when requested, **even if they're also in a normal playlist**. An optional **"Joins Everything from … to …"** date range (day and month, may cross New Year, e.g. 15 Dec–6 Jan). The row shows *KEPT OUT OF EVERYTHING* or *IN EVERYTHING UNTIL 6 JAN*. |
+| Folder structure | **`Music/Playlists/`** holds playlist folders: **each folder inside it becomes a playlist by itself** (📁), named after the folder, with a note "New playlist from folder: Christmas (24 songs)". Subfolders inside a playlist folder count as part of it. Everything else in `Music/` is normal library music; SoulSync's music is suggested to go in `Music/Library/`. **The same layout on an SD card**: a folder with the same name on the tablet and the card is one playlist. A folder playlist **gains songs copied into the folder later** and loses songs deleted from it; songs can't be added to it by hand. Deleting it in the app (PIN) leaves the files, and the folder isn't made into a playlist again. Its songs are also in Everything unless it's kept out. Songs already on the tablet are put in playlists in the app, not copied twice. |
+| VLC import | **Import VLC file** opens Android's file picker. It reads .m3u, .m3u8 (#EXTINF titles) and .xspf (location, title, creator), and matches by **path, then file name, then artist and title**. Unmatched entries keep their artist and title, and fall back to the song list's video, then a search at their turn. A summary follows: "118 on the tablet, 4 from your song list's videos, 2 to find on YouTube". |
+| YouTube import | Paste a playlist link (the Import YouTube link button, the YouTube screen's search box, or Paste link). It **makes a tablet copy**: playlistItems.list (1 unit per 50 songs, from the 10,000 a day, **not** the 100 searches), plus videos.list for lengths and whether each video can play in other apps. Videos that can't are listed and left out. Songs on the tablet play the tablet's copy. Artist and title come from "Artist - Title" or the channel (`TabletMatch`). |
+| Updates from YouTube | The tablet checks each imported YouTube playlist **about once a day while online**, comparing the list of videos. **"Update from YouTube (3 new, 1 removed)" appears only when it has really changed**. Tapping it adds the new songs at the end and removes the removed ones. Songs edited on the tablet stay as they are. |
+| Private playlists | The **bar owner signs in with Google** on the tablet (Settings › YouTube account, PIN; Sign out there too). The sign-in is used **only to read playlists**. Public and Unlisted playlists don't need it. A Private link pasted without a sign-in says so and points to Settings. |
+| Libraries | **`play-services-auth`** (Google's sign-in; approved 2026-12-21). Nothing else new: parsing uses `XmlPullParser` (built in) and plain text. |
+
+### Mockups
+
+**Playlists** (folder offer, kept-out playlists, update waiting)
+```
+┌ Playlists                 [+ New] [Merge] [Import VLC file] [Import YouTube link] [Send] ┐
+│ ⓘ New playlist from folder: Christmas (24 songs)                                  [OK]   │
+│──────────────────────────────────────────────────────────────────────────────────────────│
+│ 📁 Christmas       24 songs · KEPT OUT · IN EVERYTHING 1 DEC–31 DEC      [▶] [🔀]  ⋮     │
+│ ▶ City songs       18 songs · 6 from YouTube · KEPT OUT OF EVERYTHING     [▶] [🔀]  ⋮     │
+│ Friday night       124 songs · 3 from YouTube                             [▶] [🔀]  ⋮     │
+│ ▶ Owner's 90s      212 songs · from YouTube   [Update from YouTube: 3 new, 1 removed] ⋮  │
+│ ★ Song list        3,528 songs · read-only                                [▶] [🔀]  ⋮     │
+└──────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+**An opened playlist**
+```
+← Friday night   124 songs · 3 YouTube · 1 not found yet    [▶ Play] [🔀 Shuffle] [+ Add songs]
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│ ≡ ☐  1 Africa           Toto            1982   Tablet          ⋮ │
+│ ≡ ☐  2 Mr Brightside    The Killers     2004   ▶ YouTube       ⋮ │
+│ ≡ ☐  3 Faith            George Michael  1987   Tablet          ⋮ │
+│ ≡ ☐  4 Kids             Kylie           2000   Not found yet   ⋮ │
+└──────────────────────────────────────────────────────────────────────────────────┘
+  ⋮ : Play now · Play next · Add to queue · Remove from playlist
+```
+
+**Keep out of Everything** (PIN)
+```
+┌ Christmas ─────────────────────────────────────────── ✕ ┐
+│ ☑ Keep out of Everything                                │
+│   Its songs only play when Christmas is chosen,         │
+│   or when someone requests them.                        │
+│ ☑ Join Everything from [ 1 Dec ▾] to [31 Dec ▾]          │
+│                                             [ Save ]    │
+└─────────────────────────────────────────────────────────┘
+```
+
+**After an import**
+```
+┌ Imported "Friday night.m3u" ─────────────────────────── ✕ ┐
+│ 118 songs on this tablet                                   │
+│   4 from your song list's YouTube videos                   │
+│   2 to find on YouTube when they come up (max 20 a day)    │
+│ [Open playlist]                                  [Done]    │
+└────────────────────────────────────────────────────────────┘
+```
+
+### How it's built
+
+- **Database 7** (auto-migration, tried over 6 on the virtual tablet):
+  - `playlists` gains `keptOut`, `joinFrom` and `joinTo` (month × 100 + day, may wrap), `folder` (relative path, for folder playlists), `youTubeListId`, and `youTubeChange` (the waiting "3 new, 1 removed", with the video ids last seen).
+  - `playlist_songs` gains nullable `title`, `artist`, `videoId`, `startSec`, `endSec` and `path`, for entries that aren't tablet songs. `songId` stays: a tablet song's id, `yt:…` for a video, or `find:…` for one not found yet.
+  - `song_list` gains `kind` (video / mix_segment / whole_video).
+  - Folders whose playlist was deleted go in DataStore, so they aren't made again.
+- `playlists/`: `M3uParser`, `XspfParser`, `PlaylistMatcher` (path → file name → artist and title) and `EntryResolver` (tablet → video → capped search), all unit-tested. `FolderPlaylists` (which `Music/Playlists/` folders make or update playlists, on any storage), unit-tested with `ScanPlan`-style lists. `YouTubePlaylists` (playlistItems.list and videos.list, and the change check).
+- `QueueController.pool()` takes YouTube entries as well as tablet songs (today it keeps only songs with a file). Kept-out songs are taken out of Everything unless it's within their dates. When a YouTube entry would start while the app isn't on screen, it's put back and a tablet song plays instead.
+- **6e sign-in:** Android's `AuthorizationClient` (play-services-auth) with the read-only YouTube scope. **One-time setup with the owner** in the same Google Cloud project as the key: an OAuth consent screen, set to *In production* so sign-ins don't run out weekly (to check during setup), and Android OAuth clients for the release key's and the debug key's fingerprints. The owner's Google account needs to be on the tablet, or added at sign-in. The token is never logged or shown.
+- Tests: the parsers with real-world oddities (BOM, Windows paths, `file://` and %20, relative paths, #EXTINF without artist), matching, resolution order and the 20-a-day cap, folder offers, kept-out dates across New Year.
+
 ## Parked, for later phases
 
 Noted while starting phase 5 (moved here from the phase 5 handoff note, 2026-12-20):
@@ -292,6 +380,7 @@ Noted while starting phase 5 (moved here from the phase 5 handoff note, 2026-12-
 - **ReplayGain tags:** decided against on 2026-12-20 (CLAUDE.md, Decisions log).
 - **FLAC:** not tested yet; ask the owner for a couple of SoulSync files at some point.
 - **Phase 9** (song list from GitHub) and **importing from SoulSync over Wi-Fi** overlap. Plan them together.
+- **Step 6e, Google sign-in for Private YouTube playlists** (planned 2026-12-21, postponed the same day): see "Phase 6 in detail". Needs the bar owner's Google account on the tablet and a one-time Google Cloud setup with them. Until then, Private playlists can be made Unlisted to import them.
 
 ## Verification
 

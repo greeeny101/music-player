@@ -204,7 +204,8 @@ fun LibraryScreen(vm: AppViewModel) {
     }
     playlistTarget?.let { ids ->
         ChoosePlaylistDialog(
-            playlists = vm.playlists,
+            // A folder playlist's songs come from its folder, so songs can't be added to it here.
+            playlists = vm.playlists.filterNot { it.isFolder },
             onChoose = {
                 vm.addToPlaylist(ids, it.id)
                 vm.clearSelection()
