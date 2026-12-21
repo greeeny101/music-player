@@ -868,6 +868,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     lists.size == 1 -> choosePlaylistToImport(lists.single())
                     else -> importPick = ImportPick(fileName, lists)
                 }
+            } catch (e: PlaylistFiles.NotAPlaylist) {
+                message = e.message
             } catch (e: Exception) {
                 message = "Couldn't read that playlist file (${e.message ?: "unknown problem"})"
             }

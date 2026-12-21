@@ -36,9 +36,21 @@ object PlaylistFiles {
 
     data class Imported(val name: String, val songs: List<Song>)
 
-    enum class Kind { M3U, XSPF, CSV, TEXT }
+    /**
+     * [GUESSED_TEXT]: a file whose name doesn't say what it is, read as text only if it looks like a song list.
+     * [SONG_LIST]: the owner's song list (JSON), which is imported in Fix song info, not here. [NOT_TEXT]: a picture,
+     * a music file or similar, picked by mistake.
+     */
+    enum class Kind { M3U, XSPF, CSV, TEXT, GUESSED_TEXT, SONG_LIST, NOT_TEXT }
 
-    /** The playlists in a file (several only for a CSV); empty if it has no songs. */
+    /** A file that isn't a playlist; [message] says what it is, for staff. */
+    class NotAPlaylist(message: String) : Exception(message)
+
+    /**
+     * The playlists in a file (several only for a CSV); empty if it has no songs.
+     * @throws NotAPlaylist for the song list (JSON), files that aren't text, and unknown files that don't look like
+     *   one song a line (the song list read as text made a playlist of 65,000 lines, found 2026-12-21).
+     */
     fun read(fileName: String, text: String): List<Imported> {
         val clean = text.removePrefix("\uFEFF")
         val name = fileName.substringBeforeLast('.').ifBlank { fileName }.trim().ifEmpty { "Imported playlist" }
@@ -47,25 +59,51 @@ object PlaylistFiles {
             Kind.XSPF -> listOf(readXspf(name, clean))
             Kind.CSV -> readCsv(name, clean)
             Kind.TEXT -> listOf(readText(name, clean))
+            Kind.GUESSED_TEXT -> {
+                if (!looksLikeSongs(clean)) throw NotAPlaylist("\"$fileName\" doesn't look like a playlist")
+                listOf(readText(name, clean))
+            }
+            Kind.SONG_LIST -> throw NotAPlaylist(
+                "\"$fileName\" is a song list, not a playlist. Import it in Library › Fix song info › Import song info",
+            )
+            Kind.NOT_TEXT -> throw NotAPlaylist("\"$fileName\" isn't a playlist file")
         }
         return playlists.filter { it.songs.isNotEmpty() }
     }
 
     fun kindOf(fileName: String, text: String): Kind {
-        when (fileName.substringAfterLast('.', "").lowercase()) {
+        val start = text.trimStart().take(200)
+        val extension = fileName.substringAfterLast('.', "").lowercase()
+        if (extension == "json" || start.startsWith("{") || start.startsWith("[")) return Kind.SONG_LIST
+        if (isBinary(text)) return Kind.NOT_TEXT
+        when (extension) {
             "m3u", "m3u8" -> return Kind.M3U
             "xspf", "xml" -> return Kind.XSPF
             "csv" -> return Kind.CSV
             "txt" -> return Kind.TEXT
         }
-        val start = text.trimStart().take(200)
         val firstLine = start.lineSequence().firstOrNull().orEmpty()
         return when {
             start.startsWith("<?xml") || start.startsWith("<playlist") -> Kind.XSPF
             start.startsWith("#EXTM3U") -> Kind.M3U
             ',' in firstLine && firstLine.contains("artist", ignoreCase = true) -> Kind.CSV
-            else -> Kind.TEXT
+            else -> Kind.GUESSED_TEXT
         }
+    }
+
+    /** A music file, picture or similar decoded as text: nul characters, or many characters that weren't text. */
+    private fun isBinary(text: String): Boolean {
+        val sample = text.take(4096)
+        if (sample.isEmpty()) return false
+        if ('\u0000' in sample) return true
+        return sample.count { it == '\uFFFD' } * 20 > sample.length
+    }
+
+    /** At least half the lines (other than blank lines and # notes) are "Artist - Title". */
+    private fun looksLikeSongs(text: String): Boolean {
+        val lines = text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toList()
+        if (lines.isEmpty()) return true
+        return lines.count { splitDash(it) != null } * 2 >= lines.size
     }
 
     // ------------------------------------------------------------------ VLC .m3u / .m3u8

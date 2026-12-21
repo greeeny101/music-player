@@ -4,6 +4,7 @@ import io.github.greeeny101.musicplayer.model.YouTubeVideo
 import io.github.greeeny101.musicplayer.playlists.PlaylistFiles.Kind
 import io.github.greeeny101.musicplayer.playlists.PlaylistFiles.Song
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -168,7 +169,36 @@ class PlaylistFilesTest {
         assertEquals(Kind.XSPF, PlaylistFiles.kindOf("download", "<?xml version=\"1.0\"?><playlist/>"))
         assertEquals(Kind.M3U, PlaylistFiles.kindOf("download", "#EXTM3U\n"))
         assertEquals(Kind.CSV, PlaylistFiles.kindOf("download", "Track name,Artist name\n"))
-        assertEquals(Kind.TEXT, PlaylistFiles.kindOf("download", "Toto - Africa\n"))
+        assertEquals(Kind.GUESSED_TEXT, PlaylistFiles.kindOf("download", "Toto - Africa\n"))
+        assertEquals(Kind.TEXT, PlaylistFiles.kindOf("list.txt", "Just a title\n"))
+    }
+
+    @Test
+    fun `the song list is refused, pointing to Fix song info`() {
+        val json = "{\n  \"songs\": [\n    {\n      \"artist\": \"a-ha\",\n      \"song\": \"Take on Me\"\n    }\n  ]\n}\n"
+        assertEquals(Kind.SONG_LIST, PlaylistFiles.kindOf("song-list-2026-12-21.json", json))
+        assertEquals(Kind.SONG_LIST, PlaylistFiles.kindOf("download", json))
+        val e = assertThrows(PlaylistFiles.NotAPlaylist::class.java) { PlaylistFiles.read("playlist.json", json) }
+        assertTrue(e.message!!.contains("Import song info"))
+    }
+
+    @Test
+    fun `an unknown file is read as songs only when most lines are Artist - Title`() {
+        val songs = PlaylistFiles.read("songs.list", "Toto - Africa\nA-ha - Take on Me\nJust a title\n").single().songs
+        assertEquals(3, songs.size)
+        assertThrows(PlaylistFiles.NotAPlaylist::class.java) {
+            PlaylistFiles.read("notes.md", "# Shopping\nmilk\neggs\nbread - wholemeal\ncheese\n")
+        }
+        // A .txt is read as asked, titles only or not.
+        assertEquals(2, PlaylistFiles.read("titles.txt", "Africa\nTake on Me\n").single().songs.size)
+    }
+
+    @Test
+    fun `a music file or picture picked by mistake is refused`() {
+        val mp3 = "ID3\u0004\u0000\u0000\u0000\u0000\u0000#TSSE\u0000\u0000\u0000\u000f"
+        assertEquals(Kind.NOT_TEXT, PlaylistFiles.kindOf("song.mp3", mp3))
+        assertThrows(PlaylistFiles.NotAPlaylist::class.java) { PlaylistFiles.read("song.mp3", mp3) }
+        assertThrows(PlaylistFiles.NotAPlaylist::class.java) { PlaylistFiles.read("photo.jpg", "\uFFFD\uFFFD\uFFFDJFIF\uFFFD\uFFFD") }
     }
 
     @Test

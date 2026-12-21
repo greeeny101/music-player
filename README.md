@@ -145,6 +145,7 @@ In **Library**, tick the songs, then **Set decade / genre**. **Fix song info** (
    - **VLC**: save the playlist (.m3u or .xspf).
    - **Amazon Music, Spotify and others**: use the free **Tune My Music** website to save it as a CSV file.
    - Or a plain text file (.txt) with one song a line, like `Toto - Africa`.
+   - Your **song list** (`playlist.json`) isn't a playlist file: import it in **Library › Fix song info › Import song info**, and it appears in Playlists as **Song list** by itself.
 2. In **Playlists**, tap **Import playlist file** and choose the file. If it holds several playlists, pick one.
 3. If a playlist with that name is already on the tablet, choose **Replace** (new songs, same name and settings) or **Keep both**.
 
