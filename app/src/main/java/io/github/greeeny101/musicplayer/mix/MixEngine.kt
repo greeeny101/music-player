@@ -4,6 +4,7 @@ import io.github.greeeny101.musicplayer.library.SongMatch
 import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.MixSettings
 import io.github.greeeny101.musicplayer.model.Track
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 
 /**
@@ -69,10 +70,16 @@ class MixEngine(private val random: Random = Random.Default) {
          * The main artist, for keeping artists apart: "Mike Oldfield feat Bonnie Tyler" counts as Mike Oldfield.
          * Null for songs with no artist, which are never held back.
          */
-        fun artistKey(artist: String): String? {
-            if (artist.isBlank() || artist.equals("Unknown artist", ignoreCase = true)) return null
-            return SongMatch.norm(SongMatch.mainArtist(artist)).ifEmpty { null }
-        }
+        fun artistKey(artist: String): String? =
+            artistKeys.getOrPut(artist) {
+                if (artist.isBlank() || artist.equals("Unknown artist", ignoreCase = true)) "" else SongMatch.norm(SongMatch.mainArtist(artist))
+            }.ifEmpty { null }
+
+        /**
+         * Worked out once per artist name: tidying a name is slow, and each pick checks every song in the pool
+         * (picking 10 songs from the 3,500-song list took about 2 s on the bar tablet). "" stands for none.
+         */
+        private val artistKeys = ConcurrentHashMap<String, String>()
 
         /** Every decade, with the given faders and the rest at Off. */
         fun faders(vararg values: Pair<Decade, Int>): Map<Decade, Int> = Decade.entries.associateWith { 0 } + values

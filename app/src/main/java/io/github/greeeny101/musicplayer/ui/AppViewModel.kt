@@ -433,6 +433,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun chooseSource(newSource: PlaySource, announce: Boolean = true) {
+        applyTicks?.cancel()
+        tickedSource = null
         queue.setSource(newSource)
         if (announce) message = "Playing from ${sourceName(newSource)}"
     }
@@ -442,13 +444,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * everything. No message, because the menu is still open and Up Next shows the change.
      */
     fun toggleSourcePlaylist(id: String) {
-        val current = source as? PlaySource.FromPlaylists
+        val current = shownSource as? PlaySource.FromPlaylists
         val ids = current?.playlistIds.orEmpty().let { if (id in it) it - id else it + id }
         val next = if (ids.isEmpty()) PlaySource.Everything else PlaySource.FromPlaylists(ids, current?.shuffle ?: true)
-        chooseSource(next, announce = false)
+        // The tick shows straight away; Up Next is rebuilt just after, once for several quick taps.
+        tickedSource = next
+        applyTicks?.cancel()
+        applyTicks = viewModelScope.launch {
+            delay(TICK_DELAY_MS)
+            queue.setSource(next)
+            tickedSource = null
+        }
     }
 
-    fun isSourcePlaylist(id: String): Boolean = (source as? PlaySource.FromPlaylists)?.playlistIds?.contains(id) == true
+    /** The source as ticked in the Source dialog, which may be a moment ahead of Up Next. */
+    val shownSource: PlaySource get() = tickedSource ?: source
+
+    private var tickedSource by mutableStateOf<PlaySource?>(null)
+    private var applyTicks: Job? = null
+
+    fun isSourcePlaylist(id: String): Boolean = (shownSource as? PlaySource.FromPlaylists)?.playlistIds?.contains(id) == true
 
     /** "everything", "Friday night" or "2 playlists: Friday night, Soul & Motown" (count first, in case the names get cut off). */
     fun sourceName(s: PlaySource = source): String = when (s) {
@@ -1078,6 +1093,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        /** Long enough for the tick to be drawn before Up Next is rebuilt. */
+        private const val TICK_DELAY_MS = 120L
+
         private const val UNLOCK_MILLIS = 5 * 60 * 1000L
 
         val EQ_PRESETS: Map<String, List<Float>> = linkedMapOf(

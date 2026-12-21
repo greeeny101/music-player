@@ -722,7 +722,7 @@ private fun SourceDialog(vm: AppViewModel, onDismiss: () -> Unit) {
             SourceRow(
                 name = "Everything",
                 count = vm.library.count { !it.hidden },
-                selected = vm.source == PlaySource.Everything,
+                selected = vm.shownSource == PlaySource.Everything,
                 isCheckbox = false,
                 onClick = {
                     vm.chooseSource(PlaySource.Everything, announce = false)

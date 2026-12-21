@@ -19,6 +19,7 @@ import io.github.greeeny101.musicplayer.playlists.PlaylistRules
 import io.github.greeeny101.musicplayer.youtube.YouTubeController
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -139,6 +140,14 @@ class QueueController(
                 }
                 refill()
             }
+        }
+        // Tidies every artist name once, in the background, so the first pick from a long playlist doesn't
+        // hold up the screen (MixEngine remembers them).
+        scope.launch(Dispatchers.Default) {
+            playlists.collect { lists -> lists.forEach { list -> list.videos.values.forEach { MixEngine.artistKey(it.artist) } } }
+        }
+        scope.launch(Dispatchers.Default) {
+            songs.filterNotNull().collect { library -> library.forEach { MixEngine.artistKey(it.artist) } }
         }
     }
 
