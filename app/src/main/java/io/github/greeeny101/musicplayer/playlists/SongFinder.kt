@@ -67,6 +67,12 @@ class SongFinder(
         }
     }
 
+    /** A video of an imported YouTube playlist is gone: its songs are looked for again (step 6d). */
+    suspend fun videoGone(videoId: String) {
+        val changed = playlists.videoGone(videoId)
+        if (changed > 0) Log.i(TAG, "Video $videoId gone: $changed playlist songs to find again")
+    }
+
     private companion object {
         const val TAG = "SongFinder"
     }

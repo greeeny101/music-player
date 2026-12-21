@@ -155,7 +155,16 @@ Each song's year (for the decade sliders) also comes from your song list. When y
 
 Songs with neither say **Not found yet**. The app looks each one up on YouTube once, just before its turn, and keeps the video it finds. To leave searches for staff, it uses at most 60 a day for the first 3 days after an import, then 20 a day. A song YouTube doesn't have says **Not on YouTube** and is skipped. If the app picked the wrong video, or found none, tap **⋮** on the song and choose **Choose video…** to pick the right one from YouTube's results.
 
-*Coming in version 0.6:* importing playlists from YouTube.
+### Bring in a YouTube playlist
+1. On YouTube, open the playlist and use **Share › Copy link**. The playlist must be **Public** or **Unlisted** (a Private one can't be read yet: set it to Unlisted).
+2. In **Playlists**, tap **Import YouTube link**, tap **Paste**, then **Import**. Or paste the link into the box on the **YouTube** screen and tap **Import the playlist**. (A link to one video inside a playlist lets you play the video or import the whole playlist.)
+3. The app makes a copy on the tablet with the playlist's name, and says how many songs it has, how many are on this tablet, and any it left out (private, deleted or not allowed in other apps).
+
+Songs already on the tablet play from the tablet; the rest play the playlist's own YouTube videos. Videos over 15 minutes (DJ mixes, whole albums) only play when you choose them. Years come from your song list, or from the video's title, like "(1984)".
+
+About once a day the tablet looks at the playlist on YouTube. If songs were added or removed there, the playlist shows **Update: 3 new, 1 removed**. Tap it to bring the copy up to date: new songs go at the end, songs removed on YouTube are taken out, and your own changes on the tablet (order, songs taken out or added) stay. In an open YouTube playlist, **Check now** looks straight away. Importing the same link again offers to update it too. YouTube's own Mixes, Liked videos and Watch later can't be imported, and none of this uses the day's searches.
+
+If a video stops working later (deleted or made private), the app looks for another upload of the same song at its next turn.
 
 ---
 

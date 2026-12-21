@@ -4,6 +4,7 @@ import io.github.greeeny101.musicplayer.data.Http
 import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.model.YouTubeVideo
 import io.github.greeeny101.musicplayer.model.youTubeTrack
+import io.github.greeeny101.musicplayer.playlists.YouTubePlaylists
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -92,6 +93,101 @@ class YouTubeApi(private val http: Http) {
         }
     }
 
+    sealed interface PlaylistRead {
+        /** [title] is empty when only the videos were asked for. [items] includes videos that can't play here. */
+        data class Found(val title: String, val items: List<YouTubePlaylists.Item>) : PlaylistRead
+
+        /** Deleted, Private, or a mistyped link. */
+        data object NotFound : PlaylistRead
+        data class Refused(val problem: YouTubeText.KeyProblem) : PlaylistRead
+        data object Offline : PlaylistRead
+    }
+
+    /**
+     * Every video of YouTube playlist [listId] (step 6d), from the key's 10,000 units a day, not the 100 searches:
+     * 1 unit per 50 videos. With [details] (importing, updating) also its title (1 unit), and each video's length
+     * and whether it can play here (1 unit per 50): not in another app, or blocked in [country], it's left out.
+     */
+    suspend fun playlist(listId: String, key: String, details: Boolean, country: String?): PlaylistRead = withContext(Dispatchers.IO) {
+        try {
+            var title = ""
+            if (details) {
+                val info = JSONObject(http.getText("$API/playlists?part=snippet&id=${enc(listId)}&key=${enc(key)}"))
+                val first = info.optJSONArray("items")?.optJSONObject(0) ?: return@withContext PlaylistRead.NotFound
+                title = YouTubeText.unescape(first.optJSONObject("snippet")?.optString("title").orEmpty())
+            }
+            val items = mutableListOf<YouTubePlaylists.Item>()
+            var page: String? = null
+            var pages = 0
+            do {
+                val json = JSONObject(
+                    http.getText(
+                        "$API/playlistItems?part=${if (details) "snippet,contentDetails" else "contentDetails"}&maxResults=50" +
+                            "&playlistId=${enc(listId)}&key=${enc(key)}" + (page?.let { "&pageToken=${enc(it)}" } ?: ""),
+                    ),
+                )
+                val list = json.optJSONArray("items")
+                for (i in 0 until (list?.length() ?: 0)) {
+                    val item = list!!.getJSONObject(i)
+                    val id = item.optJSONObject("contentDetails")?.optString("videoId").orEmpty()
+                    if (id.length != 11) continue
+                    val snippet = item.optJSONObject("snippet")
+                    items += YouTubePlaylists.Item(
+                        videoId = id,
+                        title = YouTubeText.unescape(snippet?.optString("title").orEmpty()),
+                        channel = YouTubeText.unescape(snippet?.optString("videoOwnerChannelTitle").orEmpty()),
+                    )
+                }
+                page = json.optString("nextPageToken").ifEmpty { null }
+                pages++
+            } while (page != null && pages < MAX_PLAYLIST_PAGES)
+            if (!details) return@withContext PlaylistRead.Found("", items)
+            // Lengths, and whether each video can still play here (deleted and private videos aren't returned).
+            val info = HashMap<String, YouTubePlaylists.Item>()
+            for (batch in items.map { it.videoId }.distinct().chunked(50)) {
+                val json = JSONObject(http.getText("$API/videos?part=contentDetails,status&id=${batch.joinToString(",")}&key=${enc(key)}"))
+                val list = json.optJSONArray("items")
+                for (i in 0 until (list?.length() ?: 0)) {
+                    val v = list!!.getJSONObject(i)
+                    val content = v.optJSONObject("contentDetails")
+                    val status = v.optJSONObject("status")
+                    val region = content?.optJSONObject("regionRestriction")
+                    val blocked = country != null && region != null && (
+                        region.optJSONArray("blocked")?.let { a -> (0 until a.length()).any { a.optString(it).equals(country, true) } } == true ||
+                            region.optJSONArray("allowed")?.let { a -> (0 until a.length()).none { a.optString(it).equals(country, true) } } == true
+                        )
+                    val state = when {
+                        status?.optString("privacyStatus") == "private" -> YouTubePlaylists.Status.PRIVATE_OR_DELETED
+                        status?.optBoolean("embeddable", true) == false -> YouTubePlaylists.Status.NOT_EMBEDDABLE
+                        blocked -> YouTubePlaylists.Status.BLOCKED_HERE
+                        else -> YouTubePlaylists.Status.OK
+                    }
+                    val id = v.optString("id")
+                    info[id] = YouTubePlaylists.Item(id, "", "", YouTubeText.isoSeconds(content?.optString("duration")), state)
+                }
+            }
+            PlaylistRead.Found(
+                title,
+                items.map { item ->
+                    val more = info[item.videoId]
+                    if (more == null) item.copy(status = YouTubePlaylists.Status.PRIVATE_OR_DELETED) else item.copy(seconds = more.seconds, status = more.status)
+                },
+            )
+        } catch (e: Http.HttpError) {
+            val body = e.body.lowercase()
+            when {
+                e.code == 404 -> PlaylistRead.NotFound
+                // A Private playlist read with a key.
+                e.code == 403 && ("playlistitemsnotaccessible" in body || "\"forbidden\"" in body) -> PlaylistRead.NotFound
+                else -> PlaylistRead.Refused(YouTubeText.keyProblem(e.code, e.body))
+            }
+        } catch (_: IOException) {
+            PlaylistRead.Offline
+        } catch (_: org.json.JSONException) {
+            PlaylistRead.Refused(YouTubeText.KeyProblem.OTHER)
+        }
+    }
+
     /** Tries [key] with the cheapest request there is (1 unit). Null means it works. */
     suspend fun testKey(key: String): String? = withContext(Dispatchers.IO) {
         try {
@@ -132,5 +228,8 @@ class YouTubeApi(private val http: Http) {
 
     private companion object {
         const val API = "https://www.googleapis.com/youtube/v3"
+
+        /** YouTube playlists hold at most 5,000 videos. */
+        const val MAX_PLAYLIST_PAGES = 100
     }
 }

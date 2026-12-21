@@ -7,6 +7,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.foundation.shape.RoundedCornerShape
+import io.github.greeeny101.musicplayer.youtube.YouTubeLinks
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
@@ -88,7 +91,7 @@ fun YouTubeScreen(vm: AppViewModel) {
                     .weight(1f)
                     .focusRequester(focus),
             )
-            Button(onClick = search, enabled = vm.youTubeLink == null && !vm.searching, modifier = Modifier.height(56.dp)) {
+            Button(onClick = search, enabled = vm.youTubeLink == null && vm.youTubePlaylistLink == null && !vm.searching, modifier = Modifier.height(56.dp)) {
                 if (vm.searching) {
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
@@ -129,8 +132,17 @@ fun YouTubeScreen(vm: AppViewModel) {
             padding = 8.dp,
         ) {
             val link = vm.youTubeLink
+            val list = vm.youTubePlaylistLink
             Box(Modifier.weight(1f)) {
-                if (link != null) LinkCard(link, vm.linkCheck, choose) else Lists(vm, choose)
+                when {
+                    link != null -> Column {
+                        // A video inside a playlist: play the video, or import the playlist (decided 2026-12-21).
+                        if (list != null && YouTubeLinks.cannotImport(list) == null) PlaylistBanner(vm, list, withVideo = true)
+                        LinkCard(link, vm.linkCheck, choose)
+                    }
+                    list != null -> PlaylistBanner(vm, list, withVideo = false)
+                    else -> Lists(vm, choose)
+                }
             }
             AllowanceLine(vm)
         }
@@ -274,6 +286,51 @@ private fun TabletOfferDialog(offer: TabletOffer, onAnswer: (Boolean) -> Unit, o
                 Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("$verb the tablet's copy", maxLines = 1)
+            }
+        }
+    }
+}
+
+/** A playlist link (step 6d): Import, or why it can't be imported. With [withVideo], the video is shown below. */
+@Composable
+private fun PlaylistBanner(vm: AppViewModel, listId: String, withVideo: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val problem = YouTubeLinks.cannotImport(listId)
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (withVideo) colors.secondaryContainer else colors.surfaceContainerHigh,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(8.dp),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = null, modifier = Modifier.size(32.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (withVideo) "This video is part of a playlist" else "A YouTube playlist",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    problem ?: if (withVideo) {
+                        "Play the video below, or import the whole playlist onto the tablet."
+                    } else {
+                        "Import it onto the tablet as a playlist. Songs already on the tablet play from here, the rest from YouTube."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            if (problem == null) {
+                Button(onClick = { vm.importYouTubePlaylist(vm.youTubeQuery) }, enabled = !vm.readingYouTubePlaylist, modifier = Modifier.height(52.dp)) {
+                    if (vm.readingYouTubePlaylist) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Importing…", maxLines = 1)
+                    } else {
+                        Text("Import the playlist", maxLines = 1)
+                    }
+                }
             }
         }
     }

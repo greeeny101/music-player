@@ -9,6 +9,7 @@ import io.github.greeeny101.musicplayer.playlists.FolderPlaylists
 import io.github.greeeny101.musicplayer.playlists.PlaylistEntries
 import io.github.greeeny101.musicplayer.playlists.PlaylistMatcher
 import io.github.greeeny101.musicplayer.playlists.PlaylistRules
+import io.github.greeeny101.musicplayer.playlists.YouTubePlaylists
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -67,6 +68,11 @@ class PlaylistRepository(
                 joinTo = p.joinTo,
                 folder = p.folder,
                 isSongList = p.builtIn == PlaylistEntity.SONG_LIST,
+                youTubeListId = p.youTubeListId,
+                youTubeNew = idList(p.youTubeNew).size,
+                youTubeRemoved = idList(p.youTubeRemoved).size,
+                youTubeCheckedAt = p.youTubeCheckedAt,
+                youTubeGone = p.youTubeGone,
             )
             if (p.folder != null) {
                 base.copy(trackIds = byFolder[FolderPlaylists.key(p.folder)]?.trackIds.orEmpty())
@@ -251,6 +257,85 @@ class PlaylistRepository(
         val key = playlistId.toLongOrNull() ?: return
         dao.setChosenVideo(key, savedIds(playlistId, listOf(shownId)).single(), videoId)
     }
+
+    // ------------------------------------------------------------------ YouTube playlists (step 6d)
+
+    /**
+     * Saves an imported YouTube playlist: a new playlist called [name], or new songs for [replaceId] (Replace, or the
+     * same YouTube playlist imported again). [seen] is every video YouTube listed, left-out ones included, so the
+     * daily check only reports real changes. Videos found for songs, and "Not on YouTube" marks, are kept.
+     */
+    suspend fun importYouTube(name: String, listId: String, entries: List<PlaylistEntries.Entry>, seen: List<String>, replaceId: String?): String {
+        val target = replaceId?.toLongOrNull()
+        val id = target ?: dao.insert(PlaylistEntity(name = name, createdAt = System.currentTimeMillis()))
+        val before = if (target != null) dao.entries(target) else emptyList()
+        dao.setEntries(id, PlaylistRules.keepFound(entries.mapIndexed { i, entry -> PlaylistSongEntity.of(entry, id, i) }, before))
+        dao.setYouTubeState(id, listId, seen.distinct().joinToString(","), null, null, System.currentTimeMillis(), gone = false)
+        return id.toString()
+    }
+
+    /** The tablet's copy of YouTube playlist [listId], if it has one. */
+    fun youTubeCopy(listId: String): Playlist? = playlists.value.find { it.youTubeListId == listId }
+
+    /** Imported YouTube playlists (for the daily check). */
+    suspend fun youTubePlaylists(): List<PlaylistEntity> = dao.allPlaylists().filter { !it.removed && it.youTubeListId != null }
+
+    /**
+     * The daily check's result for [p]: [now] is every video YouTube lists now, or null when the playlist is no
+     * longer on YouTube. Only a real change is saved as waiting.
+     */
+    suspend fun saveYouTubeCheck(p: PlaylistEntity, now: List<String>?) {
+        val listId = p.youTubeListId ?: return
+        val seen = p.youTubeSeen.orEmpty()
+        val at = System.currentTimeMillis()
+        if (now == null) {
+            dao.setYouTubeState(p.id, listId, seen, p.youTubeNew, p.youTubeRemoved, at, gone = true)
+            return
+        }
+        val change = YouTubePlaylists.change(idList(seen), now)
+        // Only songs the tablet's copy still has count as removed (not ones left out, or taken out on the tablet).
+        val inCopy = dao.entries(p.id).mapNotNullTo(HashSet()) { YouTubePlaylists.sourceVideo(it) }
+        dao.setYouTubeState(
+            p.id, listId, seen,
+            change.added.joinToString(",").ifEmpty { null },
+            change.removed.filter { it in inCopy }.joinToString(",").ifEmpty { null },
+            at, gone = false,
+        )
+    }
+
+    /**
+     * "Update from YouTube": songs new on YouTube ([added], converted from what YouTube lists [now]) go at the end,
+     * songs whose video was removed there go; the tablet's order and its own edits stay.
+     */
+    suspend fun applyYouTubeUpdate(id: String, added: List<PlaylistEntries.Entry>, now: List<String>): Pair<Int, Int>? {
+        val key = id.toLongOrNull() ?: return null
+        val p = dao.playlist(key) ?: return null
+        val listId = p.youTubeListId ?: return null
+        val change = YouTubePlaylists.change(idList(p.youTubeSeen), now)
+        val rows = dao.entries(key)
+        val after = YouTubePlaylists.applyUpdate(rows, added.filter { it.videoId in change.added }, change.removed)
+        dao.setEntries(key, after)
+        dao.setYouTubeState(key, listId, now.distinct().joinToString(","), null, null, System.currentTimeMillis(), gone = false)
+        val kept = rows.count { YouTubePlaylists.sourceVideo(it) !in change.removed }
+        return (after.size - kept) to (rows.size - kept)
+    }
+
+    /**
+     * A video of an imported YouTube playlist has gone (deleted, made private or blocked since): its songs become
+     * songs to find, keeping their artist and title, so [io.github.greeeny101.musicplayer.playlists.SongFinder]
+     * looks for another upload at their next turn. Returns how many songs changed.
+     */
+    suspend fun videoGone(videoId: String): Int {
+        var changed = 0
+        for (row in dao.youTubeEntriesWithVideo(videoId)) {
+            if (row.title.isNullOrBlank()) continue
+            dao.makeToFind(row.playlistId, row.position, PlaylistMatcher.findId(row.artist, row.title))
+            changed++
+        }
+        return changed
+    }
+
+    private fun idList(text: String?): List<String> = text?.split(',')?.filter { it.isNotBlank() }.orEmpty()
 
     private fun find(id: String): Playlist? = playlists.value.find { it.id == id }
 

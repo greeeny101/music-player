@@ -601,6 +601,12 @@ class QueueController(
         /** Staff see why, with "Open in YouTube"; after a few seconds the next song plays (decided 2026-12-20). */
         override fun onVideoFailed(key: Long, problem: YouTubeController.Problem) {
             val failed = _state.value.current?.takeIf { it.key == key } ?: return
+            // A video of an imported YouTube playlist that has gone since (step 6d): its songs become songs to
+            // find, so another upload is looked for at their next turn.
+            val videoId = failed.track.video?.id
+            if (videoId != null && (problem == YouTubeController.Problem.NOT_FOUND || problem == YouTubeController.Problem.NOT_EMBEDDABLE)) {
+                finder?.let { f -> scope.launch { f.videoGone(videoId) } }
+            }
             errorsInARow++
             if (errorsInARow >= MAX_ERRORS_IN_A_ROW) {
                 errorsInARow = 0

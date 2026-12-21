@@ -50,6 +50,9 @@ import io.github.greeeny101.musicplayer.youtube.YouTubeApi
 import io.github.greeeny101.musicplayer.youtube.TabletMatch
 import io.github.greeeny101.musicplayer.youtube.YouTubeText
 import io.github.greeeny101.musicplayer.youtube.YouTubeLinks
+import io.github.greeeny101.musicplayer.playlists.PlaylistEntries
+import io.github.greeeny101.musicplayer.playlists.YouTubePlaylists
+import io.github.greeeny101.musicplayer.youtube.YouTubePlaylistImport
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -979,11 +982,130 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return (2..999).map { "$name ($it)" }.first { it.lowercase() !in taken }
     }
 
+    // ---------------------------------------------------------------- importing YouTube playlists (step 6d)
+
+    /**
+     * A YouTube playlist read and waiting for an answer: it was imported before ([sameList]: Update it), or its
+     * name is taken by another playlist (Replace or Keep both).
+     */
+    data class YouTubeClash(val ready: YouTubePlaylistImport.Read.Ready, val existing: Playlist, val sameList: Boolean)
+
+    /** What a YouTube import did. */
+    data class YouTubeImportSummary(
+        val name: String,
+        val playlistId: String,
+        val songs: Int,
+        val onTablet: Int,
+        val longVideos: Int,
+        val leftOut: Map<YouTubePlaylists.Status, Int>,
+        val repeats: Int,
+        val replaced: Boolean,
+    )
+
+    var youTubeClash by mutableStateOf<YouTubeClash?>(null)
+        private set
+    var youTubeImportSummary by mutableStateOf<YouTubeImportSummary?>(null)
+        private set
+
+    /** Reading a YouTube playlist (or updating one): buttons show "Importing…". */
+    var readingYouTubePlaylist by mutableStateOf(false)
+        private set
+
+    /** Playlists being updated from YouTube now, by id. */
+    var updatingFromYouTube by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    /** Imports the YouTube playlist in [link]. Returns false if [link] has no playlist in it. */
     fun importYouTubePlaylist(link: String): Boolean {
-        if (!YouTubeLinks.isPlaylist(link)) return false
-        message = "Importing YouTube playlists comes in phase 6"
+        val listId = YouTubeLinks.playlistId(link) ?: return false
+        if (readingYouTubePlaylist) return true
+        readingYouTubePlaylist = true
+        viewModelScope.launch {
+            try {
+                when (val read = container.youTubePlaylists.read(listId)) {
+                    is YouTubePlaylistImport.Read.Failed -> message = read.message
+                    is YouTubePlaylistImport.Read.Ready -> {
+                        val same = container.playlists.youTubeCopy(listId)
+                        val clash = playlists.find { !it.readOnly && it.name.equals(read.title.trim(), ignoreCase = true) }
+                        when {
+                            same != null -> youTubeClash = YouTubeClash(read, same, sameList = true)
+                            clash != null -> youTubeClash = YouTubeClash(read, clash, sameList = false)
+                            else -> saveYouTubeImport(read, replaceId = null)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                message = "Couldn't import that playlist (${e.message ?: "unknown problem"})"
+            }
+            readingYouTubePlaylist = false
+        }
         return true
     }
+
+    /** The answer to [youTubeClash]: Update (the same playlist) or Replace, else Keep both. */
+    fun settleYouTubeClash(replace: Boolean) {
+        val clash = youTubeClash ?: return
+        youTubeClash = null
+        if (clash.sameList && replace) {
+            updating(clash.existing.id) { message = container.youTubePlaylists.update(clash.existing.id, clash.ready) }
+        } else {
+            viewModelScope.launch { saveYouTubeImport(clash.ready, replaceId = clash.existing.id.takeIf { replace }) }
+        }
+    }
+
+    fun cancelYouTubeImport() {
+        youTubeClash = null
+    }
+
+    /** "Update from YouTube" on a playlist imported from YouTube. */
+    fun updateFromYouTube(id: String) {
+        val listId = playlists.find { it.id == id }?.youTubeListId ?: return
+        updating(id) { message = container.youTubePlaylists.update(id, listId) }
+    }
+
+    private fun updating(id: String, work: suspend () -> Unit) {
+        if (id in updatingFromYouTube) return
+        updatingFromYouTube = updatingFromYouTube + id
+        viewModelScope.launch {
+            try {
+                work()
+            } catch (e: Exception) {
+                message = "Couldn't update from YouTube (${e.message ?: "unknown problem"})"
+            }
+            updatingFromYouTube = updatingFromYouTube - id
+        }
+    }
+
+    private suspend fun saveYouTubeImport(ready: YouTubePlaylistImport.Read.Ready, replaceId: String?) {
+        try {
+            val name = if (replaceId != null) playlistName(replaceId) else freePlaylistName(ready.title.trim())
+            val id = container.youTubePlaylists.save(ready, name, replaceId)
+            val songs = library
+            val entries = ready.converted.entries
+            val onTablet = withContext(Dispatchers.Default) {
+                val r = PlaylistEntries.resolve(entries, songs.associateBy { it.id }, PlaylistEntries.tabletIndex(songs))
+                r.trackIds.size - r.videos.size
+            }
+            youTubeImportSummary = YouTubeImportSummary(
+                name, id, entries.size, onTablet, ready.converted.longVideos, ready.converted.leftOut, ready.converted.repeats,
+                replaced = replaceId != null,
+            )
+        } catch (e: Exception) {
+            message = "Couldn't save that playlist (${e.message ?: "unknown problem"})"
+        }
+    }
+
+    fun closeYouTubeImportSummary(openIt: Boolean) {
+        val summary = youTubeImportSummary ?: return
+        youTubeImportSummary = null
+        if (openIt) {
+            screen = Screen.PLAYLISTS
+            openPlaylist(summary.playlistId)
+        }
+    }
+
+    /** The playlist in the YouTube screen's box, if it's a playlist link (with or without a video). */
+    val youTubePlaylistLink: String? get() = YouTubeLinks.playlistId(youTubeQuery)
 
     // ---------------------------------------------------------------- YouTube
 
@@ -1014,12 +1136,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The Paste link button: the copied text, if it has a YouTube link in it. Returns false if it hasn't. */
     fun pasteLink(copied: String?): Boolean {
         val text = copied?.trim().orEmpty()
-        if (YouTubeLinks.video(text) == null) {
-            message = if (YouTubeLinks.isPlaylist(text)) {
-                "That's a playlist link. Importing playlists comes in phase 6"
-            } else {
-                "No YouTube link has been copied. Copy one, or paste it into the box"
-            }
+        // A playlist link shows its Import button (step 6d).
+        if (YouTubeLinks.video(text) == null && YouTubeLinks.playlistId(text) == null) {
+            message = "No YouTube link has been copied. Copy one, or paste it into the box"
             return false
         }
         changeYouTubeQuery(text)
@@ -1031,7 +1150,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Songs on the tablet matching what's typed (not a link), so they can be played without a search. */
     val tabletShown: List<Track>
         get() {
-            if (youTubeLink != null) return emptyList()
+            if (youTubeLink != null || youTubePlaylistLink != null) return emptyList()
             return TabletMatch.songsMatching(library, youTubeQuery)
         }
 
@@ -1081,6 +1200,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun searchYouTube() {
         val query = youTubeQuery.trim()
         if (query.isEmpty() || youTubeLink != null || searching) return
+        // A playlist link imports the playlist instead (step 6d).
+        if (importYouTubePlaylist(query)) return
         val key = saved?.youTubeKey
         if (key.isNullOrBlank()) {
             message = "Searching YouTube needs a key: the owner adds it in Settings. Pasted links work without one"

@@ -35,6 +35,16 @@ data class PlaylistEntity(
     @ColumnInfo(defaultValue = "0") val removed: Boolean = false,
     /** A playlist the app keeps itself (database 8): [SONG_LIST] is the owner's song list. Read-only. */
     val builtIn: String? = null,
+    /** Imported from YouTube (database 9, step 6d): the YouTube playlist's id. */
+    val youTubeListId: String? = null,
+    /** The videos YouTube listed at the last import, update or check, comma-separated. */
+    val youTubeSeen: String? = null,
+    /** A change found by the daily check and not applied yet: video ids new on YouTube, and removed from it. */
+    val youTubeNew: String? = null,
+    val youTubeRemoved: String? = null,
+    val youTubeCheckedAt: Long? = null,
+    /** The playlist is no longer on YouTube (deleted, or made Private); the tablet copy stays. */
+    @ColumnInfo(defaultValue = "0") val youTubeGone: Boolean = false,
 ) {
     companion object {
         const val SONG_LIST = "song_list"
@@ -169,6 +179,28 @@ abstract class PlaylistDao {
 
     @Query("UPDATE playlist_songs SET kind = :kind WHERE songId = :songId AND videoId IS NULL")
     abstract suspend fun setKind(songId: String, kind: String)
+
+    // ------------------------------------------------------------------ YouTube playlists (step 6d)
+
+    @Query("SELECT * FROM playlists WHERE id = :id")
+    abstract suspend fun playlist(id: Long): PlaylistEntity?
+
+    /** What the tablet knows of a YouTube playlist: its id, the videos last seen, and a change waiting (or none). */
+    @Query(
+        "UPDATE playlists SET youTubeListId = :listId, youTubeSeen = :seen, youTubeNew = :new, youTubeRemoved = :removed, " +
+            "youTubeCheckedAt = :checkedAt, youTubeGone = :gone WHERE id = :id",
+    )
+    abstract suspend fun setYouTubeState(id: Long, listId: String, seen: String, new: String?, removed: String?, checkedAt: Long, gone: Boolean)
+
+    /** Songs of YouTube playlists that play [videoId] (to turn into songs to find when it's gone). */
+    @Query(
+        "SELECT s.* FROM playlist_songs s JOIN playlists p ON p.id = s.playlistId " +
+            "WHERE p.youTubeListId IS NOT NULL AND s.videoId = :videoId",
+    )
+    abstract suspend fun youTubeEntriesWithVideo(videoId: String): List<PlaylistSongEntity>
+
+    @Query("UPDATE playlist_songs SET songId = :songId, videoId = NULL, startSec = NULL, endSec = NULL, kind = NULL WHERE playlistId = :playlistId AND position = :position")
+    abstract suspend fun makeToFind(playlistId: Long, position: Int, songId: String)
 }
 
 // ---------------------------------------------------------------------------------------------- mix presets

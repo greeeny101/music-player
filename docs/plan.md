@@ -374,6 +374,89 @@ Version **0.6.0**, **database 7 onwards (one version per step that changes it)**
 - **6e sign-in:** Android's `AuthorizationClient` (play-services-auth) with the read-only YouTube scope. **One-time setup with the owner** in the same Google Cloud project as the key: an OAuth consent screen, set to *In production* so sign-ins don't run out weekly (to check during setup), and Android OAuth clients for the release key's and the debug key's fingerprints. The owner's Google account needs to be on the tablet, or added at sign-in. The token is never logged or shown.
 - Tests: the parsers with real-world oddities (BOM, Windows paths, `file://` and %20, relative paths, #EXTINF without artist), matching, resolution order and the 20-a-day cap, folder offers, kept-out dates across New Year.
 
+## Step 6d in detail: YouTube playlist import (planned and built 2026-12-21)
+
+Builds on "Phase 6 in detail" above (tablet copy, Public and Unlisted only, the daily change check). Private playlists wait for 6e.
+
+### What was decided
+
+| Topic | Decision |
+|---|---|
+| Where | The **Import YouTube link** button on Playlists, and the **YouTube screen's search box** (a playlist link there imports instead of searching). **No PIN**, like importing a playlist file. The phone page doesn't import: a playlist link there says "Import playlists on the tablet". |
+| A video inside a playlist | A link like `watch?v=…&list=…` on the YouTube screen asks **"This video is part of a playlist"**: *Play this video* or *Import the playlist*. On the phone page it just plays the video. |
+| What's copied | Each video becomes a song: artist and title from the video title or channel (the `TabletMatch` rules, "– Topic" channels included), its length, and the year from the song list (by artist and title), else a year in the title like "(1984)". **A song on the tablet plays the tablet's copy**, as in every playlist, worked out each time. Otherwise the playlist's own video plays. |
+| Left out | Private, deleted and blocked videos, and ones that **can't play in other apps** (YouTube's "embeddable"). The summary lists how many and why. |
+| Long videos | Videos **over 15 minutes** (DJ mixes, full albums) are kept but **only play by hand**, like the song list's whole-video mixes. |
+| Name | The YouTube playlist's title. **The same playlist imported again** offers to update it instead of making a copy. A different playlist with a name already on the tablet asks *Replace* or *Keep both*, as with files. |
+| Can't import | Clear messages for: no YouTube key (points to Settings), a Private playlist ("make it Unlisted on YouTube, or wait for Google sign-in"), YouTube's own Mixes and radio (`RD…`), Liked videos and Watch later, no internet, and the day's allowance used up. |
+| Daily check | About **once a day while online**, for each imported YouTube playlist, the tablet reads the list of videos (no searches used) and compares it with what it saw last time. Only a **real change** shows **"Update from YouTube: 3 new, 1 removed"** on the playlist's row and in the opened playlist. A playlist deleted or made Private on YouTube shows "No longer on YouTube"; the tablet's copy stays. |
+| Updating | Tapping it (no PIN) **adds songs new on YouTube at the end** and **removes songs removed on YouTube**. **The tablet's order stays** (YouTube's reordering is ignored), and **tablet edits stay**: a song taken out on the tablet isn't put back, and songs added on the tablet stay. |
+| A video gone later | When a video that was fine at import has since been deleted, made private or blocked, it's skipped that time (as in phase 5) and becomes **Not found yet**: the app looks for another upload of the same song at its next turn (1 search, within the daily finds), as for imported files. |
+| Cost | Reading playlists uses the key's separate 10,000 units a day, **not the 100 searches**: about 1 unit per 50 songs to read the list, plus 1 per 50 for lengths and checks. A 200-song playlist costs about 9 units to import and 4 a day to check. |
+
+### Mockups
+
+**Import** (Playlists › Import YouTube link, or a playlist link in the YouTube screen's search box)
+```
+┌ Import a YouTube playlist ───────────────────────────────────── ✕ ┐
+│ Playlist link  [ https://youtube.com/playlist?list=PL…          ] │
+│ Public and Unlisted playlists. Songs already on this tablet play   │
+│ from the tablet; the rest from YouTube.                            │
+│                                        [Cancel]  [Import]          │
+└────────────────────────────────────────────────────────────────────┘
+```
+
+**Summary**
+```
+┌ Imported "90s Anthems" ──────────────────────────────────────── ✕ ┐
+│ 212 songs                                                          │
+│   38 on this tablet                                                │
+│   170 from YouTube                                                 │
+│   4 long videos (over 15 minutes): they only play when chosen      │
+│ Left out: 3 private or deleted, 1 that can't play in other apps    │
+│ The tablet checks this playlist on YouTube once a day.             │
+│                                   [Open playlist]  [Done]          │
+└────────────────────────────────────────────────────────────────────┘
+```
+
+**A video inside a playlist** (YouTube screen)
+```
+┌ This video is part of a playlist ───────────────────────────── ✕ ┐
+│ "Oasis - Wonderwall (Official Video)" is in the playlist          │
+│ "90s Anthems".                                                    │
+│                  [Import the playlist]  [Play this video]         │
+└───────────────────────────────────────────────────────────────────┘
+```
+
+**Playlists, with a change waiting**
+```
+│ ▶ 90s Anthems   212 songs · 170 from YouTube · from YouTube  [⟳ Update from YouTube: 3 new, 1 removed] ⋮ │
+│ ▶ Road trip     54 songs · from YouTube · No longer on YouTube                          [▶] [🔀] ⋮ │
+```
+
+**Opened playlist** (a note under the title)
+```
+← 90s Anthems   212 songs · 170 from YouTube                [▶ Play] [🔀 Shuffle] [+ Add songs]
+  ▶ From YouTube, checked today.   [⟳ Update: 3 new, 1 removed]
+```
+
+### How it's built
+
+- **Database 9:** `playlists` gains `youTubeListId`, `youTubeSeen` (the video ids seen at the last import, update or check), `youTubeNew` / `youTubeRemoved` (the change waiting, as video ids), `youTubeCheckedAt` and `youTubeGone`. Imported songs are ordinary `playlist_songs` rows (`yt:…`); long videos use `kind = "whole_video"`, so they're `byHandOnly` as in the song list.
+- `youtube/YouTubeApi`: `playlists.list` (title, and whether it's readable), `playlistItems.list` in pages of 50, `videos.list` in batches of 50 (`contentDetails.duration`, `status.embeddable`, `status.privacyStatus`, `contentDetails.regionRestriction` against the tablet's country). Requests and errors as for search (`YouTubeText` messages).
+- `playlists/YouTubePlaylists` (plain Kotlin, unit-tested): video → song (artist, title, year, long or not), what's left out and why, and the update rule: new = now − seen, removed = seen − now; apply = tablet copy + new at the end − removed, keeping the tablet's order and its own edits.
+- A daily check in the app (like `UkNumberOnes`' weekly check): 60 s after start, then once a day while the app is open and online.
+- A video that fails at its turn in an imported YouTube playlist is turned into a song to find (`find:…`, keeping its artist and title), so `SongFinder` looks for another copy.
+- Tests: link forms (`playlist?list=`, `watch?v=…&list=`, music.youtube.com, `RD`/`LL`/`WL`), title → artist and title, long videos, left-out reasons, the update rule with tablet edits, and the change counts.
+
+### As built (differences from the mockups)
+
+- **A video inside a playlist** shows a banner above the video's row on the YouTube screen ("This video is part of a playlist" + *Import the playlist*), rather than a pop-up: the video's own Play now / Next / Queue are right below it. YouTube Mix links (`&list=RD…`, the usual kind when copying from YouTube) show no banner.
+- **The opened playlist's note** has *Check now* (reads the playlist at once, a few units) when no change is waiting, or *Try again* when it's no longer on YouTube.
+- **"Blocked in this country"** uses the country of the tablet's time zone (Europe/London → GB), since the bar tablet's language is US English.
+- **The daily check** counts as removed only songs the tablet's copy still has, so a video left out at import, or taken out on the tablet, never shows as a change.
+- **Song lengths** aren't saved for imported videos (the Time column shows "—" until it plays), as with the song list's videos.
+
 ## Parked, for later phases
 
 Noted while starting phase 5 (moved here from the phase 5 handoff note, 2026-12-20):

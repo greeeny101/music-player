@@ -24,6 +24,7 @@ import io.github.greeeny101.musicplayer.remote.PhoneServer
 import io.github.greeeny101.musicplayer.youtube.RecentRequests
 import io.github.greeeny101.musicplayer.youtube.YouTubeApi
 import io.github.greeeny101.musicplayer.youtube.YouTubeController
+import io.github.greeeny101.musicplayer.youtube.YouTubePlaylistImport
 import io.github.greeeny101.musicplayer.youtube.YouTubeSearch
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
@@ -79,6 +80,8 @@ class AppContainer(app: Application) {
     /** Every UK number one, and where each would play from (step 5d). */
     val numberOnes = UkNumberOnes(app, http, scope)
     val numberOneSongs = NumberOneSongs(numberOnes, library.songs, library, youTubeSearch) { settings.settings.value?.youTubeKey }
+    /** YouTube playlists imported as tablet copies, and their daily check (step 6d). */
+    val youTubePlaylists = YouTubePlaylistImport(youTubeApi, playlists, database, scope) { settings.settings.value?.youTubeKey }
     val phoneLink = PhoneLink(app)
     /** The phone link page; started when the app first comes on screen. */
     val phoneServer = PhoneServer(app, phoneLink, PhoneRequests(queue, library.songs, youTubeApi, recentRequests, numberOneSongs, youTubeSearch) { settings.settings.value?.youTubeKey }, scope)
@@ -91,6 +94,7 @@ class AppContainer(app: Application) {
             }
         }
         scope.launch { presets.addStartingPresets(session) }
+        youTubePlaylists.startDailyCheck()
         // Pasted links don't say how long they are; the video does once it plays.
         scope.launch {
             youTube.state.collect { yt ->

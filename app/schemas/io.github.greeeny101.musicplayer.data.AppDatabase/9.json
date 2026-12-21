@@ -1,0 +1,476 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 9,
+    "identityHash": "2c543c392eb90a8f17abe3169ef1381d",
+    "entities": [
+      {
+        "tableName": "songs",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `title` TEXT NOT NULL, `artist` TEXT, `album` TEXT, `albumArtist` TEXT, `folder` TEXT NOT NULL, `fileName` TEXT NOT NULL, `durationMs` INTEGER NOT NULL, `sizeBytes` INTEGER NOT NULL, `dateModified` INTEGER NOT NULL, `dateAdded` INTEGER NOT NULL DEFAULT 0, `yearTag` INTEGER, `genreTag` TEXT, `decade` TEXT, `decadeSource` TEXT NOT NULL, `year` INTEGER, `genre` TEXT, `decadeOverride` TEXT, `genreOverride` TEXT, `hidden` INTEGER NOT NULL, `playCount` INTEGER NOT NULL, `lastPlayedAt` INTEGER, `listYear` INTEGER, `listCoverUrl` TEXT, `onlineYear` INTEGER, `onlineStatus` TEXT, `onlineCheckedAt` INTEGER, `onlineConfirmed` INTEGER NOT NULL DEFAULT 0, `loudnessLufs` REAL, `peakDb` REAL, `loudnessCheckedAt` INTEGER, `savedTrimDb` INTEGER, `savedEq` TEXT, `missingSince` INTEGER, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "artist",
+            "columnName": "artist",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "album",
+            "columnName": "album",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "albumArtist",
+            "columnName": "albumArtist",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "folder",
+            "columnName": "folder",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fileName",
+            "columnName": "fileName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "durationMs",
+            "columnName": "durationMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sizeBytes",
+            "columnName": "sizeBytes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dateModified",
+            "columnName": "dateModified",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dateAdded",
+            "columnName": "dateAdded",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "yearTag",
+            "columnName": "yearTag",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "genreTag",
+            "columnName": "genreTag",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "decade",
+            "columnName": "decade",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "decadeSource",
+            "columnName": "decadeSource",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "year",
+            "columnName": "year",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "genre",
+            "columnName": "genre",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "decadeOverride",
+            "columnName": "decadeOverride",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "genreOverride",
+            "columnName": "genreOverride",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "hidden",
+            "columnName": "hidden",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "playCount",
+            "columnName": "playCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastPlayedAt",
+            "columnName": "lastPlayedAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "listYear",
+            "columnName": "listYear",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "listCoverUrl",
+            "columnName": "listCoverUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "onlineYear",
+            "columnName": "onlineYear",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "onlineStatus",
+            "columnName": "onlineStatus",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "onlineCheckedAt",
+            "columnName": "onlineCheckedAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "onlineConfirmed",
+            "columnName": "onlineConfirmed",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "loudnessLufs",
+            "columnName": "loudnessLufs",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "peakDb",
+            "columnName": "peakDb",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "loudnessCheckedAt",
+            "columnName": "loudnessCheckedAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "savedTrimDb",
+            "columnName": "savedTrimDb",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "savedEq",
+            "columnName": "savedEq",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "missingSince",
+            "columnName": "missingSince",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "playlists",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `receivedFrom` TEXT, `receivedAt` INTEGER, `keptOut` INTEGER NOT NULL DEFAULT 0, `joinFrom` INTEGER, `joinTo` INTEGER, `folder` TEXT, `removed` INTEGER NOT NULL DEFAULT 0, `builtIn` TEXT, `youTubeListId` TEXT, `youTubeSeen` TEXT, `youTubeNew` TEXT, `youTubeRemoved` TEXT, `youTubeCheckedAt` INTEGER, `youTubeGone` INTEGER NOT NULL DEFAULT 0)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "receivedFrom",
+            "columnName": "receivedFrom",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "receivedAt",
+            "columnName": "receivedAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "keptOut",
+            "columnName": "keptOut",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "joinFrom",
+            "columnName": "joinFrom",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "joinTo",
+            "columnName": "joinTo",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "folder",
+            "columnName": "folder",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "removed",
+            "columnName": "removed",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "builtIn",
+            "columnName": "builtIn",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "youTubeListId",
+            "columnName": "youTubeListId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "youTubeSeen",
+            "columnName": "youTubeSeen",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "youTubeNew",
+            "columnName": "youTubeNew",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "youTubeRemoved",
+            "columnName": "youTubeRemoved",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "youTubeCheckedAt",
+            "columnName": "youTubeCheckedAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "youTubeGone",
+            "columnName": "youTubeGone",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "playlist_songs",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`playlistId` INTEGER NOT NULL, `position` INTEGER NOT NULL, `songId` TEXT NOT NULL, `title` TEXT, `artist` TEXT, `year` INTEGER, `videoId` TEXT, `startSec` INTEGER, `endSec` INTEGER, `kind` TEXT, `path` TEXT, PRIMARY KEY(`playlistId`, `position`))",
+        "fields": [
+          {
+            "fieldPath": "playlistId",
+            "columnName": "playlistId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "songId",
+            "columnName": "songId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "artist",
+            "columnName": "artist",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "year",
+            "columnName": "year",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "videoId",
+            "columnName": "videoId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "startSec",
+            "columnName": "startSec",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "endSec",
+            "columnName": "endSec",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "path",
+            "columnName": "path",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "playlistId",
+            "position"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_playlist_songs_songId",
+            "unique": false,
+            "columnNames": [
+              "songId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_playlist_songs_songId` ON `${TABLE_NAME}` (`songId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "mix_presets",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`name` TEXT NOT NULL, `faders` TEXT NOT NULL, `skippedGenres` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`name`))",
+        "fields": [
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "faders",
+            "columnName": "faders",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "skippedGenres",
+            "columnName": "skippedGenres",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "name"
+          ]
+        }
+      },
+      {
+        "tableName": "song_list",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key` TEXT NOT NULL, `year` INTEGER, `coverUrl` TEXT, `videoId` TEXT, `videoStart` INTEGER, `videoEnd` INTEGER, PRIMARY KEY(`key`))",
+        "fields": [
+          {
+            "fieldPath": "key",
+            "columnName": "key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "year",
+            "columnName": "year",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "coverUrl",
+            "columnName": "coverUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "videoId",
+            "columnName": "videoId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "videoStart",
+            "columnName": "videoStart",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "videoEnd",
+            "columnName": "videoEnd",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "key"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '2c543c392eb90a8f17abe3169ef1381d')"
+    ]
+  }
+}

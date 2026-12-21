@@ -21,15 +21,21 @@ import androidx.compose.material.icons.filled.Merge
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import android.content.ClipboardManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.greeeny101.musicplayer.model.Playlist
 import io.github.greeeny101.musicplayer.playlists.PlaylistRules
+import io.github.greeeny101.musicplayer.playlists.YouTubePlaylists
+import io.github.greeeny101.musicplayer.ui.components.PanelDialog
 import java.time.LocalDate
 import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.components.ArtworkTile
@@ -85,7 +91,9 @@ fun PlaylistsScreen(vm: AppViewModel) {
             OutlinedButton(onClick = { pickFile.launch(arrayOf("*/*")) }, enabled = !vm.importingPlaylist) {
                 LockedLabel(Icons.Filled.FolderOpen, if (vm.importingPlaylist) "Importing…" else "Import playlist file", locked = false)
             }
-            OutlinedButton(onClick = { showYouTubeImport = true }) { LockedLabel(Icons.Filled.Link, "Import YouTube link", locked = false) }
+            OutlinedButton(onClick = { showYouTubeImport = true }, enabled = !vm.readingYouTubePlaylist) {
+                LockedLabel(Icons.Filled.Link, if (vm.readingYouTubePlaylist) "Importing…" else "Import YouTube link", locked = false)
+            }
             Button(onClick = {
                 vm.requirePin("Send or receive songs") {
                     transferPlaylistId = null
@@ -93,7 +101,7 @@ fun PlaylistsScreen(vm: AppViewModel) {
                 }
             }) { LockedLabel(Icons.AutoMirrored.Filled.Send, "Send / receive", locked = locked) }
         }
-        TestVersionNote("Test version: importing YouTube playlists and sending to other tablets are still pretend.")
+        TestVersionNote("Test version: sending to other tablets is still pretend.")
         Panel(
             Modifier
                 .weight(1f)
@@ -106,6 +114,8 @@ fun PlaylistsScreen(vm: AppViewModel) {
                         playlist = playlist,
                         isSource = vm.isSourcePlaylist(playlist.id),
                         locked = locked,
+                        updating = playlist.id in vm.updatingFromYouTube,
+                        onUpdate = { vm.updateFromYouTube(playlist.id) },
                         onPlay = { vm.playPlaylist(playlist.id, shuffle = false) },
                         onShuffle = { vm.playPlaylist(playlist.id, shuffle = true) },
                         onSend = {
@@ -170,6 +180,8 @@ private fun PlaylistRow(
     playlist: Playlist,
     isSource: Boolean,
     locked: Boolean,
+    updating: Boolean,
+    onUpdate: () -> Unit,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     onSend: () -> Unit,
@@ -217,6 +229,7 @@ private fun PlaylistRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        if (playlist.youTubeChanged) YouTubeUpdateButton(playlist, updating, onUpdate)
         FilledTonalButton(onClick = onPlay) { LockedLabel(Icons.Filled.PlayArrow, "Play", locked = false) }
         OutlinedButton(onClick = onShuffle) { LockedLabel(Icons.Filled.Shuffle, "Shuffle", locked = false) }
         var open by remember { mutableStateOf(false) }
@@ -262,6 +275,7 @@ internal fun playlistSubtitle(playlist: Playlist): String {
     if (playlist.notOnYouTube.isNotEmpty()) parts += "${playlist.notOnYouTube.size} not on YouTube"
     if (playlist.isFolder) parts += "from a folder"
     if (playlist.isSongList) parts += "your song list"
+    if (playlist.fromYouTube) parts += if (playlist.youTubeGone) "no longer on YouTube" else "a YouTube playlist"
     if (playlist.receivedFrom != null) parts += "received from ${playlist.receivedFrom} on ${playlist.receivedOn}"
     if (playlist.keptOut) parts += keptOutText(playlist)
     return parts.joinToString(" · ")
@@ -279,43 +293,71 @@ private fun keptOutText(playlist: Playlist): String {
     }
 }
 
+/** "⟳ Update: 3 new, 1 removed": a change found on YouTube, waiting (step 6d). */
+@Composable
+internal fun YouTubeUpdateButton(playlist: Playlist, updating: Boolean, onUpdate: () -> Unit) {
+    Button(onClick = onUpdate, enabled = !updating) {
+        if (updating) {
+            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        } else {
+            Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+        Text("Update: " + YouTubePlaylists.changeText(playlist.youTubeNew, playlist.youTubeRemoved), maxLines = 1)
+    }
+}
+
 @Composable
 private fun YouTubeImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
+    val context = LocalContext.current
     var link by remember { mutableStateOf("") }
     var invalid by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Import a YouTube playlist") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = link,
-                    onValueChange = {
-                        link = it
+    PanelDialog(title = "Import a YouTube playlist", icon = Icons.Filled.Link, onDismiss = onDismiss, width = 720.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(
+                value = link,
+                onValueChange = {
+                    link = it
+                    invalid = false
+                },
+                label = { Text("Playlist link") },
+                placeholder = { Text("https://youtube.com/playlist?list=…", maxLines = 1) },
+                singleLine = true,
+                isError = invalid,
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedButton(
+                onClick = {
+                    val clipboard = context.getSystemService(ClipboardManager::class.java)
+                    clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.let {
+                        link = it.trim()
                         invalid = false
-                    },
-                    label = { Text("Playlist link") },
-                    placeholder = { Text("https://youtube.com/playlist?list=…") },
-                    singleLine = true,
-                    isError = invalid,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    if (invalid) {
-                        "That doesn't look like a YouTube playlist link."
-                    } else {
-                        "Songs already on this tablet play from the tablet. The rest play from YouTube."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (invalid) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                    }
+                },
+                modifier = Modifier.height(56.dp),
+            ) {
+                Icon(Icons.Filled.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Paste", maxLines = 1)
             }
-        },
-        confirmButton = {
+        }
+        Text(
+            if (invalid) {
+                "That isn't a YouTube playlist link. On YouTube, open the playlist and use Share › Copy link."
+            } else {
+                "Public and Unlisted playlists. Songs already on this tablet play from the tablet; the rest from YouTube. " +
+                    "The tablet checks the playlist on YouTube once a day and offers any changes."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (invalid) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+            Spacer(Modifier.width(8.dp))
             Button(onClick = { if (vm.importYouTubePlaylist(link)) onDismiss() else invalid = true }, enabled = link.isNotBlank()) {
                 Text("Import")
             }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+        }
+    }
 }

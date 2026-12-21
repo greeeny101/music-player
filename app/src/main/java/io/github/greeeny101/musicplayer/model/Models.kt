@@ -124,7 +124,19 @@ data class Playlist(
     val notOnYouTube: Set<String> = emptySet(),
     /** How many of [trackIds] are still to find on YouTube. */
     val toFindCount: Int = 0,
+    /** Imported from YouTube (step 6d): the YouTube playlist's id. */
+    val youTubeListId: String? = null,
+    /** A change found on YouTube and not applied yet: how many songs are new there, and removed from there. */
+    val youTubeNew: Int = 0,
+    val youTubeRemoved: Int = 0,
+    /** When the tablet last looked at it on YouTube. */
+    val youTubeCheckedAt: Long? = null,
+    /** Deleted on YouTube, or made Private there; the tablet copy stays. */
+    val youTubeGone: Boolean = false,
 ) {
+    val fromYouTube: Boolean get() = youTubeListId != null
+    val youTubeChanged: Boolean get() = youTubeNew > 0 || youTubeRemoved > 0
+
     val isFolder: Boolean get() = folder != null
 
     /** Folder playlists and the song list can't be changed in the app. */

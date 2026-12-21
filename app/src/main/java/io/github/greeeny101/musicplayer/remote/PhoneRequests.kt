@@ -235,7 +235,7 @@ class PhoneRequests(
     private fun problem(status: Status) = when (status) {
         Status.NOT_EMBEDDABLE -> "This video can't play in other apps"
         Status.NOT_FOUND -> "That video wasn't found"
-        Status.PLAYLIST -> "That's a playlist link. Copy the link of one video instead"
+        Status.PLAYLIST -> "That's a playlist link. Import playlists on the tablet (Playlists › Import YouTube link), or copy the link of one video"
         else -> "That isn't a YouTube video link"
     }
 

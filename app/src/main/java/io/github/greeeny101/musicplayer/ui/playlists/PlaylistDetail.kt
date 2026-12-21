@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistRemove
 import androidx.compose.material.icons.filled.Search
@@ -137,6 +138,9 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
         if (playlist.isSongList) {
             SongListNote()
         }
+        if (playlist.fromYouTube) {
+            YouTubeNote(playlist, updating = playlist.id in vm.updatingFromYouTube, onUpdate = { vm.updateFromYouTube(playlist.id) })
+        }
         if (songs.size > SEARCH_FROM) {
             OutlinedTextField(
                 value = query,
@@ -217,6 +221,46 @@ private fun SongListNote() {
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
+    }
+}
+
+/** "From YouTube, checked today", with Update when a change is waiting, or Check now (step 6d). */
+@Composable
+private fun YouTubeNote(playlist: Playlist, updating: Boolean, onUpdate: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(12.dp), color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.OndemandVideo, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(
+                if (playlist.youTubeGone) {
+                    "This playlist is no longer on YouTube (deleted, or made Private there). The tablet's copy stays."
+                } else {
+                    "A copy of a YouTube playlist, checked ${checkedText(playlist.youTubeCheckedAt)}. " +
+                        "Songs on this tablet play from here, the rest from YouTube."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(10.dp))
+            when {
+                playlist.youTubeChanged -> YouTubeUpdateButton(playlist, updating, onUpdate)
+                updating -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else -> TextButton(onClick = onUpdate) { Text(if (playlist.youTubeGone) "Try again" else "Check now", maxLines = 1) }
+            }
+        }
+    }
+}
+
+/** "today", "yesterday", "on 3 Dec". */
+private fun checkedText(at: Long?): String {
+    if (at == null) return "never"
+    val day = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    val today = java.time.LocalDate.now()
+    return when (day) {
+        today -> "today"
+        today.minusDays(1) -> "yesterday"
+        else -> "on " + day.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
     }
 }
 

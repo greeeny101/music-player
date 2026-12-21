@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.youtube.SearchAllowance
+import io.github.greeeny101.musicplayer.playlists.YouTubePlaylists
 import io.github.greeeny101.musicplayer.ui.components.PanelDialog
 
 /** Whichever import question or summary is waiting (step 6c). */
@@ -149,4 +150,92 @@ private fun ImportSummaryDialog(vm: AppViewModel, summary: AppViewModel.ImportSu
 @Composable
 private fun Line(text: String) {
     Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 16.dp))
+}
+
+// ---------------------------------------------------------------- YouTube playlists (step 6d)
+
+/** The YouTube import's question or summary, on whichever screen the import started (Playlists or YouTube). */
+@Composable
+fun YouTubeImportDialogs(vm: AppViewModel) {
+    vm.youTubeClash?.let { YouTubeClashDialog(vm, it) }
+    vm.youTubeImportSummary?.let { YouTubeSummaryDialog(vm, it) }
+}
+
+/** Imported before (Update it), or its name is taken (Replace or Keep both). */
+@Composable
+private fun YouTubeClashDialog(vm: AppViewModel, clash: AppViewModel.YouTubeClash) {
+    val name = clash.existing.name
+    val count = songs(clash.ready.converted.entries.size)
+    PanelDialog(
+        title = if (clash.sameList) "This playlist is already on the tablet" else "\"$name\" is already on this tablet",
+        icon = Icons.AutoMirrored.Filled.PlaylistAdd,
+        onDismiss = vm::cancelYouTubeImport,
+        width = 640.dp,
+    ) {
+        Text(
+            if (clash.sameList) {
+                "It was imported before as \"$name\". Update it from YouTube? Songs new on YouTube are added at the end and " +
+                    "songs removed there are taken out; the tablet's order and its own changes stay."
+            } else {
+                "Replace its songs with the YouTube playlist's $count, or keep both? " +
+                    "Replacing keeps its name and its Keep out of Everything setting."
+            },
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = vm::cancelYouTubeImport) { Text("Cancel") }
+            Spacer(Modifier.weight(1f))
+            if (clash.sameList) {
+                Button(onClick = { vm.settleYouTubeClash(replace = true) }) { Text("Update") }
+            } else {
+                OutlinedButton(onClick = { vm.settleYouTubeClash(replace = false) }) { Text("Keep both") }
+                Button(onClick = { vm.settleYouTubeClash(replace = true) }) { Text("Replace") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun YouTubeSummaryDialog(vm: AppViewModel, summary: AppViewModel.YouTubeImportSummary) {
+    val title = if (summary.replaced) "Replaced \"${summary.name}\"" else "Imported \"${summary.name}\""
+    PanelDialog(title = title, icon = Icons.AutoMirrored.Filled.PlaylistAdd, onDismiss = { vm.closeYouTubeImportSummary(openIt = false) }, width = 640.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(songs(summary.songs), style = MaterialTheme.typography.titleMedium)
+            if (summary.onTablet > 0) Line("${summary.onTablet} on this tablet")
+            Line("${summary.songs - summary.onTablet} from YouTube")
+            if (summary.longVideos > 0) {
+                Line(
+                    if (summary.longVideos == 1) {
+                        "1 long video (over 15 minutes): it only plays when chosen"
+                    } else {
+                        "${summary.longVideos} long videos (over 15 minutes): they only play when chosen"
+                    },
+                )
+            }
+            val left = listOfNotNull(
+                summary.leftOut[YouTubePlaylists.Status.PRIVATE_OR_DELETED]?.let { "$it private or deleted" },
+                summary.leftOut[YouTubePlaylists.Status.NOT_EMBEDDABLE]?.let { "$it that can't play in other apps" },
+                summary.leftOut[YouTubePlaylists.Status.BLOCKED_HERE]?.let { "$it blocked in this country" },
+            )
+            if (left.isNotEmpty()) Text("Left out: " + left.joinToString(", "), style = MaterialTheme.typography.bodyLarge)
+            if (summary.repeats > 0) {
+                Text(
+                    if (summary.repeats == 1) "1 video was in it twice, so it's in it once." else "${summary.repeats} videos were in it twice, so each is in it once.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                "The tablet checks this playlist on YouTube once a day, and shows an Update button when it has changed.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.weight(1f))
+            OutlinedButton(onClick = { vm.closeYouTubeImportSummary(openIt = true) }) { Text("Open playlist") }
+            Spacer(Modifier.width(8.dp))
+            Button(onClick = { vm.closeYouTubeImportSummary(openIt = false) }) { Text("Done") }
+        }
+    }
 }
