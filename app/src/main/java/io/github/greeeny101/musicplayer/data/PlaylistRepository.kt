@@ -181,7 +181,8 @@ class PlaylistRepository(
                 ?: "$SONG_LIST_NAME ${System.currentTimeMillis() % 1000}"
             dao.insert(PlaylistEntity(name = name, createdAt = System.currentTimeMillis(), builtIn = PlaylistEntity.SONG_LIST))
         }
-        val rows = entries.mapIndexed { i, entry -> PlaylistSongEntity.of(entry, id, i) }
+        // Videos found on YouTube, and "Not on YouTube" marks, survive importing the list again.
+        val rows = PlaylistRules.keepFound(entries.mapIndexed { i, entry -> PlaylistSongEntity.of(entry, id, i) }, dao.entries(id))
         dao.setEntries(id, rows)
         return rows.size
     }
@@ -223,24 +224,20 @@ class PlaylistRepository(
 
     /**
      * Saves an imported playlist file (step 6c): a new playlist called [name], or, with [replaceId], new songs
-     * for that playlist (its name and Keep out settings stay). A video already found for a song is kept.
-     * Returns the playlist's id.
+     * for that playlist (its name and Keep out settings stay). A video already found for a song, or its "Not on
+     * YouTube" mark, is kept ([PlaylistRules.keepFound]).
+     * Returns the playlist's id, and how many of its songs still have to be looked for on YouTube.
      */
-    suspend fun import(name: String, entries: List<PlaylistEntries.Entry>, replaceId: String?): String {
+    suspend fun import(name: String, entries: List<PlaylistEntries.Entry>, replaceId: String?): Pair<String, Int> {
         val target = replaceId?.toLongOrNull()
         val id = target ?: dao.insert(PlaylistEntity(name = name, createdAt = System.currentTimeMillis()))
-        val before = if (target != null) dao.entries(target).associateBy { it.songId } else emptyMap()
-        val rows = entries.mapIndexed { i, entry ->
-            val row = PlaylistSongEntity.of(entry, id, i)
-            val old = before[entry.songId]
-            if (row.videoId == null && old?.videoId != null) {
-                row.copy(videoId = old.videoId, startSec = old.startSec, endSec = old.endSec, kind = old.kind)
-            } else {
-                row
-            }
-        }
+        val before = if (target != null) dao.entries(target) else emptyList()
+        val rows = PlaylistRules.keepFound(entries.mapIndexed { i, entry -> PlaylistSongEntity.of(entry, id, i) }, before)
         dao.setEntries(id, rows)
-        return id.toString()
+        val stillToFind = rows.distinctBy { it.songId }.count {
+            it.songId.startsWith(PlaylistEntries.FIND) && it.videoId == null && it.kind != PlaylistEntries.NOT_ON_YOUTUBE
+        }
+        return id.toString() to stillToFind
     }
 
     /** A video found on YouTube for a song to find ([findId] is its "find:…" id), in every playlist. */

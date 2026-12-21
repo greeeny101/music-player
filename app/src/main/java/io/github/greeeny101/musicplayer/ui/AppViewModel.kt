@@ -819,7 +819,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     data class ImportClash(val imported: PlaylistFiles.Imported, val existing: Playlist)
 
     /** What an import did, shown until staff close it. */
-    data class ImportSummary(val name: String, val playlistId: String, val result: PlaylistMatcher.Result, val replaced: Boolean)
+    /** [lookedForBefore]: songs to find that already have a video, or are Not on YouTube, from before a Replace. */
+    data class ImportSummary(
+        val name: String,
+        val playlistId: String,
+        val result: PlaylistMatcher.Result,
+        val replaced: Boolean,
+        val lookedForBefore: Int = 0,
+    ) {
+        val toFind: Int get() = result.toFind - lookedForBefore
+    }
 
     var importPick by mutableStateOf<ImportPick?>(null)
         private set
@@ -949,10 +958,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val songs = library
                 val result = withContext(Dispatchers.Default) { container.playlists.importMatcher(songs).match(imported.songs) }
                 val name = if (replaceId != null) playlistName(replaceId) else freePlaylistName(imported.name.trim().ifEmpty { "Imported playlist" })
-                val id = container.playlists.import(name, result.entries, replaceId)
-                // More searches a day for a few days, to find its songs (decided 2026-12-21).
-                if (result.toFind > 0) container.youTubeSearch.startImportBoost()
-                importSummary = ImportSummary(name, id, result, replaced = replaceId != null)
+                val (id, stillToFind) = container.playlists.import(name, result.entries, replaceId)
+                // More searches a day for a few days, to find its songs (decided 2026-12-21). Songs looked for
+                // before (Replace keeps what was found) don't count.
+                if (stillToFind > 0) container.youTubeSearch.startImportBoost()
+                importSummary = ImportSummary(name, id, result, replaced = replaceId != null, lookedForBefore = result.toFind - stillToFind)
             } catch (e: Exception) {
                 message = "Couldn't save that playlist (${e.message ?: "unknown problem"})"
             }

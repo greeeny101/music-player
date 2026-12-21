@@ -23,6 +23,25 @@ object PlaylistRules {
         return filled.takeIf { changed }
     }
 
+    /**
+     * When a playlist's songs are imported again ([rows], e.g. a newer song list or Replace): a song the new file
+     * has no video for keeps the video found or chosen earlier ([before], by song id), or its "Not on YouTube"
+     * mark, so it isn't searched for again. A video in the new file wins.
+     */
+    fun keepFound(rows: List<PlaylistSongEntity>, before: List<PlaylistSongEntity>): List<PlaylistSongEntity> {
+        if (before.isEmpty()) return rows
+        val old = before.associateBy { it.songId }
+        return rows.map { row ->
+            val was = old[row.songId]
+            when {
+                row.videoId != null || was == null -> row
+                was.videoId != null -> row.copy(videoId = was.videoId, startSec = was.startSec, endSec = was.endSec, kind = was.kind)
+                was.kind == PlaylistEntries.NOT_ON_YOUTUBE -> row.copy(kind = PlaylistEntries.NOT_ON_YOUTUBE)
+                else -> row
+            }
+        }
+    }
+
     /** A day of the year as month × 100 + day: 1201 is 1 December. */
     fun dayOf(date: LocalDate): Int = date.monthValue * 100 + date.dayOfMonth
 

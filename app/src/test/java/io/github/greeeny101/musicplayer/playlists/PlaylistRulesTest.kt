@@ -26,6 +26,33 @@ class PlaylistRulesTest {
     }
 
     @Test
+    fun `importing again keeps videos found and Not on YouTube marks, but a video in the file wins`() {
+        val before = listOf(
+            PlaylistSongEntity(3, 0, "find:found", videoId = "abc"),
+            PlaylistSongEntity(3, 1, "find:missing", kind = PlaylistEntries.NOT_ON_YOUTUBE),
+            PlaylistSongEntity(3, 2, "find:replaced", videoId = "old"),
+            PlaylistSongEntity(3, 3, "find:waiting"),
+        )
+        val rows = listOf(
+            PlaylistSongEntity(3, 0, "find:new"),
+            PlaylistSongEntity(3, 1, "find:waiting"),
+            PlaylistSongEntity(3, 2, "find:replaced", videoId = "new", startSec = 30),
+            PlaylistSongEntity(3, 3, "find:missing"),
+            PlaylistSongEntity(3, 4, "find:found", year = 1984),
+        )
+        val kept = PlaylistRules.keepFound(rows, before).associateBy { it.songId }
+        assertEquals("abc", kept.getValue("find:found").videoId)
+        assertEquals(1984, kept.getValue("find:found").year)
+        assertEquals(PlaylistEntries.NOT_ON_YOUTUBE, kept.getValue("find:missing").kind)
+        assertEquals("new", kept.getValue("find:replaced").videoId)
+        assertEquals(30, kept.getValue("find:replaced").startSec)
+        assertNull(kept.getValue("find:waiting").videoId)
+        assertNull(kept.getValue("find:waiting").kind)
+        assertNull(kept.getValue("find:new").videoId)
+        assertEquals(rows.map { it.songId }, PlaylistRules.keepFound(rows, before).map { it.songId })
+    }
+
+    @Test
     fun `filling years reports no change when nothing matched`() {
         val entries = listOf(PlaylistSongEntity(1, 0, "find:c", title = "Unknown Song", artist = "Nobody"))
         assertNull(PlaylistRules.fillYears(entries) { _, _ -> null })

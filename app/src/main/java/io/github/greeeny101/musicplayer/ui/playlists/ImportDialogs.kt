@@ -111,8 +111,11 @@ private fun ImportSummaryDialog(vm: AppViewModel, summary: AppViewModel.ImportSu
             Line("${songs(r.onTablet)} on this tablet")
             if (r.fromFile > 0) Line("${songs(r.fromFile)} from YouTube links in the file")
             if (r.fromSongList > 0) Line("${songs(r.fromSongList)} from your song list's YouTube videos")
-            if (r.toFind > 0) {
-                Line("${songs(r.toFind)} to find on YouTube when ${if (r.toFind == 1) "it comes" else "they come"} up")
+            if (summary.lookedForBefore > 0) {
+                Line("${songs(summary.lookedForBefore)} already looked for on YouTube, kept as before")
+            }
+            if (summary.toFind > 0) {
+                Line("${songs(summary.toFind)} to find on YouTube when ${if (summary.toFind == 1) "it comes" else "they come"} up")
                 Text(
                     "Each is searched for once, using up to ${SearchAllowance.FINDS_AFTER_IMPORT} of the day's searches for the next " +
                         "${SearchAllowance.IMPORT_DAYS} days, then ${SearchAllowance.FINDS_A_DAY} a day, so staff always have some left. " +
