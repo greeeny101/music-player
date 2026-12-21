@@ -19,7 +19,7 @@ class MixEngine(private val random: Random = Random.Default) {
 
     /** The song's fader, or 0 when it can't play in this mix. */
     fun weight(track: Track, mix: MixSettings): Int {
-        if (track.hidden || track.isYouTube) return 0
+        if (track.hidden) return 0
         val genre = track.effectiveGenre
         if (genre != null && genre in mix.skippedGenres) return 0
         return mix.faders[track.decade] ?: 0

@@ -56,7 +56,7 @@ class QueueController(
     private val loadSession: suspend () -> Session?,
     /** The "don't repeat a song within" setting. */
     private val noRepeatHours: () -> Int,
-    private val onTrackStarted: (Track) -> Unit,
+    private val onTrackStarted: (QueueItem) -> Unit,
     private val sound: SoundControl,
     private val youTube: YouTubeController,
     private val engine: MixEngine = MixEngine(),
@@ -106,6 +106,12 @@ class QueueController(
 
     /** Songs kept out of Everything, as last seen (to notice when that changes). */
     private var keptOut: Set<String> = emptySet()
+
+    /**
+     * When playlist YouTube songs last started, for the no-repeat rule (tablet songs keep theirs in the database).
+     * Only while the app is open.
+     */
+    private val youTubePlayedAt = HashMap<String, Long>()
 
     private fun keptOutToday(lists: List<Playlist>) = PlaylistRules.keptOutSongs(lists, PlaylistRules.dayOf(LocalDate.now()))
 
@@ -360,15 +366,40 @@ class QueueController(
 
     /**
      * YouTube can only play while the app is on screen. If it isn't, the next song from the tablet plays
-     * instead and YouTube requests stay at the top of Up Next, to play once the app is back on screen.
+     * instead and the YouTube songs stay at the top of Up Next, to play once the app is back on screen
+     * (decided 2026-12-21: the music never stops when staff leave the app). With no tablet song in Up Next
+     * (e.g. playing the song list), one is picked from the source, or from everything on the tablet.
      */
     private fun letYouTubeWait() {
-        val upNext = _state.value.upNext
-        if (upNext.firstOrNull()?.track?.isYouTube != true) return
+        val s = _state.value
+        val upNext = s.upNext
+        val top = upNext.firstOrNull() ?: return
+        if (!top.track.isYouTube) return
         val i = upNext.indexOfFirst { !it.track.isYouTube }
-        if (i < 0) return
-        edit { it.copy(upNext = listOf(upNext[i]) + upNext.filterIndexed { index, _ -> index != i }) }
-        _messages.tryEmit(Notice("A YouTube request is waiting: it plays when MusicPlayer is on screen"))
+        val reordered = if (i >= 0) {
+            listOf(upNext[i]) + upNext.filterIndexed { index, _ -> index != i }
+        } else {
+            val tablet = tabletSongInstead(s) ?: return
+            listOf(QueueItem(nextKey++, tablet, isRequest = false)) + upNext
+        }
+        edit { it.copy(upNext = reordered) }
+        if (top.isRequest) _messages.tryEmit(Notice("A YouTube request is waiting: it plays when MusicPlayer is on screen"))
+    }
+
+    /** A random tablet song to play while YouTube can't, following the mix as far as possible. */
+    private fun tabletSongInstead(s: State): Track? {
+        val taken = buildSet {
+            s.current?.let { add(it.track.id) }
+            s.upNext.forEach { add(it.track.id) }
+        }
+        val cutoff = System.currentTimeMillis() - noRepeatHours() * HOUR_MS
+        val artists = recentArtists(s.current, emptyList())
+        for (pool in listOf(pool(s.source), pool(PlaySource.Everything))) {
+            val tablet = pool.filterNot { it.isYouTube }
+            val recent = tablet.filterTo(HashSet()) { (it.lastPlayedAt ?: 0L) > cutoff }.mapTo(HashSet()) { it.id }
+            engine.pick(tablet, s.mix, taken, recent, artists)?.let { return it }
+        }
+        return null
     }
 
     /** The current song goes into the history and the first of Up Next becomes current. */
@@ -465,7 +496,7 @@ class QueueController(
             if (isPlaying && current.key != lastStartedKey) {
                 lastStartedKey = current.key
                 errorsInARow = 0
-                onTrackStarted(current.track)
+                onTrackStarted(current)
             }
         }
 
@@ -498,7 +529,8 @@ class QueueController(
             if (current.key == lastStartedKey) return
             lastStartedKey = current.key
             errorsInARow = 0
-            onTrackStarted(current.track)
+            youTubePlayedAt[current.track.id] = System.currentTimeMillis()
+            onTrackStarted(current)
         }
 
         override fun onVideoEnded(key: Long) {
@@ -684,14 +716,16 @@ class QueueController(
                 if (out.isEmpty()) library else library.filter { it.id !in out }
             }
             is PlaySource.FromPlaylists -> {
+                // Songs not on the tablet play from YouTube (step 6b); long mixes only when played by hand.
                 val byId = library.associateBy { it.id }
                 source.playlistIds
-                    .flatMap { id -> playlists.value.find { it.id == id }?.trackIds.orEmpty() }
-                    .distinct()
-                    .mapNotNull(byId::get)
+                    .mapNotNull { id -> playlists.value.find { it.id == id } }
+                    .flatMap { list -> list.trackIds.filterNot { it in list.byHandOnly }.mapNotNull { list.track(it, byId) } }
+                    .distinctBy { it.id }
+                    .map { track -> youTubePlayedAt[track.id]?.let { track.copy(lastPlayedAt = it) } ?: track }
             }
         }
-        return base.filter { it.uri != null }
+        return base.filter { it.isYouTube || it.uri != null }
     }
 
     companion object {

@@ -230,7 +230,7 @@ abstract class SongDao {
         PresetEntity::class,
         SongListEntry::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5),
@@ -238,6 +238,8 @@ abstract class SongDao {
         AutoMigration(from = 5, to = 6),
         // 7 (step 6a): playlists kept out of Everything (with dates), and folder playlists.
         AutoMigration(from = 6, to = 7),
+        // 8 (step 6b): playlist songs that aren't tablet songs (title, artist, year, video, …), built-in playlists.
+        AutoMigration(from = 7, to = 8),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {

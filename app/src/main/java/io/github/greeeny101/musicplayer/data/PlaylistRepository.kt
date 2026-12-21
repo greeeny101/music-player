@@ -3,6 +3,7 @@ package io.github.greeeny101.musicplayer.data
 import io.github.greeeny101.musicplayer.model.Playlist
 import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.playlists.FolderPlaylists
+import io.github.greeeny101.musicplayer.playlists.PlaylistEntries
 import io.github.greeeny101.musicplayer.playlists.PlaylistRules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +24,10 @@ import kotlinx.coroutines.launch
  *
  * Folder playlists (Music/Playlists/<name>, from step 6a) save no songs: theirs are whatever is in the folder now.
  * A new folder becomes a playlist by itself, announced through [notices].
+ *
+ * From step 6b a playlist can also hold songs that aren't on the tablet (the owner's song list, imports):
+ * each saved entry says what the song is and where its video is, and [PlaylistEntries.resolve] decides,
+ * whenever the library changes, whether it plays from the tablet or from YouTube.
  */
 class PlaylistRepository(
     private val db: AppDatabase,
@@ -37,24 +42,40 @@ class PlaylistRepository(
             .flowOn(Dispatchers.Default)
             .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
-    val playlists: StateFlow<List<Playlist>> = combine(dao.observePlaylists(), dao.observeEntries(), songs, folders) { lists, entries, library, byFolder ->
-        val present = library?.mapTo(HashSet()) { it.id }
-        val byList = entries.groupBy({ it.playlistId }, { it.songId })
+    /** The tablet's songs by id, and by artist and title (for entries saved as videos or "find:"). */
+    private class Tablet(val byId: Map<String, Track>, val byKey: Map<String, String>)
+
+    private val tablet: StateFlow<Tablet> = songs.filterNotNull()
+        .map { library -> Tablet(library.associateBy { it.id }, PlaylistEntries.tabletIndex(library)) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(scope, SharingStarted.Eagerly, Tablet(emptyMap(), emptyMap()))
+
+    val playlists: StateFlow<List<Playlist>> = combine(dao.observePlaylists(), dao.observeEntries(), tablet, folders) { lists, entries, library, byFolder ->
+        val byList = entries.groupBy { it.playlistId }
         lists.filterNot { it.removed }.map { p ->
-            Playlist(
+            val base = Playlist(
                 id = p.id.toString(),
                 name = p.name,
-                trackIds = if (p.folder != null) {
-                    byFolder[FolderPlaylists.key(p.folder)]?.trackIds.orEmpty()
-                } else {
-                    byList[p.id].orEmpty().filter { present == null || it in present }
-                },
+                trackIds = emptyList(),
                 receivedFrom = p.receivedFrom,
                 keptOut = p.keptOut,
                 joinFrom = p.joinFrom,
                 joinTo = p.joinTo,
                 folder = p.folder,
+                isSongList = p.builtIn == PlaylistEntity.SONG_LIST,
             )
+            if (p.folder != null) {
+                base.copy(trackIds = byFolder[FolderPlaylists.key(p.folder)]?.trackIds.orEmpty())
+            } else {
+                val r = PlaylistEntries.resolve(byList[p.id].orEmpty().map { it.toEntry() }, library.byId, library.byKey)
+                base.copy(
+                    trackIds = r.trackIds,
+                    youTubeCount = r.videos.size,
+                    videos = r.videos,
+                    savedIds = r.savedIds,
+                    byHandOnly = r.byHandOnly,
+                )
+            }
         }
     }
         .flowOn(Dispatchers.Default)
@@ -88,28 +109,83 @@ class PlaylistRepository(
     suspend fun create(name: String, songIds: List<String>): String =
         dao.create(PlaylistEntity(name = name, createdAt = System.currentTimeMillis()), songIds.distinct()).toString()
 
-    /** Adds songs to the end, skipping ones already in it. */
+    /** Adds tablet songs to the end, skipping ones already in it. */
     suspend fun add(id: String, songIds: List<String>) {
         val key = id.toLongOrNull() ?: return
-        val existing = dao.songIds(key)
-        dao.setSongs(key, existing + songIds.distinct().filterNot { it in existing })
+        val existing = dao.entries(key)
+        val shown = find(id)?.trackIds.orEmpty().toSet() + existing.map { it.songId }
+        val added = songIds.distinct().filterNot { it in shown }
+        dao.setEntries(key, existing + added.map { PlaylistSongEntity(key, 0, it) })
     }
 
-    suspend fun setSongs(id: String, songIds: List<String>) {
-        id.toLongOrNull()?.let { dao.setSongs(it, songIds.distinct()) }
+    /**
+     * Joins playlists into [intoId] (its songs first) or into a new playlist called [newName], keeping
+     * everything known about each song; a song in more than one of them appears once.
+     */
+    suspend fun merge(ids: List<String>, intoId: String?, newName: String) {
+        val ordered = ids.sortedBy { it != intoId }.mapNotNull { find(it) }
+        val seen = HashSet<String>()
+        val merged = mutableListOf<PlaylistSongEntity>()
+        for (playlist in ordered) {
+            val entries = if (playlist.isFolder) {
+                playlist.trackIds.map { PlaylistSongEntity(0, 0, it) }
+            } else {
+                dao.entries(playlist.id.toLong())
+            }
+            val shownBySaved = playlist.savedIds.entries.associate { (shown, saved) -> saved to shown }
+            for (entry in entries) {
+                val shown = shownBySaved[entry.songId] ?: entry.songId
+                if (seen.add(shown)) merged += entry
+            }
+        }
+        val target = intoId?.toLongOrNull()
+        if (target != null) {
+            dao.setEntries(target, merged)
+        } else {
+            val newId = dao.insert(PlaylistEntity(name = newName, createdAt = System.currentTimeMillis()))
+            dao.setEntries(newId, merged)
+        }
     }
 
-    /** Takes songs out of one playlist (they stay on the tablet). */
+    /** Takes songs out of one playlist (they stay on the tablet). [songIds] are the ids shown. */
     suspend fun remove(id: String, songIds: Collection<String>) {
         val key = id.toLongOrNull() ?: return
-        val gone = songIds.toSet()
-        dao.setSongs(key, dao.songIds(key).filterNot { it in gone })
+        val gone = savedIds(id, songIds).toSet()
+        dao.setEntries(key, dao.entries(key).filterNot { it.songId in gone })
     }
 
-    /** Saves a new order of the songs staff can see; songs not on the tablet now keep their places. */
+    /** Saves a new order of the songs staff can see; songs not shown now keep their places. */
     suspend fun reorder(id: String, shownOrder: List<String>) {
         val key = id.toLongOrNull() ?: return
-        dao.setSongs(key, PlaylistRules.reorder(dao.songIds(key), shownOrder))
+        val entries = dao.entries(key)
+        val bySaved = entries.associateBy { it.songId }
+        val order = PlaylistRules.reorder(entries.map { it.songId }, savedIds(id, shownOrder))
+        dao.setEntries(key, order.mapNotNull(bySaved::get))
+    }
+
+    /**
+     * Makes (or replaces the songs of) the built-in "Song list" playlist from the owner's song list.
+     * Returns how many songs it has.
+     */
+    suspend fun replaceSongList(entries: List<PlaylistEntries.Entry>): Int {
+        val saved = dao.allPlaylists()
+        val id = saved.find { it.builtIn == PlaylistEntity.SONG_LIST }?.id ?: run {
+            val names = saved.filterNot { it.removed }.mapTo(HashSet()) { it.name.lowercase() }
+            val name = listOf(SONG_LIST_NAME, "Owner's song list", "Imported song list").firstOrNull { it.lowercase() !in names }
+                ?: "$SONG_LIST_NAME ${System.currentTimeMillis() % 1000}"
+            dao.insert(PlaylistEntity(name = name, createdAt = System.currentTimeMillis(), builtIn = PlaylistEntity.SONG_LIST))
+        }
+        val rows = entries.mapIndexed { i, entry -> PlaylistSongEntity.of(entry, id, i) }
+        dao.setEntries(id, rows)
+        return rows.size
+    }
+
+    private fun find(id: String): Playlist? = playlists.value.find { it.id == id }
+
+    /** The saved ids of songs as shown (a tablet copy of a saved video is shown under the tablet song's id). */
+    private fun savedIds(id: String, shown: Collection<String>): List<String> {
+        val map = find(id)?.savedIds.orEmpty()
+        return shown.map { map[it] ?: it }
     }
 
     suspend fun rename(id: String, name: String) {
@@ -124,6 +200,10 @@ class PlaylistRepository(
     suspend fun delete(id: String) {
         val key = id.toLongOrNull() ?: return
         if (dao.allPlaylists().find { it.id == key }?.folder != null) dao.markRemoved(key) else dao.delete(key)
+    }
+
+    companion object {
+        const val SONG_LIST_NAME = "Song list"
     }
 
     /** Songs deleted from the tablet leave every playlist. */

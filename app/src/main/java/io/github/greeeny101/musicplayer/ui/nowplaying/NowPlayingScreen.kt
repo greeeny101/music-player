@@ -739,7 +739,7 @@ private fun SourceDialog(vm: AppViewModel, onDismiss: () -> Unit) {
             vm.playlists.forEach { playlist ->
                 SourceRow(
                     name = playlist.name,
-                    count = playlist.trackIds.size + playlist.youTubeCount,
+                    count = playlist.trackIds.size,
                     selected = vm.isSourcePlaylist(playlist.id),
                     isCheckbox = true,
                     onClick = { vm.toggleSourcePlaylist(playlist.id) },

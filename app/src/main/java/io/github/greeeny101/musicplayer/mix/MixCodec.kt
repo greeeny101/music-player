@@ -82,7 +82,10 @@ object MixCodec {
             }
         }
 
-    /** "videoId<tab>start<tab>end<tab>length<tab>title<tab>channel" (tabs and line breaks in names become spaces). */
+    /**
+     * "videoId<tab>start<tab>end<tab>length<tab>title<tab>channel<tab>year" (tabs and line breaks in names become
+     * spaces). The year (from a playlist, step 6b) may be empty, and texts saved before it have no year at all.
+     */
     fun videoToText(track: Track): String {
         val video = track.video ?: return ""
         fun clean(s: String) = s.replace(Regex("[\t\r\n]"), " ")
@@ -93,13 +96,14 @@ object MixCodec {
             track.durationSec.toString(),
             clean(track.title),
             clean(track.artist),
+            track.year?.toString().orEmpty(),
         ).joinToString("\t")
     }
 
     fun videoFromText(text: String?): Track? {
         val parts = text.orEmpty().split('\t')
-        if (parts.size != 6 || parts[0].length != 11) return null
+        if (parts.size !in 6..7 || parts[0].length != 11) return null
         val video = YouTubeVideo(parts[0], parts[1].toIntOrNull() ?: 0, parts[2].toIntOrNull())
-        return youTubeTrack(video, parts[4], parts[5], parts[3].toIntOrNull() ?: 0)
+        return youTubeTrack(video, parts[4], parts[5], parts[3].toIntOrNull() ?: 0).copy(year = parts.getOrNull(6)?.toIntOrNull())
     }
 }

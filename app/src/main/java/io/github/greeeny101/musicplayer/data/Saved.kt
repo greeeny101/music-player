@@ -9,6 +9,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import io.github.greeeny101.musicplayer.playlists.PlaylistEntries
 import kotlinx.coroutines.flow.Flow
 
 // ---------------------------------------------------------------------------------------------- playlists
@@ -32,9 +33,19 @@ data class PlaylistEntity(
      * Other playlists are really deleted.
      */
     @ColumnInfo(defaultValue = "0") val removed: Boolean = false,
-)
+    /** A playlist the app keeps itself (database 8): [SONG_LIST] is the owner's song list. Read-only. */
+    val builtIn: String? = null,
+) {
+    companion object {
+        const val SONG_LIST = "song_list"
+    }
+}
 
-/** One song in a playlist, in order. [songId] is text so YouTube entries (phase 6) can share the table. */
+/**
+ * One song in a playlist, in order. [songId] is a tablet song's id, a video's track id ("yt:…") or "find:…".
+ * For songs that aren't (or may not stay) on the tablet, the rest says what the song is and where its video is
+ * (database 8), so it can play from YouTube, or from a tablet copy found later.
+ */
 @Entity(
     tableName = "playlist_songs",
     primaryKeys = ["playlistId", "position"],
@@ -44,7 +55,25 @@ data class PlaylistSongEntity(
     val playlistId: Long,
     val position: Int,
     val songId: String,
-)
+    val title: String? = null,
+    val artist: String? = null,
+    val year: Int? = null,
+    val videoId: String? = null,
+    val startSec: Int? = null,
+    val endSec: Int? = null,
+    /** The song list's "type": video, mix_segment or whole_video. */
+    val kind: String? = null,
+    /** Where the file was in an imported playlist file (VLC), for matching. */
+    val path: String? = null,
+) {
+    fun toEntry() = PlaylistEntries.Entry(songId, title, artist, year, videoId, startSec, endSec, kind)
+
+    companion object {
+        fun of(entry: PlaylistEntries.Entry, playlistId: Long, position: Int) = PlaylistSongEntity(
+            playlistId, position, entry.songId, entry.title, entry.artist, entry.year, entry.videoId, entry.startSec, entry.endSec, entry.kind,
+        )
+    }
+}
 
 @Dao
 abstract class PlaylistDao {
@@ -75,6 +104,9 @@ abstract class PlaylistDao {
     @Query("SELECT songId FROM playlist_songs WHERE playlistId = :id ORDER BY position")
     abstract suspend fun songIds(id: Long): List<String>
 
+    @Query("SELECT * FROM playlist_songs WHERE playlistId = :id ORDER BY position")
+    abstract suspend fun entries(id: Long): List<PlaylistSongEntity>
+
     @Query("DELETE FROM playlist_songs WHERE playlistId = :id")
     abstract suspend fun clearSongs(id: Long)
 
@@ -89,6 +121,16 @@ abstract class PlaylistDao {
     open suspend fun setSongs(id: Long, songIds: List<String>) {
         clearSongs(id)
         insertEntries(songIds.mapIndexed { i, song -> PlaylistSongEntity(id, i, song) })
+    }
+
+    /** Replaces a playlist's songs with everything known about each, keeping their order; each song once. */
+    @Transaction
+    open suspend fun setEntries(id: Long, entries: List<PlaylistSongEntity>) {
+        clearSongs(id)
+        val seen = HashSet<String>()
+        entries.filter { seen.add(it.songId) }.chunked(500).forEachIndexed { chunk, part ->
+            insertEntries(part.mapIndexed { i, e -> e.copy(playlistId = id, position = chunk * 500 + i) })
+        }
     }
 
     @Transaction
@@ -110,7 +152,7 @@ abstract class PlaylistDao {
         if (songIds.isEmpty()) return
         val gone = songIds.toSet()
         val affected = allEntries().filter { it.songId in gone }.map { it.playlistId }.toSet()
-        affected.forEach { id -> setSongs(id, songIds(id).filterNot { it in gone }) }
+        affected.forEach { id -> setEntries(id, entries(id).filterNot { it.songId in gone }) }
     }
 
     @Query("SELECT * FROM playlist_songs")

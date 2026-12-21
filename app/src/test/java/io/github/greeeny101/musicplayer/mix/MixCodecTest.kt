@@ -70,4 +70,12 @@ class MixCodecTest {
         assertEquals(video.id, back[1].id)
         assertEquals(emptyList<MixCodec.SavedSong>(), MixCodec.queueFromText("R:\nX:5\nRY:broken\n"))
     }
+
+    @Test
+    fun `a video keeps its year, and videos saved before years still read`() {
+        val video = youTubeTrack(YouTubeVideo("gGdGFtwCNBE"), "Mr Brightside", "The Killers", 227).copy(year = 2004)
+        assertEquals(video, MixCodec.videoFromText(MixCodec.videoToText(video)))
+        val old = MixCodec.videoFromText("gGdGFtwCNBE\t0\t\t227\tMr Brightside\tThe Killers")
+        assertEquals(video.copy(year = null), old)
+    }
 }

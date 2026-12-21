@@ -54,16 +54,19 @@ import io.github.greeeny101.musicplayer.ui.components.rememberReorderState
 /**
  * One playlist, filling the Playlists screen (decided 2026-12-21): its songs in order, with Play, Shuffle and
  * Add songs. Songs can be dragged by ≡, ticked, played or queued, and taken out. A folder playlist's songs come
- * from its folder, so it can't be changed here.
+ * from its folder, and the song list changes only by importing it again, so those can't be changed here.
+ * Songs not on the tablet play from YouTube ("Plays from"). Long playlists get a search box.
  */
 @Composable
 fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
     val colors = MaterialTheme.colorScheme
     val byId = remember(vm.library) { vm.library.associateBy { it.id } }
-    val songs = remember(playlist.trackIds, byId) { playlist.trackIds.mapNotNull(byId::get) }
-    val editable = !playlist.isFolder
+    val songs = remember(playlist, byId) { playlist.trackIds.mapNotNull { playlist.track(it, byId) } }
+    val editable = !playlist.readOnly
     var selected by remember(playlist.id) { mutableStateOf(emptySet<String>()) }
     var showAdd by remember { mutableStateOf(false) }
+    var query by remember(playlist.id) { mutableStateOf("") }
+    val shown = remember(songs, query) { filterSongs(songs, query) }
 
     Column(
         Modifier
@@ -124,6 +127,24 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
         if (playlist.folder != null) {
             FolderNote(playlist.folder)
         }
+        if (playlist.isSongList) {
+            SongListNote()
+        }
+        if (songs.size > SEARCH_FROM) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Search this playlist", maxLines = 1) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, contentDescription = "Clear search") }
+                    }
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         Panel(
             Modifier
                 .weight(1f)
@@ -139,15 +160,20 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
                         "No songs in this folder at the moment. Copy songs into it, then tap ⟳ in the Library."
                     },
                 )
+            } else if (shown.isEmpty()) {
+                EmptyState(Icons.Filled.Search, "No songs in this playlist match \"${query.trim()}\".")
             } else {
                 SongList(
                     vm = vm,
                     playlist = playlist,
-                    songs = songs,
+                    songs = shown,
+                    allSongs = songs,
                     editable = editable,
+                    // Dragging a song among search results would move it somewhere unexpected in the whole list.
+                    canDrag = editable && query.isBlank(),
                     selected = selected,
                     onToggle = { id -> selected = if (id in selected) selected - id else selected + id },
-                    onToggleAll = { all -> selected = if (all) songs.mapTo(HashSet()) { it.id } else emptySet() },
+                    onToggleAll = { all -> selected = if (all) selected + shown.map { it.id } else selected - shown.mapTo(HashSet()) { it.id } },
                 )
             }
         }
@@ -155,6 +181,32 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
 
     if (showAdd) {
         AddSongsDialog(vm, playlist, onDismiss = { showAdd = false })
+    }
+}
+
+/** Show the search box for playlists longer than this. */
+private const val SEARCH_FROM = 30
+
+/** Songs whose title or artist has every word typed. */
+private fun filterSongs(songs: List<Track>, query: String): List<Track> {
+    val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (words.isEmpty()) return songs
+    return songs.filter { song -> words.all { w -> song.title.lowercase().contains(w) || song.artist.lowercase().contains(w) } }
+}
+
+@Composable
+private fun SongListNote() {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(12.dp), color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.LibraryMusic, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "Your song list. Songs on this tablet play from here, the rest from YouTube. " +
+                    "To change it, import the list again (Fix song info › Import song info).",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
     }
 }
 
@@ -177,6 +229,7 @@ private fun FolderNote(folder: String) {
 private const val TITLE_WEIGHT = 3.3f
 private const val ARTIST_WEIGHT = 2.4f
 private const val YEAR_WEIGHT = 0.9f
+private const val FROM_WEIGHT = 1.1f
 private const val TIME_WEIGHT = 0.7f
 
 @Composable
@@ -184,7 +237,9 @@ private fun SongList(
     vm: AppViewModel,
     playlist: Playlist,
     songs: List<Track>,
+    allSongs: List<Track>,
     editable: Boolean,
+    canDrag: Boolean,
     selected: Set<String>,
     onToggle: (String) -> Unit,
     onToggleAll: (Boolean) -> Unit,
@@ -201,6 +256,10 @@ private fun SongList(
         if (from == to || order == null) dragOrder = null else vm.reorderPlaylist(playlist.id, order.map { it.id })
     }
     val shown = dragOrder ?: songs
+    // The number shown is the song's place in the whole playlist, also while searching.
+    val place = remember(allSongs, songs) {
+        if (songs === allSongs) null else allSongs.withIndex().associate { (i, song) -> song.id to i + 1 }
+    }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -210,12 +269,13 @@ private fun SongList(
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (editable) Spacer(Modifier.width(48.dp))
-            Checkbox(checked = selected.size == songs.size, onCheckedChange = onToggleAll)
-            HeaderCell("#", Modifier.width(44.dp))
+            if (canDrag) Spacer(Modifier.width(48.dp))
+            Checkbox(checked = songs.all { it.id in selected }, onCheckedChange = onToggleAll)
+            HeaderCell("#", Modifier.width(56.dp))
             HeaderCell("Title", Modifier.weight(TITLE_WEIGHT))
             HeaderCell("Artist", Modifier.weight(ARTIST_WEIGHT))
             HeaderCell("Year", Modifier.weight(YEAR_WEIGHT))
+            HeaderCell("Plays from", Modifier.weight(FROM_WEIGHT))
             HeaderCell("Time", Modifier.weight(TIME_WEIGHT))
             Spacer(Modifier.width(48.dp))
         }
@@ -239,7 +299,7 @@ private fun SongList(
                         .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (editable) {
+                    if (canDrag) {
                         Box(
                             Modifier
                                 .size(48.dp)
@@ -254,11 +314,12 @@ private fun SongList(
                         }
                     }
                     Checkbox(checked = song.id in selected, onCheckedChange = { onToggle(song.id) })
-                    Cell("${index + 1}", Modifier.width(44.dp), muted = true)
+                    Cell("${place?.get(song.id) ?: (index + 1)}", Modifier.width(56.dp), muted = true)
                     Cell(song.title, Modifier.weight(TITLE_WEIGHT), bold = true)
                     Cell(song.artist, Modifier.weight(ARTIST_WEIGHT))
                     Cell(song.year?.toString() ?: song.decade.takeIf { it != Decade.UNKNOWN }?.label ?: "—", Modifier.weight(YEAR_WEIGHT))
-                    Cell(formatDuration(song.durationSec), Modifier.weight(TIME_WEIGHT))
+                    Cell(if (song.isYouTube) "YouTube" else "Tablet", Modifier.weight(FROM_WEIGHT), muted = !song.isYouTube)
+                    Cell(if (song.durationSec > 0) formatDuration(song.durationSec) else "—", Modifier.weight(TIME_WEIGHT))
                     SongMenu(song, editable, vm, onRemove = { vm.removeFromPlaylist(playlist.id, setOf(song.id)) })
                 }
                 HorizontalDivider()

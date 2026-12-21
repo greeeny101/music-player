@@ -37,12 +37,12 @@ fun MergePlaylistsDialog(vm: AppViewModel, initialId: String?, onDismiss: () -> 
 
     val chosen = vm.playlists.filter { it.id in chosenIds }
     // A folder playlist's songs come from its folder, so it can be merged from but not into.
-    val targets = chosen.filterNot { it.isFolder }
+    val targets = chosen.filterNot { it.readOnly }
     val target = targets.find { it.id == intoId } ?: targets.firstOrNull()
     val suggestedName = chosen.joinToString(" + ") { it.name }
     val allSongs = chosen.flatMap { it.trackIds }
     val duplicates = allSongs.size - allSongs.distinct().size
-    val total = allSongs.distinct().size + chosen.sumOf { it.youTubeCount }
+    val total = allSongs.distinct().size
     val canMerge = chosen.size >= 2 && (if (intoExisting) target != null else name.ifBlank { suggestedName }.isNotBlank())
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -162,7 +162,7 @@ private fun summary(
         else -> " $duplicates songs are in more than one of them, so each will appear once."
     }
     return if (intoExisting && target != null) {
-        val before = target.trackIds.size + target.youTubeCount
+        val before = target.trackIds.size
         "\"${target.name}\" will go from $before to $total songs.$shared"
     } else {
         "A new playlist \"$newName\" with $total songs.$shared"
@@ -171,7 +171,7 @@ private fun summary(
 
 @Composable
 private fun PlaylistCheckRow(playlist: Playlist, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    val count = playlist.trackIds.size + playlist.youTubeCount
+    val count = playlist.trackIds.size
     Row(
         Modifier
             .fillMaxWidth()

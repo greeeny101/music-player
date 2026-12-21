@@ -19,6 +19,7 @@ import io.github.greeeny101.musicplayer.data.SongEntity
 import io.github.greeeny101.musicplayer.data.encodeEq
 import io.github.greeeny101.musicplayer.data.SongListEntry
 import io.github.greeeny101.musicplayer.data.toTrack
+import io.github.greeeny101.musicplayer.playlists.PlaylistEntries
 import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.InfoChange
 import io.github.greeeny101.musicplayer.model.SavedSound
@@ -215,7 +216,8 @@ class LibraryRepository(
 
     // ------------------------------------------------------------------ the owner's song list
 
-    data class ImportResult(val listSongs: Int, val matched: Int, val decadeChanged: Int)
+    /** [playlist] is the list as a playlist, for the built-in "Song list" (step 6b). */
+    data class ImportResult(val listSongs: Int, val matched: Int, val decadeChanged: Int, val playlist: List<PlaylistEntries.Entry>)
 
     /** The owner's song list's entry for a song (year, cover and YouTube video), if the list has it. */
     suspend fun songListEntry(artist: String?, title: String?): SongListEntry? = SongList.find(songListIndex(), artist, title)
@@ -246,7 +248,12 @@ class LibraryRepository(
                 Triple(song.id, listed?.year, listed?.coverUrl)
             }
             db.songs().setListInfo(updates)
-            ImportResult(listSongs = rows.size, matched = matched, decadeChanged = decadeChanged)
+            ImportResult(
+                listSongs = rows.size,
+                matched = matched,
+                decadeChanged = decadeChanged,
+                playlist = SongList.playlistEntries(rows, Year.now().value),
+            )
         }
     }
 

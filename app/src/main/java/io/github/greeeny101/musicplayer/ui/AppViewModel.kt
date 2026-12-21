@@ -675,7 +675,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val r = container.library.importSongList {
                     (resolver.openInputStream(uri) ?: error("Couldn't open that file")).bufferedReader()
                 }
-                "Song list imported: ${r.listSongs} songs. ${songs(r.matched)} on this tablet are in it" +
+                container.playlists.replaceSongList(r.playlist)
+                "Song list imported: ${r.listSongs} songs, and it's in Playlists. " +
+                    "${songs(r.matched)} on this tablet are in it" +
                     if (r.decadeChanged > 0) ", ${songs(r.decadeChanged)} moved to another decade." else "."
             } catch (e: Exception) {
                 "Couldn't read that song list (${e.message ?: "unknown problem"})"
@@ -731,17 +733,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (chosen.size < 2) return
         val target = chosen.find { it.id == intoId }
         val ordered = listOfNotNull(target) + chosen.filter { it !== target }
-        val trackIds = ordered.flatMap { it.trackIds }.distinct()
-        val youTubeCount = chosen.sumOf { it.youTubeCount }
-        val total = trackIds.size + youTubeCount
+        val total = ordered.flatMap { it.trackIds }.distinct().size
         if (target != null) {
-            val added = total - target.trackIds.size - target.youTubeCount
-            viewModelScope.launch { container.playlists.setSongs(target.id, trackIds) }
+            val added = total - target.trackIds.size
+            viewModelScope.launch { container.playlists.merge(ordered.map { it.id }, target.id, target.name) }
             message = "Added ${songs(added)} to \"${target.name}\". It now has $total."
         } else {
             val clean = newName.trim()
             if (clean.isEmpty()) return
-            viewModelScope.launch { container.playlists.create(clean, trackIds) }
+            viewModelScope.launch { container.playlists.merge(ordered.map { it.id }, null, clean) }
             message = "Created \"$clean\" with ${songs(total)}"
         }
     }

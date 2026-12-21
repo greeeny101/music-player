@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
@@ -181,7 +182,11 @@ private fun PlaylistRow(
         ArtworkTile(
             seed = playlist.name,
             modifier = Modifier.size(52.dp),
-            icon = if (playlist.isFolder) Icons.Filled.Folder else Icons.Filled.MusicNote,
+            icon = when {
+                playlist.isFolder -> Icons.Filled.Folder
+                playlist.isSongList -> Icons.Filled.LibraryMusic
+                else -> Icons.Filled.MusicNote
+            },
         )
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -216,20 +221,23 @@ private fun PlaylistRow(
                     text = { LockedLabel(Icons.Filled.Merge, "Merge with other playlists", locked = false) },
                     onClick = { open = false; onMerge() },
                 )
-                DropdownMenuItem(
-                    text = {
-                        LockedLabel(Icons.Filled.Block, if (playlist.keptOut) "Kept out of Everything…" else "Keep out of Everything…", locked)
-                    },
-                    onClick = { open = false; onKeepOut() },
-                )
-                DropdownMenuItem(
-                    text = { LockedLabel(Icons.Filled.Edit, "Rename", locked = false) },
-                    onClick = { open = false; onRename() },
-                )
-                DropdownMenuItem(
-                    text = { LockedLabel(Icons.Filled.Delete, "Delete", locked) },
-                    onClick = { open = false; onDelete() },
-                )
+                // The song list is kept by the app: it changes only by importing the list again.
+                if (!playlist.isSongList) {
+                    DropdownMenuItem(
+                        text = {
+                            LockedLabel(Icons.Filled.Block, if (playlist.keptOut) "Kept out of Everything…" else "Keep out of Everything…", locked)
+                        },
+                        onClick = { open = false; onKeepOut() },
+                    )
+                    DropdownMenuItem(
+                        text = { LockedLabel(Icons.Filled.Edit, "Rename", locked = false) },
+                        onClick = { open = false; onRename() },
+                    )
+                    DropdownMenuItem(
+                        text = { LockedLabel(Icons.Filled.Delete, "Delete", locked) },
+                        onClick = { open = false; onDelete() },
+                    )
+                }
             }
         }
     }
@@ -237,10 +245,11 @@ private fun PlaylistRow(
 
 /** "24 songs · from a folder · kept out of Everything, joins it 1 Dec to 31 Dec". */
 internal fun playlistSubtitle(playlist: Playlist): String {
-    val total = playlist.trackIds.size + playlist.youTubeCount
+    val total = playlist.trackIds.size
     val parts = mutableListOf(if (total == 1) "1 song" else "$total songs")
     if (playlist.youTubeCount > 0) parts += "${playlist.youTubeCount} from YouTube"
     if (playlist.isFolder) parts += "from a folder"
+    if (playlist.isSongList) parts += "your song list"
     if (playlist.receivedFrom != null) parts += "received from ${playlist.receivedFrom} on ${playlist.receivedOn}"
     if (playlist.keptOut) parts += keptOutText(playlist)
     return parts.joinToString(" · ")

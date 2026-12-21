@@ -96,7 +96,9 @@ data class SavedSound(val trimDb: Int, val eq: List<Float>)
 data class Playlist(
     val id: String,
     val name: String,
+    /** What plays, in order: tablet song ids and YouTube track ids. */
     val trackIds: List<String>,
+    /** How many of [trackIds] play from YouTube. */
     val youTubeCount: Int = 0,
     val receivedFrom: String? = null,
     val receivedOn: String? = null,
@@ -107,8 +109,22 @@ data class Playlist(
     val joinTo: Int? = null,
     /** For a playlist made from a folder in Music/Playlists: the folder's name. Its songs come from the folder. */
     val folder: String? = null,
+    /** The owner's song list, kept by the app: changed only by importing the list again. */
+    val isSongList: Boolean = false,
+    /** The YouTube songs among [trackIds] (they aren't in the library). */
+    val videos: Map<String, Track> = emptyMap(),
+    /** Songs shown under another id than the one saved (a tablet copy of a saved video): shown → saved. */
+    val savedIds: Map<String, String> = emptyMap(),
+    /** Long mixes that never come up at random, only when played by hand. */
+    val byHandOnly: Set<String> = emptySet(),
 ) {
     val isFolder: Boolean get() = folder != null
+
+    /** Folder playlists and the song list can't be changed in the app. */
+    val readOnly: Boolean get() = isFolder || isSongList
+
+    /** A song of this playlist: from the tablet [library], or one of its YouTube songs. */
+    fun track(id: String, library: Map<String, Track>): Track? = library[id] ?: videos[id]
 }
 
 /** Fader positions (0–100 per decade) and genres switched off. */

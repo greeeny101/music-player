@@ -66,8 +66,9 @@ class AppContainer(app: Application) {
         firstMix = PresetRepository.STARTING.first(),
         loadSession = { session.load() },
         noRepeatHours = { settings.settings.value?.noRepeatHours ?: SavedSettings.DEFAULT_NO_REPEAT_HOURS },
-        onTrackStarted = { track ->
-            if (track.isYouTube) recentRequests.add(track) else scope.launch { library.recordPlay(track.id) }
+        onTrackStarted = { item ->
+            // Recent requests are what staff asked for, not YouTube songs the mix chose from a playlist.
+            if (!item.track.isYouTube) scope.launch { library.recordPlay(item.track.id) } else if (item.isRequest) recentRequests.add(item.track)
         },
         sound = sound,
         youTube = youTube,

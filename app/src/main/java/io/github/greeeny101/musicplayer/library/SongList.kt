@@ -3,11 +3,13 @@ package io.github.greeeny101.musicplayer.library
 import android.util.JsonReader
 import android.util.JsonToken
 import io.github.greeeny101.musicplayer.data.SongListEntry
+import io.github.greeeny101.musicplayer.model.YouTubeVideo
+import io.github.greeeny101.musicplayer.playlists.PlaylistEntries
 import java.io.Reader
 
 /**
  * The owner's song list (decided 2026-12-18): a JSON file of songs with their years and cover pictures,
- * e.g. playlist.json. Only artist, title, year and cover are used for now; phase 6 also plays it as a playlist.
+ * e.g. playlist.json: song info for the tablet's songs ([entries]), and from step 6b a playlist ([playlistEntries]).
  *
  * Accepted shapes: `{"songs": [ … ]}` or a plain `[ … ]`, each song with `artist`, `song` (or `title`),
  * and optionally `year` and `cover_art`. Anything else in the file is ignored.
@@ -23,6 +25,8 @@ object SongList {
         val videoId: String? = null,
         val videoStart: Int? = null,
         val videoEnd: Int? = null,
+        /** "video", "mix_segment" or "whole_video" (a long mix with no tracklist). */
+        val kind: String? = null,
     )
 
     /** Reads the file a song at a time, so a large list doesn't need much memory. */
@@ -57,6 +61,7 @@ object SongList {
             var year: Int? = null
             var cover: String? = null
             var video: Triple<String?, Int?, Int?> = Triple(null, null, null)
+            var kind: String? = null
             json.beginObject()
             while (json.hasNext()) {
                 val name = json.nextName()
@@ -70,11 +75,12 @@ object SongList {
                     "year" -> year = json.stringOrSkip()?.take(4)?.toIntOrNull()
                     "cover_art" -> cover = json.stringOrSkip()
                     "youtube" -> video = readVideo(json)
+                    "type" -> kind = json.stringOrSkip()
                     else -> json.skipValue()
                 }
             }
             json.endObject()
-            rows += Row(artist, title, year, cover, video.first, video.second, video.third)
+            rows += Row(artist, title, year, cover, video.first, video.second, video.third, kind)
         }
         json.endArray()
     }
@@ -147,6 +153,54 @@ object SongList {
         val rowIsPart = start != null || end != null
         val entryIsPart = entry.videoStart != null || entry.videoEnd != null
         return if (entry.videoId == null || (entryIsPart && !rowIsPart)) entry.copy(videoId = id, videoStart = start, videoEnd = end) else entry
+    }
+
+    /**
+     * The song list as a playlist, in the file's order, each song once (by artist and title, or by video for
+     * mixes with no artist). A song listed twice keeps its first place, its earliest year and the best video
+     * (a whole video beats part of a mix). Songs with no video are kept as "find:" entries: they play from the
+     * tablet if a copy is there.
+     */
+    fun playlistEntries(rows: List<Row>, thisYear: Int): List<PlaylistEntries.Entry> {
+        val byKey = LinkedHashMap<String, PlaylistEntries.Entry>()
+        for (row in rows) {
+            val video = row.videoId?.let { id ->
+                val start = row.videoStart?.takeIf { it > 0 } ?: 0
+                YouTubeVideo(id, start, row.videoEnd?.takeIf { it > start })
+            }
+            val songKey = SongMatch.keys(row.artist, row.title).firstOrNull()
+            val key = songKey ?: video?.let { "video:${it.id}@${it.startSec}" } ?: continue
+            val year = row.year?.takeIf { it in 1900..thisYear }
+            val old = byKey[key]
+            if (old == null) {
+                byKey[key] = PlaylistEntries.Entry(
+                    songId = video?.let(PlaylistEntries::videoSongId) ?: "find:$songKey",
+                    title = row.title,
+                    artist = row.artist,
+                    year = year,
+                    videoId = video?.id,
+                    startSec = video?.startSec?.takeIf { it > 0 },
+                    endSec = video?.endSec,
+                    kind = row.kind,
+                )
+                continue
+            }
+            var better = old
+            if (year != null && (old.year == null || year < old.year)) better = better.copy(year = year)
+            val oldIsPart = old.startSec != null || old.endSec != null
+            val rowIsPart = video != null && (video.startSec > 0 || video.endSec != null)
+            if (video != null && (old.videoId == null || (oldIsPart && !rowIsPart))) {
+                better = better.copy(
+                    songId = PlaylistEntries.videoSongId(video),
+                    videoId = video.id,
+                    startSec = video.startSec.takeIf { it > 0 },
+                    endSec = video.endSec,
+                    kind = row.kind,
+                )
+            }
+            byKey[key] = better
+        }
+        return byKey.values.toList()
     }
 
     /** The list's entry for a song, by full artist first, then main artist. */
