@@ -155,7 +155,7 @@ The ⋮ menu has: Play now · Play next · Add to queue · Add to playlist · Hi
 6. **Playlists.** Create and edit playlists, VLC import, and YouTube playlist import with on-demand lookup of missing songs.
 7. **Transfer.** Discovery, pairing code, send and receive, arriving as a new playlist.
 8. **Release.** Create a signing key (kept outside git, with a backup reminder; **done early, 2026-12-19**), build the release APK, publish it on GitHub releases, and install it on the tablet.
-9. **Song list from GitHub** (proposed 2026-12-19, not yet planned). The owner keeps the master song list (playlist.json) in a GitHub repository, and the app fetches updates by itself instead of having them imported by hand. New music on the tablet is already matched against the saved list on every scan; this phase is about keeping the list itself up to date. Plan it with questions first (public or private repository, how often to check, what happens offline, whether staff see when it updated).
+9. **Song list from GitHub** (proposed 2026-12-19; **planning started 2026-12-22, see "Phase 9 in detail"**, which supersedes the rest of this paragraph). The owner keeps the master song list (playlist.json) in a GitHub repository, and the app fetches updates by itself instead of having them imported by hand. New music on the tablet is already matched against the saved list on every scan; this phase is about keeping the list itself up to date. Plan it with questions first (public or private repository, how often to check, what happens offline, whether staff see when it updated).
 
 Commits: Claude offers a commit at the end of each phase, but only makes it when you say so.
 
@@ -456,6 +456,73 @@ Builds on "Phase 6 in detail" above (tablet copy, Public and Unlisted only, the 
 - **"Blocked in this country"** uses the country of the tablet's time zone (Europe/London → GB), since the bar tablet's language is US English.
 - **The daily check** counts as removed only songs the tablet's copy still has, so a video left out at import, or taken out on the tablet, never shows as a change.
 - **Song lengths** aren't saved for imported videos (the Time column shows "—" until it plays), as with the song list's videos.
+
+## Phase 9 in detail (planning started 2026-12-22, not finished)
+
+Phase 9 (the song list from GitHub) and the SoulSync import, planned together. Three rounds of questions done 2026-12-22 (CLAUDE.md, Decisions log, "Phase 9 planning, round 1/2/3"). **Still to do with the owner:** confirm the proposals marked *(proposed)* below, show the mockups, then the step order. Version **0.8.0**, database **11** onwards.
+
+### The companion app, and what's already decided there
+
+The playlist combiner (`~/youtube-playlist-combiner`) is now also a **companion web app** on the owner's home server (LXC 121, LAN only). Read its `CLAUDE.md` and its plan `~/.claude/plans/it-has-been-decided-linear-tide.md` first. As of 2026-12-22:
+- **Built:** its phase 1 (MP3 tablet copies of song-list songs only, VBR V2 or 160 kbps, cover and tags kept) and phase 2 (the song list built in the app; each song has a stable `id`, and a rebuild keeps the order). **`tools/tablet_sync.py`** on the Mac downloads the copies and pushes them by cable into the tablet's `Music/Library/` (or the SD card's): resumable, never deletes.
+- **Not built:** its phase 5 (publishing the song list to a **private GitHub repo**, one key per tablet) and phase 6 (the **inbox**: playlists from the tablet, through the same repo). Both are needed for 9c and 9d, and are built in the companion's own sessions against the contract below.
+
+### Decided (owner, 2026-12-22)
+
+1. **Music stays cable-only**, through `tablet_sync.py` (or the owner's Copy to Bar Tablet app). MusicPlayer only scans what arrives; it downloads no music and nothing at home is opened to the internet.
+2. **The song list comes from GitHub by itself:** checked **once a day** (a minute after the app opens, if not checked for 20 hours, like the YouTube playlist check), plus **Check now**. A new version is **imported by itself**, as Import song info does now (found videos kept, years filled in saved playlists), with a note of when and what changed **in Fix song info and Settings** only. Import song info by hand stays as a fallback.
+3. **The GitHub key reaches the tablet by cable from the Mac**: nothing is typed. The tablet **warns 30 days before it expires** (GitHub sends the date as the `github-authentication-token-expiration` header), then says it stopped working; the last list keeps working.
+4. **Exact matching:** the companion writes each song's song-list `id` into its tablet copy; MusicPlayer matches on that first, then on artist and title as now.
+5. **Everything becomes the song list.** The Source menu keeps the word **Everything**, but it now means: **the song list** (each song from its tablet copy, else its YouTube video) **plus every other tablet song** (e.g. the 80s compilation, the old tablet's music), **minus songs in kept-out playlists** (except between their dates), minus hidden songs. The read-only **Song list** playlist stays in Playlists. Whole-video mixes stay by-hand only; "Not on YouTube" songs are left out.
+6. **With no internet, the mix picks only tablet songs**; YouTube requests already in Up Next wait.
+7. **The inbox is part of phase 9.** **Every playlist is sent** to the companion, kept-out ones too. The companion **adds their songs to the song list** (looked up, downloaded by SoulSync, copied to the tablet); the tablet keeps kept-out songs out of Everything itself. Songs not found yet are still searched at their turn, as now. An opened playlist shows **"Sent to the song list 22 Dec · 30 of 40 songs now in it"**, worked out from the newest list.
+
+### Proposed, to confirm with the owner
+
+- *(proposed)* **"Every playlist"** means imported (file and YouTube), folder and hand-made playlists, not the Song list itself. A playlist is sent again after it changes (Replace, Update from YouTube, songs added or removed), at most once a day.
+- *(proposed)* **Deleting a playlist on the tablet doesn't remove its songs** from the song list (the companion's rule: removed songs' copies stay).
+- *(proposed)* The **key file** is `Android/data/io.github.greeeny101.musicplayer/files/companion.json`, holding `{"repo": "owner/name", "branch": "main", "token": "…"}`. adb can write there (checked on the virtual tablet, Android 15, 2026-12-22); **still to check that the app can read a file adb created**. The app reads it at start, keeps the key in its own storage, and deletes the file. Settings › Song list shows "Connected to <repo>", the last check, and **Forget key** (PIN). The key: a GitHub fine-grained token for that one repo, Contents read and write (write for the inbox), one year.
+- *(proposed)* **Without the key** (or before it's set up), everything works as now, with the song list imported by hand.
+- *(proposed)* **Offline** means the last YouTube load or search failed with no connection; the mix tries YouTube again after 5 minutes.
+
+### The contract with the companion (proposed; the companion documents its side in its `HANDOFF.md`)
+
+- **Song list:** `song-list.json` at the top of the private repo, branch `main`. The current shape, plus top-level `version` (a number that goes up with each publish) and `generated_at`, and `id` on each song (as in the companion's phase 2). The tablet fetches it with `GET /repos/{repo}/contents/song-list.json` (raw), sending the last `ETag`, so an unchanged list costs a "304 Not Modified" and nothing more.
+- **Song id in tablet copies:** an ID3v2 `TXXX` frame named **`MUSICPLAYER_SONG_ID`** holding the song's `id`. Android's media list doesn't give TXXX frames, so the app reads them itself (like `library/FileTags`): only for MP3s, once per file while its size and date stay the same, saved on the song (a database change).
+- **Inbox:** the tablet writes `inbox/<tablet name>/<playlist id>.json` with the Contents API (one file per playlist, replaced on each send): the playlist's name, kind (file, YouTube, folder, hand-made), YouTube playlist id if any, whether it's kept out (and its dates), and per song the artist, title, year, video id and start/end if known, and the song-list `id` if it has one. The companion reads the folder, adds the songs, and leaves the files in place.
+
+### Steps (proposed order: each can be tried on the virtual tablet)
+
+- **9a. Everything = the song list** (no companion needed): the new Everything, offline → tablet songs only, the Source menu's wording. Changes `QueueController`/`MixEngine`'s pool and `letYouTubeWait`; a saved session with Everything carries on as the new Everything.
+- **9b. Exact matching by song id:** reading `TXXX:MUSICPLAYER_SONG_ID`, matching on it first (database 11). Tested with made-up MP3s; real copies once the companion writes the frame.
+- **9c. Song list from GitHub:** the key file, the daily check with ETag, the import and the note, the expiry warning, Check now and Forget key. Needs the companion's phase 5, or a private test repo the owner makes.
+- **9d. The inbox:** sending playlists, and the "Sent to the song list" line. Needs the companion's phase 6.
+
+### Mockups (to show the owner)
+
+```
+LIBRARY › FIX SONG INFO
+┌──────────────────────────────────────────────────────┐
+│ ← Library   Fix song info          [Import song info] │
+│ ⟳ Song list updated today 14:02 from GitHub:         │
+│   +12 songs, 3 years and 5 genres changed. [Details] │
+│   Checked 10 min ago.                    [Check now] │
+└──────────────────────────────────────────────────────┘
+
+SETTINGS › SONG LIST
+  From GitHub: connected to <repo> · updated today 14:02 (2,431 songs)
+  Key expires 3 Dec 2027                  [Check now]  [Forget key 🔒]
+
+PLAYLISTS › Party Night (opened)
+┌──────────────────────────────────────────────────────┐
+│ ↑ Sent to the song list 22 Dec · 30 of 40 songs      │
+│   now in it                                          │
+└──────────────────────────────────────────────────────┘
+
+NOW PLAYING › SOURCE
+  ● Everything   the song list and the tablet's other songs
+  ○ 80s compilation   ○ Party Night   ○ Christmas (kept out)  …
+```
 
 ## Parked, for later phases
 
