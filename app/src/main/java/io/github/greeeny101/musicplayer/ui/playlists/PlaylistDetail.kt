@@ -105,6 +105,11 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
                 SelectionBar(
                     count = selected.size,
                     editable = editable,
+                    // Like the Library: the first ticked song (in the order shown) plays now, the rest follow it.
+                    onPlayNow = {
+                        vm.playNow(shown.filter { it.id in selected && it.id !in playlist.notOnYouTube })
+                        selected = emptySet()
+                    },
                     onPlayNext = {
                         vm.queueTracks(songs.filter { it.id in selected && it.id !in playlist.notOnYouTube }, next = true)
                         selected = emptySet()
@@ -493,6 +498,7 @@ private fun MenuItem(text: String, icon: ImageVector, onClick: () -> Unit) {
 private fun SelectionBar(
     count: Int,
     editable: Boolean,
+    onPlayNow: () -> Unit,
     onPlayNext: () -> Unit,
     onQueue: () -> Unit,
     onRemove: () -> Unit,
@@ -508,6 +514,7 @@ private fun SelectionBar(
         ) {
             Text("$count selected", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
             Spacer(Modifier.width(8.dp))
+            TextButton(onClick = onPlayNow, colors = buttonColors) { LockedLabel(Icons.Filled.PlayArrow, "Play now", locked = false) }
             TextButton(onClick = onPlayNext, colors = buttonColors) { LockedLabel(Icons.Filled.SkipNext, "Play next", locked = false) }
             TextButton(onClick = onQueue, colors = buttonColors) { LockedLabel(Icons.AutoMirrored.Filled.QueueMusic, "Add to queue", locked = false) }
             if (editable) {
