@@ -114,8 +114,8 @@ class LibraryRepository(
         _scanning.value = true
         try {
             withContext(Dispatchers.IO) {
-                val found = readMediaList()
                 val saved = db.songs().all().associateBy { it.id }
+                val found = readMediaList(saved)
                 val index = songListIndex()
                 val plan = ScanPlan.plan(found, saved, { SongList.find(index, it.artist, it.title) }, System.currentTimeMillis())
                 if (plan.changed.isNotEmpty() || plan.gone.isNotEmpty()) db.songs().applyScan(plan.changed, plan.gone, plan.moved)
@@ -125,7 +125,8 @@ class LibraryRepository(
         }
     }
 
-    private fun readMediaList(): List<SongEntity> {
+    /** [saved] is what the app knows already, so a FLAC file's year is read from the file only once. */
+    private fun readMediaList(saved: Map<Long, SongEntity>): List<SongEntity> {
         val columns = buildList {
             add(MediaStore.Audio.Media._ID)
             add(MediaStore.Audio.Media.TITLE)
@@ -159,7 +160,10 @@ class LibraryRepository(
                 val album = string(MediaStore.Audio.Media.ALBUM)
                 val albumArtist = string(MediaStore.Audio.Media.ALBUM_ARTIST)
                 val folder = string(MediaStore.Audio.Media.RELATIVE_PATH).orEmpty()
+                val sizeBytes = long(MediaStore.Audio.Media.SIZE) ?: 0
+                val dateModified = long(MediaStore.Audio.Media.DATE_MODIFIED) ?: 0
                 val yearTag = long(MediaStore.Audio.Media.YEAR)?.toInt()?.takeIf { it > 0 }
+                    ?: if (fileName.endsWith(".flac", ignoreCase = true)) flacYear(id, sizeBytes, dateModified, saved[id]) else null
                 val genreTag = if (Build.VERSION.SDK_INT >= 30) string(MediaStore.Audio.Media.GENRE) else genreBefore30(id)
                 val info = SongInfoRules.analyse(album, albumArtist, folder, yearTag, genreTag, thisYear)
                 val titleTag = string(MediaStore.Audio.Media.TITLE) ?: fileName.substringBeforeLast('.')
@@ -175,8 +179,8 @@ class LibraryRepository(
                     folder = folder,
                     fileName = fileName,
                     durationMs = long(MediaStore.Audio.Media.DURATION) ?: 0,
-                    sizeBytes = long(MediaStore.Audio.Media.SIZE) ?: 0,
-                    dateModified = long(MediaStore.Audio.Media.DATE_MODIFIED) ?: 0,
+                    sizeBytes = sizeBytes,
+                    dateModified = dateModified,
                     dateAdded = long(MediaStore.Audio.Media.DATE_ADDED) ?: 0,
                     yearTag = yearTag,
                     genreTag = genreTag,
@@ -188,6 +192,21 @@ class LibraryRepository(
             }
         }
         return rows
+    }
+
+    /**
+     * A FLAC file's year when Android gave none (it ignores the usual `DATE` tag; see [FlacTags]). A year
+     * already read from the same file is reused; a file with no year at all is looked at again on each scan,
+     * which only reads its first few KB.
+     */
+    private fun flacYear(id: Long, sizeBytes: Long, dateModified: Long, old: SongEntity?): Int? {
+        if (old?.yearTag != null && old.sizeBytes == sizeBytes && old.dateModified == dateModified) return old.yearTag
+        val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+        return try {
+            context.contentResolver.openInputStream(uri)?.buffered()?.use(FlacTags::year)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     /** Android 10 keeps genres in a separate list. */
