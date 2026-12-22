@@ -39,7 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.greeeny101.musicplayer.library.LibrarySort
-import io.github.greeeny101.musicplayer.model.COMMON_GENRES
+import io.github.greeeny101.musicplayer.library.Genres
 import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.InfoChange
 import io.github.greeeny101.musicplayer.model.Playlist
@@ -84,7 +84,8 @@ private fun matches(track: Track, query: String): Boolean =
 /** "1977" when the year can be trusted, otherwise the decade ("80s"), or null if neither is known. */
 private fun yearOrDecade(track: Track): String? = track.year?.toString() ?: track.decade.takeIf { it != Decade.UNKNOWN }?.label
 
-fun genreChoices(vm: AppViewModel): List<String> = (vm.genres + COMMON_GENRES).distinct().sorted()
+/** Setting a genre by hand offers only the combiner's 18 (decided 2026-12-22). */
+fun genreChoices(): List<String> = Genres.LIST
 
 @Composable
 fun LibraryScreen(vm: AppViewModel) {
@@ -193,7 +194,7 @@ fun LibraryScreen(vm: AppViewModel) {
         SetInfoDialog(
             title = if (ids.size == 1) "Set decade and genre" else "Set decade and genre for ${ids.size} songs",
             tracks = vm.library.filter { it.id in ids },
-            genres = genreChoices(vm),
+            genres = genreChoices(),
             onApply = { decade, genre ->
                 vm.changeInfo(ids, decade, genre)
                 vm.clearSelection()

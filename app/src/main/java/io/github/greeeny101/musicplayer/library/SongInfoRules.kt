@@ -27,7 +27,8 @@ data class SongYear(val decade: Decade?, val year: Int?, val source: YearSource)
  * Turns messy tags into the decade and genre the mix uses (decided 2026-12-18):
  * - decade: a decade in the album or folder name wins, then a decade word in the genre tag, then the year tag,
  *   except on compilations and best-ofs, where the year tag is usually the release date of the compilation;
- * - genre: the first genre in the tag, tidied ("Dance.Pop,Rock,Slow,80s" becomes "Dance Pop").
+ * - genre: the first genre in the tag that fits one of the 18 ([Genres.fromTag]: "Dance.Pop,Rock,Slow,80s" becomes
+ *   Pop); none if nothing fits (decided 2026-12-22). Songs in the owner's song list use the list's genre instead.
  *
  * The music files are never changed; this only decides what the app shows and mixes by.
  */
@@ -52,7 +53,6 @@ object SongInfoRules {
         val compilation = isCompilation(album, albumArtist, folder)
         val validYear = yearTag?.takeIf { it in 1900..thisYear + 1 }
         val trustedYear = validYear?.takeIf { !compilation }
-        val genre = cleanGenre(genreTag)
 
         val fromName = decadeIn(album) ?: folderSegments(folder).firstNotNullOfOrNull(::decadeIn)
         val fromGenreTag = genreTag?.let(::decadeIn)
@@ -64,7 +64,13 @@ object SongInfoRules {
         }
         // A year that disagrees with the decade we settled on would only confuse staff ("80s, 2025").
         val shownYear = trustedYear?.takeIf { decade == null || Decade.of(it) == decade }
-        return Result(decade, source, shownYear, genre)
+        // Two tags mean something else before a certain year (R&B, electropop): the year, or a 50s/60s decade.
+        val genreYear = shownYear ?: when (decade) {
+            Decade.FIFTIES -> 1955
+            Decade.SIXTIES -> 1965
+            else -> null
+        }
+        return Result(decade, source, shownYear, Genres.fromTag(genreTag, genreYear))
     }
 
     /**
@@ -170,35 +176,4 @@ object SongInfoRules {
         return lastFolder.startsWith("VA ", ignoreCase = true) || lastFolder.startsWith("VA-", ignoreCase = true) ||
             compilationWords.containsMatchIn(lastFolder)
     }
-
-    // ------------------------------------------------------------------ genres
-
-    private val notGenres = setOf("slow", "fast", "other", "unknown", "<unknown>", "misc", "none", "genre", "various")
-    private val spellings = mapOf(
-        "hip hop" to "Hip-Hop", "hiphop" to "Hip-Hop", "hip-hop" to "Hip-Hop", "rap" to "Hip-Hop",
-        "r&b" to "R&B", "rnb" to "R&B", "r 'n' b" to "R&B", "rhythm and blues" to "R&B",
-        "rock & roll" to "Rock & Roll", "rock and roll" to "Rock & Roll", "rock'n'roll" to "Rock & Roll",
-        "edm" to "EDM", "uk garage" to "UK Garage",
-    )
-
-    /** "Dance.Pop,Rock,Slow,80s" -> "Dance Pop": the first real genre in the tag, tidied. */
-    fun cleanGenre(tag: String?): String? {
-        if (tag.isNullOrBlank()) return null
-        return tag.split(',', ';', '/', '|', '\\', '\u0000')
-            .asSequence()
-            .map { it.replace('.', ' ').replace('_', ' ').replace(Regex("""\s+"""), " ").trim() }
-            .filter { it.isNotEmpty() }
-            .filterNot { it.lowercase() in notGenres }
-            .filterNot { decadeIn(it) != null && it.length <= 12 } // "80s", "1980s", "Eighties"
-            .filterNot { it.trim('(', ')').all(Char::isDigit) } // old numeric genre codes like "(13)"
-            .map { spellings[it.lowercase()] ?: tidyCase(it) }
-            .firstOrNull()
-    }
-
-    private fun tidyCase(text: String): String =
-        if (text == text.lowercase() || text == text.uppercase() && text.length > 2) {
-            text.lowercase().split(' ').joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
-        } else {
-            text
-        }
 }

@@ -4,7 +4,9 @@ import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.model.YouTubeVideo
 import io.github.greeeny101.musicplayer.playlists.PlaylistEntries.Entry
+import io.github.greeeny101.musicplayer.library.SongMatch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -94,6 +96,30 @@ class PlaylistEntriesTest {
         assertEquals(mapOf("yt:eeeeeeeeeee" to "find:a|one"), r.savedIds)
         assertEquals(setOf("find:b|two"), r.notOnYouTube)
         assertEquals(0, r.toFind)
+    }
+
+    @Test
+    fun `songs that play from YouTube get the song list's genre`() {
+        val genres = mapOf(
+            SongMatch.keys("Madonna", "Into The Groove").first() to "Pop",
+            SongMatch.keys("Wham!", "Club Tropicana").first() to "Pop",
+            SongMatch.keys("Bananarama", "Venus").first() to "Dance & Electronic",
+        )
+        val r = PlaylistEntries.resolve(
+            listOf(
+                video("52iW3lcpK5M", "Into The Groove", "Madonna", 1985),
+                Entry(songId = "find:wham club tropicana", title = "Club Tropicana", artist = "Wham!"),
+                video("zzzzzzzzzzz", "Some Song", "Nobody"),
+                video("abcdefghijk", "Venus", "Bananarama"),
+            ),
+            library, index, genres,
+        )
+        val byTitle = r.videos.values.associateBy { it.title }
+        assertEquals("Pop", byTitle.getValue("Into The Groove").genre)
+        assertEquals("Pop", byTitle.getValue("Club Tropicana").genre)
+        assertNull(byTitle.getValue("Some Song").genre)
+        // Venus plays the tablet's copy, which has its own genre.
+        assertTrue("1" in r.trackIds)
     }
 
     @Test

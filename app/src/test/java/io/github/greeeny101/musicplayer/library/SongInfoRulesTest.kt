@@ -25,7 +25,7 @@ class SongInfoRulesTest {
         assertEquals(Decade.EIGHTIES, r.decade)
         assertEquals(DecadeSource.NAME, r.source)
         assertNull("2025 is the compilation's year, not the song's", r.year)
-        assertEquals("Dance Pop", r.genre)
+        assertEquals("Pop", r.genre) // "Dance Pop" is one of the combiner's Pop tags
     }
 
     @Test
@@ -49,7 +49,7 @@ class SongInfoRulesTest {
         // "1973-1980" spans two decades, so it isn't used.
         val disco = analyse("NOW That's What I Call An Era - Disco", "Various Artists", "Music/VA- NOW That_s What I Call An Era - Disco_ 1973-1980(2025)/", 2025, "Disco")
         assertNull(disco.decade)
-        assertEquals("Disco", disco.genre)
+        assertEquals("Funk & Disco", disco.genre)
     }
 
     @Test
@@ -97,21 +97,6 @@ class SongInfoRulesTest {
         assertTrue(SongInfoRules.isCompilation("Dignity - The Best Of Deacon Blue", "Deacon Blue", null))
         assertTrue(SongInfoRules.isCompilation(null, null, "Music/VA-Nu_Disco_Waves_Vol._13-16BIT-WEB-FLAC-2026-ROSiN/"))
         assertFalse(SongInfoRules.isCompilation("Out of the Blue", "Electric Light Orchestra", "Music/ELO/"))
-    }
-
-    @Test
-    fun `genre tags are tidied to one genre`() {
-        assertEquals("Dance Pop", SongInfoRules.cleanGenre("Dance.Pop,Rock,Slow,80s"))
-        assertEquals("Hip-Hop", SongInfoRules.cleanGenre("hip hop"))
-        assertEquals("Rock", SongInfoRules.cleanGenre("ROCK"))
-        assertEquals("Pop", SongInfoRules.cleanGenre("POP"))
-        assertEquals("R&B", SongInfoRules.cleanGenre("R&B/Soul"))
-        assertEquals("Soul", SongInfoRules.cleanGenre("Slow;80s;Soul"))
-        assertEquals("Synth-pop", SongInfoRules.cleanGenre("Synth-pop"))
-        assertNull(SongInfoRules.cleanGenre("(13)"))
-        assertNull(SongInfoRules.cleanGenre("Slow"))
-        assertNull(SongInfoRules.cleanGenre(" "))
-        assertNull(SongInfoRules.cleanGenre(null))
     }
 
     // ------------------------------------------------------------------ earliest year wins (song list, online)

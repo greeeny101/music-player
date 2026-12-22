@@ -9,6 +9,22 @@ class SongListTest {
     private fun row(artist: String?, title: String?, year: Int?, cover: String? = null) = SongList.Row(artist, title, year, cover)
 
     @Test
+    fun `genres are kept, the first one given wins, and a song with only a genre counts`() {
+        val entries = SongList.entries(
+            listOf(
+                SongList.Row("Depeche Mode", "Enjoy The Silence", 1990, null, genre = "New Wave & Synth-pop"),
+                SongList.Row("Depeche Mode", "Enjoy The Silence", 2004, null, genre = "Dance & Electronic"),
+                SongList.Row("Black Lace", "Agadoo", null, null, genre = "Party & Novelty"),
+                SongList.Row("A-ha", "Take On Me", 1984, null),
+            ),
+            thisYear = 2026,
+        ).associateBy { it.key }
+        assertEquals("New Wave & Synth-pop", SongList.find(entries, "Depeche Mode", "Enjoy The Silence")!!.genre)
+        assertEquals("Party & Novelty", SongList.find(entries, "Black Lace", "Agadoo")!!.genre)
+        assertNull(SongList.find(entries, "A-ha", "Take On Me")!!.genre)
+    }
+
+    @Test
     fun `a song listed twice keeps the earliest year`() {
         val entries = SongList.entries(
             listOf(

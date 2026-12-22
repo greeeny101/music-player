@@ -12,6 +12,7 @@ import io.github.greeeny101.musicplayer.playlists.PlaylistRules
 import io.github.greeeny101.musicplayer.playlists.YouTubePlaylists
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -55,7 +56,14 @@ class PlaylistRepository(
         .flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.Eagerly, Tablet(emptyMap(), emptyMap()))
 
-    val playlists: StateFlow<List<Playlist>> = combine(dao.observePlaylists(), dao.observeEntries(), tablet, folders) { lists, entries, library, byFolder ->
+    /** The song list's genre for each song key, for playlist songs that play from YouTube (database version 10). */
+    private val listGenres: Flow<Map<String, String>> = db.songList().observeWithGenre()
+        .map { rows -> rows.mapNotNull { row -> row.genre?.let { row.key to it } }.toMap() }
+        .flowOn(Dispatchers.Default)
+
+    val playlists: StateFlow<List<Playlist>> = combine(
+        dao.observePlaylists(), dao.observeEntries(), tablet, folders, listGenres,
+    ) { lists, entries, library, byFolder, genres ->
         val byList = entries.groupBy { it.playlistId }
         lists.filterNot { it.removed }.map { p ->
             val base = Playlist(
@@ -77,7 +85,7 @@ class PlaylistRepository(
             if (p.folder != null) {
                 base.copy(trackIds = byFolder[FolderPlaylists.key(p.folder)]?.trackIds.orEmpty())
             } else {
-                val r = PlaylistEntries.resolve(byList[p.id].orEmpty().map { it.toEntry() }, library.byId, library.byKey)
+                val r = PlaylistEntries.resolve(byList[p.id].orEmpty().map { it.toEntry() }, library.byId, library.byKey, genres)
                 base.copy(
                     trackIds = r.trackIds,
                     videos = r.videos,

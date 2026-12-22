@@ -261,10 +261,10 @@ class LibraryRepository(
             val updates = db.songs().all().mapNotNull { song ->
                 val listed = SongList.find(index, song.artist, song.title)
                 if (listed != null) matched++
-                val updated = song.copy(listYear = listed?.year, listCoverUrl = listed?.coverUrl)
+                val updated = song.copy(listYear = listed?.year, listCoverUrl = listed?.coverUrl, listGenre = listed?.genre)
                 if (updated == song) return@mapNotNull null
                 if (song.decadeOverride == null && updated.songYear().decade != song.songYear().decade) decadeChanged++
-                Triple(song.id, listed?.year, listed?.coverUrl)
+                updated
             }
             db.songs().setListInfo(updates)
             ImportResult(

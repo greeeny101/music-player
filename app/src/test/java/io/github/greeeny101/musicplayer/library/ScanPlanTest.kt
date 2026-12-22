@@ -1,6 +1,7 @@
 package io.github.greeeny101.musicplayer.library
 
 import io.github.greeeny101.musicplayer.data.SongEntity
+import io.github.greeeny101.musicplayer.data.SongListEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -27,6 +28,15 @@ class ScanPlanTest {
 
     private fun plan(found: List<SongEntity>, saved: List<SongEntity>, at: Long = now) =
         ScanPlan.plan(found, saved.associateBy { it.id }, { null }, at)
+
+    @Test
+    fun `a song in the song list gets the list's genre, which the track uses over the file's`() {
+        val song = listed(1).copy(genre = "Pop")
+        val list = SongListEntry("key", 1986, null, genre = "New Wave & Synth-pop")
+        val result = ScanPlan.plan(listOf(song), emptyMap(), { list }, now)
+        assertEquals("New Wave & Synth-pop", result.changed.single().listGenre)
+        assertEquals("Pop", result.changed.single().genre)
+    }
 
     @Test
     fun `a song that's still there and unchanged isn't rewritten`() {

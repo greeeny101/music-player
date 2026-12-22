@@ -6,7 +6,11 @@ if every song has **one genre from a short, fixed list**. This file is that list
 
 Written 2026-12-21 as the starting list. **The combiner manages genres from now on** (decided 2026-12-21): it owns the
 list and tags the songs, and the app takes the genre it's given. If the combiner's list changes, this file is out of
-date; the combiner's own notes are the reference.
+date; the combiner's own notes (`GENRES.md` in that project) are the reference.
+
+**The app reads them since 2026-12-22** (database 10; see CLAUDE.md, Decisions log): the song list's genre wins for
+songs in the list, and other tablet songs get their file's genre tag mapped onto the 18 with a copy of the combiner's
+tag table (`library/Genres.kt`). If the combiner's list or table changes, copy the change into that file.
 
 ## The list (18 genres)
 

@@ -32,7 +32,7 @@ Under the player there's a slider for each decade (50s, 60s, 70s and so on).
 - **All the way down** means that decade won't play.
 - Up Next changes as soon as you let go.
 
-**Genres** (beside the sliders) lets you skip a style of music, for example "No Hip-Hop tonight".
+**Genres** (beside the sliders) lets you skip a style of music, for example "No Hip-Hop tonight". There are 18 styles, the same as in your song list. Songs in the song list use its style; other songs use the style written in the music file, when it matches one of the 18.
 
 ### Save a favourite mix
 Set the sliders how you like them, then tap the **💾 save icon** beside the mix name and give it a name (for example "Friday night"). Next time, pick it from the list beside **MIX**.

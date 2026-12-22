@@ -12,7 +12,8 @@ import java.io.Reader
  * e.g. playlist.json: song info for the tablet's songs ([entries]), and from step 6b a playlist ([playlistEntries]).
  *
  * Accepted shapes: `{"songs": [ … ]}` or a plain `[ … ]`, each song with `artist`, `song` (or `title`),
- * and optionally `year` and `cover_art`. Anything else in the file is ignored.
+ * and optionally `year`, `cover_art`, `youtube` and `genre` (one of [Genres.LIST], set by the combiner from
+ * 2026-12-22). Anything else in the file is ignored.
  */
 object SongList {
 
@@ -27,6 +28,8 @@ object SongList {
         val videoEnd: Int? = null,
         /** "video", "mix_segment" or "whole_video" (a long mix with no tracklist). */
         val kind: String? = null,
+        /** One of [Genres.LIST], or null. */
+        val genre: String? = null,
     )
 
     /** Reads the file a song at a time, so a large list doesn't need much memory. */
@@ -62,6 +65,7 @@ object SongList {
             var cover: String? = null
             var video: Triple<String?, Int?, Int?> = Triple(null, null, null)
             var kind: String? = null
+            var genre: String? = null
             json.beginObject()
             while (json.hasNext()) {
                 val name = json.nextName()
@@ -76,11 +80,12 @@ object SongList {
                     "cover_art" -> cover = json.stringOrSkip()
                     "youtube" -> video = readVideo(json)
                     "type" -> kind = json.stringOrSkip()
+                    "genre" -> genre = json.stringOrSkip()
                     else -> json.skipValue()
                 }
             }
             json.endObject()
-            rows += Row(artist, title, year, cover, video.first, video.second, video.third, kind)
+            rows += Row(artist, title, year, cover, video.first, video.second, video.third, kind, genre)
         }
         json.endArray()
     }
@@ -124,21 +129,22 @@ object SongList {
 
     /**
      * One entry per song key. When the list has a song more than once, the earliest year wins
-     * (the later ones are usually re-releases), and its cover is used if it has one.
+     * (the later ones are usually re-releases), and its cover is used if it has one; the first genre given is kept.
      */
     fun entries(rows: List<Row>, thisYear: Int): List<SongListEntry> {
         val best = HashMap<String, SongListEntry>()
         for (row in rows) {
             val year = row.year?.takeIf { it in 1900..thisYear }
             val cover = row.coverUrl?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
-            if (year == null && cover == null && row.videoId == null) continue
+            val genre = row.genre?.trim()?.ifEmpty { null }
+            if (year == null && cover == null && row.videoId == null && genre == null) continue
             for (key in SongMatch.keys(row.artist, row.title)) {
                 val old = best[key]
                 val entry = when {
-                    old == null -> SongListEntry(key, year, cover)
+                    old == null -> SongListEntry(key, year, cover, genre = genre)
                     year != null && (old.year == null || year < old.year) -> old.copy(year = year, coverUrl = cover ?: old.coverUrl)
                     else -> old.copy(coverUrl = old.coverUrl ?: cover)
-                }
+                }.let { if (it.genre == null && genre != null) it.copy(genre = genre) else it }
                 best[key] = withVideo(entry, row)
             }
         }

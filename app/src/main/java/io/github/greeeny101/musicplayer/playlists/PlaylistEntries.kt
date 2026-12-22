@@ -61,8 +61,15 @@ object PlaylistEntries {
     /**
      * @param library the songs on the tablet now, by id
      * @param tabletByKey a tablet song id for each [SongMatch] key (see [tabletIndex])
+     * @param genreByKey the song list's genre for each [SongMatch] key, for songs that play from YouTube
+     *   (decided 2026-12-22); a tablet copy has its own genre
      */
-    fun resolve(entries: List<Entry>, library: Map<String, Track>, tabletByKey: Map<String, String>): Resolved {
+    fun resolve(
+        entries: List<Entry>,
+        library: Map<String, Track>,
+        tabletByKey: Map<String, String>,
+        genreByKey: Map<String, String> = emptyMap(),
+    ): Resolved {
         val ids = LinkedHashSet<String>()
         val videos = HashMap<String, Track>()
         val saved = HashMap<String, String>()
@@ -70,13 +77,14 @@ object PlaylistEntries {
         val notFound = HashSet<String>()
         var toFind = 0
         for (entry in entries) {
-            val tablet = entry.songId.takeIf { it in library }
-                ?: SongMatch.keys(entry.artist, entry.title).firstNotNullOfOrNull(tabletByKey::get)
+            val keys by lazy { SongMatch.keys(entry.artist, entry.title) }
+            val tablet = entry.songId.takeIf { it in library } ?: keys.firstNotNullOfOrNull(tabletByKey::get)
+            val genre by lazy { keys.firstNotNullOfOrNull(genreByKey::get) }
             val id = when {
                 tablet != null -> tablet
-                entry.video != null -> videoTrack(entry).also { videos[it.id] = it }.id
+                entry.video != null -> videoTrack(entry).copy(genre = genre).also { videos[it.id] = it }.id
                 // Still to find, or not on YouTube (step 6c): a YouTube song with no video yet.
-                entry.songId.startsWith(FIND) && !entry.title.isNullOrBlank() -> findTrack(entry).also { videos[it.id] = it }.id
+                entry.songId.startsWith(FIND) && !entry.title.isNullOrBlank() -> findTrack(entry).copy(genre = genre).also { videos[it.id] = it }.id
                 else -> null
             } ?: continue
             if (!ids.add(id)) continue

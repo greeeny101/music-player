@@ -188,8 +188,3 @@ fun youTubeTrack(video: YouTubeVideo, title: String, channel: String, durationSe
 
 val EQ_BAND_LABELS = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
 
-/** Offered when fixing song info, alongside the genres already in the library. */
-val COMMON_GENRES = listOf(
-    "Blues", "Country", "Dance", "Disco", "Electronic", "Folk", "Funk", "Hip-Hop", "Indie",
-    "Jazz", "Metal", "Pop", "Punk", "R&B", "Reggae", "Rock", "Soul",
-)

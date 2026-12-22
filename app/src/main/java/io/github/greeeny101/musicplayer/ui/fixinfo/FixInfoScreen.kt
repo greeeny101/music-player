@@ -52,7 +52,7 @@ fun FixInfoScreen(vm: AppViewModel) {
     val missing = vm.library.filter { it.needsInfo }
     val foundOnline = vm.library.filter { it.foundOnlineToCheck }.sortedBy { it.artist }
     val groups = missing.groupBy { groupName(groupBy, it) }.toList().sortedByDescending { it.second.size }
-    val genres = genreChoices(vm)
+    val genres = genreChoices()
     val colors = MaterialTheme.colorScheme
 
     Column(

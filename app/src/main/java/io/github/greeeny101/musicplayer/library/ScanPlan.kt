@@ -52,6 +52,7 @@ object ScanPlan {
                 lastPlayedAt = old?.lastPlayedAt,
                 listYear = list?.year,
                 listCoverUrl = list?.coverUrl,
+                listGenre = list?.genre,
                 onlineYear = old?.onlineYear,
                 onlineStatus = old?.onlineStatus,
                 onlineCheckedAt = old?.onlineCheckedAt,

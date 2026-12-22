@@ -18,6 +18,7 @@ import io.github.greeeny101.musicplayer.audio.Limiter
 import io.github.greeeny101.musicplayer.audio.LoudnessScanner
 import io.github.greeeny101.musicplayer.audio.SoundControl
 import io.github.greeeny101.musicplayer.data.SavedSettings
+import io.github.greeeny101.musicplayer.library.Genres
 import io.github.greeeny101.musicplayer.library.LibrarySort
 import io.github.greeeny101.musicplayer.library.OnlineLookup
 import io.github.greeeny101.musicplayer.library.SongMatch
@@ -294,7 +295,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             container.library.songs.collect { songs ->
                 library = songs.orEmpty()
                 libraryLoaded = songs != null
-                genres = library.mapNotNull { it.effectiveGenre }.distinct().sorted()
+                // The combiner's 18 (songs from the song list may only be in playlists), then any old hand-set name.
+                genres = Genres.ordered(library.mapNotNull { it.effectiveGenre })
             }
         }
         viewModelScope.launch { container.library.scanning.collect { scanning = it } }
