@@ -138,7 +138,7 @@ In **Library**, tick the songs, then **Set decade / genre**. **Fix song info** (
 
 - **Tap a playlist** to open it: drag songs into a new order with **≡**, take songs out, or **+ Add songs**.
 - In an open playlist, tick songs to **Play now**, **Play next** or **Add to queue**, like in the Library. With several ticked, Play now plays the first and puts the rest next.
-- In an open playlist, tap a heading (Title, Artist, Year, Plays from, Time) to sort the list, and again to reverse it. This only changes what you see: **Play** still plays the playlist's own order. Tap **#** to go back to that order (you can only drag songs in it).
+- In an open playlist, tap a heading (Title, Artist, Year, Genre, Plays from, Time) to sort the list, and again to reverse it. This only changes what you see: **Play** still plays the playlist's own order. Tap **#** to go back to that order (you can only drag songs in it).
 - **⋮ › Keep out of Everything** (needs the PIN) is for Christmas or football playlists: their songs only play when you choose that playlist, or between dates you set (for example 1–31 December).
 
 ### Bring in a playlist from another app

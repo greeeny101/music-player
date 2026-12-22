@@ -285,9 +285,10 @@ private fun FolderNote(folder: String) {
 }
 
 // Column widths, shared by the headings and the rows.
-private const val TITLE_WEIGHT = 3.1f
-private const val ARTIST_WEIGHT = 2.1f
+private const val TITLE_WEIGHT = 2.6f
+private const val ARTIST_WEIGHT = 1.8f
 private const val YEAR_WEIGHT = 0.9f
+private const val GENRE_WEIGHT = 1.7f
 private const val FROM_WEIGHT = 1.6f
 private const val TIME_WEIGHT = 0.7f
 
@@ -342,6 +343,7 @@ private fun SongList(
             SortHeaderCell(PlaylistSort.Column.TITLE, Modifier.weight(TITLE_WEIGHT), sort, onSort)
             SortHeaderCell(PlaylistSort.Column.ARTIST, Modifier.weight(ARTIST_WEIGHT), sort, onSort)
             SortHeaderCell(PlaylistSort.Column.YEAR, Modifier.weight(YEAR_WEIGHT), sort, onSort)
+            SortHeaderCell(PlaylistSort.Column.GENRE, Modifier.weight(GENRE_WEIGHT), sort, onSort)
             SortHeaderCell(PlaylistSort.Column.FROM, Modifier.weight(FROM_WEIGHT), sort, onSort)
             SortHeaderCell(PlaylistSort.Column.TIME, Modifier.weight(TIME_WEIGHT), sort, onSort)
             Spacer(Modifier.width(48.dp))
@@ -385,6 +387,7 @@ private fun SongList(
                     Cell(song.title, Modifier.weight(TITLE_WEIGHT), bold = true)
                     Cell(song.artist, Modifier.weight(ARTIST_WEIGHT))
                     Cell(song.year?.toString() ?: song.decade.takeIf { it != Decade.UNKNOWN }?.label ?: "—", Modifier.weight(YEAR_WEIGHT))
+                    Cell(song.effectiveGenre ?: "—", Modifier.weight(GENRE_WEIGHT), muted = song.effectiveGenre == null)
                     Cell(playsFrom(song, playlist), Modifier.weight(FROM_WEIGHT), muted = !song.isYouTube || song.video == null)
                     Cell(if (song.durationSec > 0) formatDuration(song.durationSec) else "—", Modifier.weight(TIME_WEIGHT))
                     SongMenu(

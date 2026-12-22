@@ -39,6 +39,21 @@ class PlaylistSortTest {
     }
 
     @Test
+    fun `genre sorts A to Z with songs that have none last, tapping again reverses`() {
+        val genres = listOf(
+            song("Cars").copy(genre = "New Wave & Synth-pop"),
+            song("Africa").copy(genre = "Rock"),
+            song("Zombie").copy(genre = "Indie & Alternative"),
+            song("Hello"),
+            song("Thriller").copy(genre = "Pop", genreOverride = "Funk & Disco"),
+        )
+        val byGenre = PlaylistSort().tap(Column.GENRE)
+        assertEquals(listOf("Thriller", "Zombie", "Cars", "Africa", "Hello"), byGenre.sort(genres) { 0 }.map { it.title })
+        assertEquals(listOf("Africa", "Cars", "Zombie", "Thriller", "Hello"), byGenre.tap(Column.GENRE).sort(genres) { 0 }.map { it.title })
+        assertFalse(byGenre.inPlaylistOrder)
+    }
+
+    @Test
     fun `plays from groups the songs, keeping the playlist's order in each group`() {
         assertEquals(listOf("Africa", "Cars", "Hello", "Zombie"), sorted(PlaylistSort(Column.FROM)))
         assertEquals(listOf("Zombie", "Cars", "Hello", "Africa"), sorted(PlaylistSort(Column.FROM, descending = true)))

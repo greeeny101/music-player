@@ -18,8 +18,8 @@ android {
         minSdk = 29
         // 35, not 36: apps targeting 36 can't lock orientation on Android 16+ tablets.
         targetSdk = 35
-        versionCode = 16
-        versionName = "0.7.2-beta"
+        versionCode = 17
+        versionName = "0.7.3-beta"
     }
 
     // The release key and its password live outside the project, in ~/.gradle/gradle.properties

@@ -8,7 +8,8 @@ import io.github.greeeny101.musicplayer.model.Track
  * as in the Library. **Only the view changes**: Play and the saved order stay the playlist's own, "#" goes back
  * to it, and songs can only be dragged in that order. Each playlist opens in its own order.
  *
- * Title, Artist, Year and Time follow the Library's rules ([LibrarySort]). "Plays from" groups the songs
+ * Title, Artist, Year, Genre (added 2026-12-22) and Time follow the Library's rules ([LibrarySort]; songs with no
+ * genre come last). "Plays from" groups the songs
  * Tablet, YouTube, Not found yet, Not on YouTube, each group in the playlist's order.
  */
 data class PlaylistSort(val column: Column = Column.PLACE, val descending: Boolean = false) {
@@ -18,6 +19,7 @@ data class PlaylistSort(val column: Column = Column.PLACE, val descending: Boole
         TITLE("Title", LibrarySort.Column.TITLE),
         ARTIST("Artist", LibrarySort.Column.ARTIST),
         YEAR("Year", LibrarySort.Column.YEAR),
+        GENRE("Genre", LibrarySort.Column.GENRE),
         FROM("Plays from"),
         TIME("Time", LibrarySort.Column.TIME),
     }
