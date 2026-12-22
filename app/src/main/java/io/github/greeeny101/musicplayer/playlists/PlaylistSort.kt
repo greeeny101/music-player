@@ -9,7 +9,7 @@ import io.github.greeeny101.musicplayer.model.Track
  * to it, and songs can only be dragged in that order. Each playlist opens in its own order.
  *
  * Title, Artist, Year, Genre (added 2026-12-22) and Time follow the Library's rules ([LibrarySort]; songs with no
- * genre come last). "Plays from" groups the songs
+ * genre come last). "Source" (called "Plays from" until 2026-12-22) groups the songs
  * Tablet, YouTube, Not found yet, Not on YouTube, each group in the playlist's order.
  */
 data class PlaylistSort(val column: Column = Column.PLACE, val descending: Boolean = false) {
@@ -20,7 +20,7 @@ data class PlaylistSort(val column: Column = Column.PLACE, val descending: Boole
         ARTIST("Artist", LibrarySort.Column.ARTIST),
         YEAR("Year", LibrarySort.Column.YEAR),
         GENRE("Genre", LibrarySort.Column.GENRE),
-        FROM("Plays from"),
+        FROM("Source"),
         TIME("Time", LibrarySort.Column.TIME),
     }
 
@@ -29,7 +29,7 @@ data class PlaylistSort(val column: Column = Column.PLACE, val descending: Boole
 
     fun tap(tapped: Column): PlaylistSort = if (tapped == column) copy(descending = !descending) else PlaylistSort(tapped)
 
-    /** [songs] in the playlist's order, sorted; [fromRank] places a song in the "Plays from" order. */
+    /** [songs] in the playlist's order, sorted; [fromRank] places a song in the "Source" order. */
     fun sort(songs: List<Track>, fromRank: (Track) -> Int): List<Track> {
         column.library?.let { return LibrarySort(it, descending).sort(songs) }
         return when (column) {

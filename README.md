@@ -137,8 +137,12 @@ In **Library**, tick the songs, then **Set decade / genre**. **Fix song info** (
 - **Merge** combines two or more playlists into one.
 
 - **Tap a playlist** to open it: drag songs into a new order with **≡**, take songs out, or **+ Add songs**.
+
+![An open playlist: each song's year, style and where it plays from](docs/images/playlist.png)
+
+- The **Source** column shows where each song plays from: a little **tablet** for the tablet's own copy, a red **YT** for YouTube, a **globe with a magnifying glass** for a song the app will look for on YouTube at its turn (**Not found yet**), and **?** for a song YouTube doesn't have.
 - In an open playlist, tick songs to **Play now**, **Play next** or **Add to queue**, like in the Library. With several ticked, Play now plays the first and puts the rest next.
-- In an open playlist, tap a heading (Title, Artist, Year, Genre, Plays from, Time) to sort the list, and again to reverse it. This only changes what you see: **Play** still plays the playlist's own order. Tap **#** to go back to that order (you can only drag songs in it).
+- In an open playlist, tap a heading (Title, Artist, Year, Genre, Source, Time) to sort the list, and again to reverse it. This only changes what you see: **Play** still plays the playlist's own order. Tap **#** to go back to that order (you can only drag songs in it).
 - **⋮ › Keep out of Everything** (needs the PIN) is for Christmas or football playlists: their songs only play when you choose that playlist, or between dates you set (for example 1–31 December).
 
 ### Bring in a playlist from another app
@@ -154,7 +158,7 @@ The app then says where the songs will play from: the tablet's own copy if it ha
 
 Each song's year (for the decade sliders) also comes from your song list. When you import a newer song list (**Library › Fix song info › Import song info**), songs in your playlists that had no year get one. Songs still without a year play under the **No year** slider. Importing a list or playlist again keeps the videos the app already found, so they aren't searched for again.
 
-Songs with neither say **Not found yet**. The app looks each one up on YouTube once, just before its turn, and keeps the video it finds. To leave searches for staff, it uses at most 60 a day for the first 3 days after an import, then 20 a day. A song YouTube doesn't have says **Not on YouTube** and is skipped. If the app picked the wrong video, or found none, tap **⋮** on the song and choose **Choose video…** to pick the right one from YouTube's results.
+Songs with neither are marked **Not found yet** (the globe in the Source column). The app looks each one up on YouTube once, just before its turn, and keeps the video it finds. To leave searches for staff, it uses at most 60 a day for the first 3 days after an import, then 20 a day. A song YouTube doesn't have is marked **Not on YouTube** (**?**) and is skipped. If the app picked the wrong video, or found none, tap **⋮** on the song and choose **Choose video…** to pick the right one from YouTube's results.
 
 ### Bring in a YouTube playlist
 1. On YouTube, open the playlist and use **Share › Copy link**. The playlist must be **Public** or **Unlisted** (a Private one can't be read yet: set it to Unlisted).

@@ -24,9 +24,12 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistRemove
+import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.TabletAndroid
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -37,6 +40,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,6 +58,7 @@ import io.github.greeeny101.musicplayer.ui.components.DropdownButton
 import io.github.greeeny101.musicplayer.ui.components.EmptyState
 import io.github.greeeny101.musicplayer.ui.components.LockedLabel
 import io.github.greeeny101.musicplayer.ui.components.PanelDialog
+import io.github.greeeny101.musicplayer.ui.components.Tag
 import io.github.greeeny101.musicplayer.ui.components.Panel
 import io.github.greeeny101.musicplayer.ui.components.dragHandle
 import io.github.greeeny101.musicplayer.ui.components.rememberReorderState
@@ -61,7 +67,7 @@ import io.github.greeeny101.musicplayer.ui.components.rememberReorderState
  * One playlist, filling the Playlists screen (decided 2026-12-21): its songs in order, with Play, Shuffle and
  * Add songs. Songs can be dragged by ≡, ticked, played or queued, and taken out. A folder playlist's songs come
  * from its folder, and the song list changes only by importing it again, so those can't be changed here.
- * Songs not on the tablet play from YouTube ("Plays from"). Long playlists get a search box.
+ * Songs not on the tablet play from YouTube (the "Source" column's icons). Long playlists get a search box.
  */
 @Composable
 fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
@@ -285,12 +291,14 @@ private fun FolderNote(folder: String) {
 }
 
 // Column widths, shared by the headings and the rows.
-private const val TITLE_WEIGHT = 2.6f
-private const val ARTIST_WEIGHT = 1.8f
-private const val YEAR_WEIGHT = 0.9f
-private const val GENRE_WEIGHT = 1.7f
-private const val FROM_WEIGHT = 1.6f
-private const val TIME_WEIGHT = 0.7f
+private const val TITLE_WEIGHT = 2.5f
+private const val ARTIST_WEIGHT = 1.75f
+private const val YEAR_WEIGHT = 0.7f
+private const val GENRE_WEIGHT = 2.65f
+private const val TIME_WEIGHT = 0.75f
+// "Source" is an icon, so it has a fixed width: room for its heading and the sort arrow at the tablet's text size.
+// The heading and icons are centred, which also keeps a long genre clear of the icon.
+private val SOURCE_WIDTH = 100.dp
 
 @Composable
 private fun SongList(
@@ -344,7 +352,7 @@ private fun SongList(
             SortHeaderCell(PlaylistSort.Column.ARTIST, Modifier.weight(ARTIST_WEIGHT), sort, onSort)
             SortHeaderCell(PlaylistSort.Column.YEAR, Modifier.weight(YEAR_WEIGHT), sort, onSort)
             SortHeaderCell(PlaylistSort.Column.GENRE, Modifier.weight(GENRE_WEIGHT), sort, onSort)
-            SortHeaderCell(PlaylistSort.Column.FROM, Modifier.weight(FROM_WEIGHT), sort, onSort)
+            SortHeaderCell(PlaylistSort.Column.FROM, Modifier.width(SOURCE_WIDTH), sort, onSort, centred = true)
             SortHeaderCell(PlaylistSort.Column.TIME, Modifier.weight(TIME_WEIGHT), sort, onSort)
             Spacer(Modifier.width(48.dp))
         }
@@ -388,7 +396,7 @@ private fun SongList(
                     Cell(song.artist, Modifier.weight(ARTIST_WEIGHT))
                     Cell(song.year?.toString() ?: song.decade.takeIf { it != Decade.UNKNOWN }?.label ?: "—", Modifier.weight(YEAR_WEIGHT))
                     Cell(song.effectiveGenre ?: "—", Modifier.weight(GENRE_WEIGHT), muted = song.effectiveGenre == null)
-                    Cell(playsFrom(song, playlist), Modifier.weight(FROM_WEIGHT), muted = !song.isYouTube || song.video == null)
+                    SourceCell(song, playlist, Modifier.width(SOURCE_WIDTH))
                     Cell(if (song.durationSec > 0) formatDuration(song.durationSec) else "—", Modifier.weight(TIME_WEIGHT))
                     SongMenu(
                         song = song,
@@ -407,7 +415,13 @@ private fun SongList(
 
 /** A heading that sorts the list, like the Library's: tap to sort by it, again to reverse; an arrow shows which. */
 @Composable
-private fun SortHeaderCell(column: PlaylistSort.Column, modifier: Modifier, sort: PlaylistSort, onTap: (PlaylistSort.Column) -> Unit) {
+private fun SortHeaderCell(
+    column: PlaylistSort.Column,
+    modifier: Modifier,
+    sort: PlaylistSort,
+    onTap: (PlaylistSort.Column) -> Unit,
+    centred: Boolean = false,
+) {
     val sorted = sort.column == column
     val color = if (sorted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     Row(
@@ -415,7 +429,8 @@ private fun SortHeaderCell(column: PlaylistSort.Column, modifier: Modifier, sort
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClickLabel = if (column == PlaylistSort.Column.PLACE) "Show in playlist order" else "Sort by ${column.label}") { onTap(column) }
-            .padding(end = 4.dp),
+            .padding(end = if (centred) 0.dp else 4.dp),
+        horizontalArrangement = if (centred) Arrangement.Center else Arrangement.Start,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -438,7 +453,7 @@ private fun SortHeaderCell(column: PlaylistSort.Column, modifier: Modifier, sort
     }
 }
 
-/** The "Plays from" order when sorting by it: Tablet, YouTube, Not found yet, Not on YouTube. */
+/** The "Source" order when sorting by it: Tablet, YouTube, Not found yet, Not on YouTube. */
 private fun fromRank(song: Track, playlist: Playlist): Int = when {
     !song.isYouTube -> 0
     song.id in playlist.notOnYouTube -> 3
@@ -459,12 +474,27 @@ private fun Cell(text: String, modifier: Modifier, bold: Boolean = false, muted:
     )
 }
 
-/** Where a song plays from; songs to find (step 6c) say whether they've been looked for. */
-private fun playsFrom(song: Track, playlist: Playlist): String = when {
-    !song.isYouTube -> "Tablet"
-    song.id in playlist.notOnYouTube -> "Not on YouTube"
-    song.toFind -> "Not found yet"
-    else -> "YouTube"
+/**
+ * Where a song plays from, as an icon (2026-12-22; it was a word, "Plays from"): a small tablet for the tablet's own copy, the
+ * red YT tag (as in Up Next) for YouTube, a web search for a song still to be looked for at its turn (step 6c)
+ * and "?" for one that isn't on YouTube. The words stay for screen readers.
+ */
+@Composable
+private fun SourceCell(song: Track, playlist: Playlist, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Box(modifier, contentAlignment = Alignment.Center) {
+        when {
+            !song.isYouTube -> SourceIcon(Icons.Filled.TabletAndroid, "Plays from the tablet", colors.onSurfaceVariant)
+            song.id in playlist.notOnYouTube -> SourceIcon(Icons.Filled.QuestionMark, "Not on YouTube", colors.onSurfaceVariant)
+            song.toFind -> SourceIcon(Icons.Filled.TravelExplore, "Not found yet: looked for on YouTube at its turn", colors.onSurfaceVariant)
+            else -> Tag("YT", colors.tertiary, colors.onTertiary, Modifier.semantics { contentDescription = "Plays from YouTube" })
+        }
+    }
+}
+
+@Composable
+private fun SourceIcon(icon: ImageVector, description: String, tint: androidx.compose.ui.graphics.Color) {
+    Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(24.dp))
 }
 
 @Composable

@@ -270,12 +270,13 @@ private fun SongTable(
 }
 
 // Column widths, shared by the headings and the rows. Added took Album's place, and every heading sorts (2026-12-21).
-private const val TITLE_WEIGHT = 3.3f
-private const val ARTIST_WEIGHT = 2.4f
-private const val YEAR_WEIGHT = 0.9f
-private const val GENRE_WEIGHT = 1.3f
+private const val TITLE_WEIGHT = 2.8f
+private const val ARTIST_WEIGHT = 2.1f
+private const val YEAR_WEIGHT = 0.7f
+// Wide enough for the longest of the 18 genres, "New Wave & Synth-pop" (2026-12-22).
+private const val GENRE_WEIGHT = 2.4f
 private const val TIME_WEIGHT = 0.7f
-private const val ADDED_WEIGHT = 1.1f
+private const val ADDED_WEIGHT = 1.0f
 
 /** A heading that sorts the list: tap to sort by it, again to reverse; an arrow shows the sorted one. */
 @Composable
