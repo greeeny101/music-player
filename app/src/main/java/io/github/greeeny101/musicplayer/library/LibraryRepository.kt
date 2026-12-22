@@ -163,7 +163,7 @@ class LibraryRepository(
                 val sizeBytes = long(MediaStore.Audio.Media.SIZE) ?: 0
                 val dateModified = long(MediaStore.Audio.Media.DATE_MODIFIED) ?: 0
                 val yearTag = long(MediaStore.Audio.Media.YEAR)?.toInt()?.takeIf { it > 0 }
-                    ?: if (fileName.endsWith(".flac", ignoreCase = true)) flacYear(id, sizeBytes, dateModified, saved[id]) else null
+                    ?: if (fileName.substringAfterLast('.', "").lowercase() in FileTags.EXTENSIONS) tagYear(id, sizeBytes, dateModified, saved[id]) else null
                 val genreTag = if (Build.VERSION.SDK_INT >= 30) string(MediaStore.Audio.Media.GENRE) else genreBefore30(id)
                 val info = SongInfoRules.analyse(album, albumArtist, folder, yearTag, genreTag, thisYear)
                 val titleTag = string(MediaStore.Audio.Media.TITLE) ?: fileName.substringBeforeLast('.')
@@ -195,15 +195,15 @@ class LibraryRepository(
     }
 
     /**
-     * A FLAC file's year when Android gave none (it ignores the usual `DATE` tag; see [FlacTags]). A year
+     * A FLAC, Ogg or Opus file's year when Android gave none (it ignores the usual `DATE` tag; see [FileTags]). A year
      * already read from the same file is reused; a file with no year at all is looked at again on each scan,
      * which only reads its first few KB.
      */
-    private fun flacYear(id: Long, sizeBytes: Long, dateModified: Long, old: SongEntity?): Int? {
+    private fun tagYear(id: Long, sizeBytes: Long, dateModified: Long, old: SongEntity?): Int? {
         if (old?.yearTag != null && old.sizeBytes == sizeBytes && old.dateModified == dateModified) return old.yearTag
         val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
         return try {
-            context.contentResolver.openInputStream(uri)?.buffered()?.use(FlacTags::year)
+            context.contentResolver.openInputStream(uri)?.buffered()?.use(FileTags::year)
         } catch (_: Exception) {
             null
         }

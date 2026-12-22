@@ -6,7 +6,7 @@ import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 
-class FlacTagsTest {
+class FileTagsTest {
 
     // ---- building made-up FLAC files: "fLaC", then blocks of (last flag + type, 3-byte length, data)
 
@@ -37,7 +37,7 @@ class FlacTagsTest {
     private fun flac(vararg lines: String): ByteArray =
         "fLaC".toByteArray() + streamInfo + picture + block(4, comments(*lines), last = true) + audio
 
-    private fun year(bytes: ByteArray) = FlacTags.year(bytes.inputStream())
+    private fun year(bytes: ByteArray) = FileTags.year(bytes.inputStream())
 
     @Test
     fun `DATE gives the year, which Android's media list misses`() {
@@ -89,7 +89,7 @@ class FlacTagsTest {
             override fun read(b: ByteArray, off: Int, len: Int) = inner.read(b, off, minOf(len, 3))
             override fun skip(n: Long) = inner.skip(minOf(n, 10))
         }
-        assertEquals(1988, FlacTags.year(stingy))
+        assertEquals(1988, FileTags.year(stingy))
     }
 
     @Test
@@ -110,5 +110,82 @@ class FlacTagsTest {
         // A tag block whose count says more lines than there are.
         val broken = "fLaC".toByteArray() + block(4, comments("DATE=1986").copyOf(30), last = true)
         assertNull(year(broken))
+    }
+
+    // ---- Ogg Vorbis and Opus (2026-12-22): pages of "OggS", header, segment table, data
+
+    /** [packets] as Ogg pages of stream [serial], at most [perPage] segments a page. */
+    private fun oggPages(packets: List<ByteArray>, perPage: Int = 255, serial: Int = 1): List<ByteArray> {
+        val segments = mutableListOf<ByteArray>()
+        for (packet in packets) {
+            var at = 0
+            while (packet.size - at >= 255) {
+                segments += packet.copyOfRange(at, at + 255)
+                at += 255
+            }
+            segments += packet.copyOfRange(at, packet.size) // shorter than 255 (maybe empty): ends the packet
+        }
+        return segments.chunked(perPage).mapIndexed { seq, chunk ->
+            val out = ByteArrayOutputStream()
+            out.write("OggS".toByteArray())
+            out.write(byteArrayOf(0, 0)) // version, flags
+            out.write(ByteArray(8)) // granule position
+            out.write(le32(serial)); out.write(le32(seq)); out.write(ByteArray(4)) // serial, page number, checksum
+            out.write(chunk.size)
+            chunk.forEach { out.write(it.size) }
+            chunk.forEach { out.write(it) }
+            out.toByteArray()
+        }
+    }
+
+    private val vorbisId = "\u0001vorbis".toByteArray(Charsets.ISO_8859_1) + ByteArray(23)
+    private val opusId = "OpusHead".toByteArray() + ByteArray(11)
+    private val oggAudio = ByteArray(3000) { 0x33 }
+
+    private fun vorbisTags(vararg lines: String) = "\u0003vorbis".toByteArray(Charsets.ISO_8859_1) + comments(*lines) + byteArrayOf(1)
+    private fun opusTags(vararg lines: String) = "OpusTags".toByteArray() + comments(*lines)
+
+    private fun ogg(id: ByteArray, tags: ByteArray, perPage: Int = 255): ByteArray =
+        oggPages(listOf(id, tags, oggAudio), perPage).reduce(ByteArray::plus)
+
+    @Test
+    fun `Ogg Vorbis DATE gives the year`() {
+        assertEquals(1979, year(ogg(vorbisId, vorbisTags("ARTIST=Year Test", "TITLE=Ogg DATE", "date=1979"))))
+    }
+
+    @Test
+    fun `Opus takes the earliest of DATE and ORIGINALDATE`() {
+        assertEquals(1975, year(ogg(opusId, opusTags("DATE=2001", "ORIGINALDATE=1975-03-01"))))
+        assertEquals(1981, year(ogg(opusId, opusTags("DATE=1981-05-04"))))
+    }
+
+    @Test
+    fun `tags over several pages, after a big embedded picture, are found`() {
+        val picture = "METADATA_BLOCK_PICTURE=" + "A".repeat(200_000)
+        val bytes = ogg(opusId, opusTags("TITLE=Big Cover", picture, "DATE=1984"), perPage = 3)
+        assertEquals(1984, year(bytes))
+    }
+
+    @Test
+    fun `a first packet exactly 255 bytes long still ends where it should`() {
+        val id = opusId + ByteArray(255 - opusId.size)
+        assertEquals(1990, year(ogg(id, opusTags("DATE=1990"))))
+    }
+
+    @Test
+    fun `another stream's pages in between are skipped`() {
+        val mine = oggPages(listOf(vorbisId, vorbisTags("DATE=1977"), oggAudio))
+        val other = oggPages(listOf("OpusHead".toByteArray() + ByteArray(11), opusTags("DATE=2020")), serial = 2)
+        val bytes = (listOf(mine[0], other[0]) + mine.drop(1)).reduce(ByteArray::plus)
+        assertEquals(1977, year(bytes))
+    }
+
+    @Test
+    fun `Ogg files with no year, another codec, or cut short give null`() {
+        assertNull(year(ogg(vorbisId, vorbisTags("TITLE=No Year"))))
+        assertNull(year(ogg("\u007fFLAC".toByteArray(Charsets.ISO_8859_1) + ByteArray(20), vorbisTags("DATE=1980"))))
+        val whole = ogg(opusId, opusTags("TITLE=Cut", "DATE=1986"))
+        assertNull(year(whole.copyOf(70))) // cut inside the tags
+        assertNull(year(ogg(opusId, "OpusTags".toByteArray() + comments("DATE=1986").copyOf(20))))
     }
 }
