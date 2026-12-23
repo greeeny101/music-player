@@ -285,7 +285,7 @@ Version **0.5.0** (versionCode 5). Built in four steps, each tried on the virtua
 
 ## Phase 6 in detail (planned 2026-12-21)
 
-Version **0.6.0**, **database 7 onwards (one version per step that changes it)**. **6e is postponed** (2026-12-21: the owner will come back to it after the remaining phases; see Parked). Built in steps, each tried on the virtual tablet before the next. Before testing, the newer song list (`Combined_Playlist.json`, 3,528 entries) replaced `playlist.json`, and each tablet re-imports it once after installing 0.6.0 (the list gains a column).
+Version **0.6.0**, **database 7 onwards (one version per step that changes it)**. **6e was postponed** on 2026-12-21 and **brought back on 2026-12-23**, once the bar owner's Google account was on the bar tablet (see "The owner's feedback of 2026-12-23 in detail", step 5). Built in steps, each tried on the virtual tablet before the next. Before testing, the newer song list (`Combined_Playlist.json`, 3,528 entries) replaced `playlist.json`, and each tablet re-imports it once after installing 0.6.0 (the list gains a column).
 
 - **6a: Playlists you can open and change.** Open a playlist; remove, drag, play and add songs. "Keep out of Everything" with optional dates. Folders in `Music/Playlists/` become playlists.
 - **6b: The song list as a playlist, and YouTube songs in playlists.** Entries that aren't tablet songs can be stored and played. The mix can pick them, with the off-screen rule and the search cap. **Built 2026-12-21** (database 8), without the search cap and the "Not found yet" rows: every entry in the owner's list has a video, so those come with 6c, together with the online year lookup for YouTube entries with no year (76 in the list; they play under No year until then). Also fixed: the notification's Next did nothing with a YouTube song next.
@@ -600,6 +600,146 @@ NOW PLAYING › SOURCE
   ○ 80s compilation   ○ Party Night   ○ Christmas (kept out)  …
 ```
 
+## The owner's feedback of 2026-12-23 in detail (planned 2026-12-23)
+
+The bar owner's four items after using 0.8.1 in the bar, a fifth from the user the same evening (mark kept-out playlists clearly), and **step 6e brought back**: the bar owner signed into Google on the bar tablet on 2026-12-23, which is what 6e was waiting for. Planned with the user in three rounds of questions with mockups the same evening. No new libraries beyond `play-services-auth` (approved 2026-12-21). Database **11** for Remove for good (or 12, if 9b's database change is built first).
+
+### What was decided
+
+| Topic | Decision |
+|---|---|
+| Tap a song in Up Next | On the **phone page and the tablet**, tapping a song in Up Next **opens its choices under it**, so a scroll or a knock never plays anything. **Phone:** two lines, *Play now · Next* above *Remove · Remove for good* (red). **Tablet:** tap the song's words (not ≡ or ✕): *Play now · Play next · Remove for good*. One row open at a time; it closes after a choice or a tap elsewhere. *Play now* plays the song, and the songs above it stay in Up Next (as Play now of a song already in Up Next works today, `playback/Requests`). The phone's ⤒ stays on each row. |
+| Number one on a date | **Shows only that week's number one.** **Settings** (PIN, like all of Settings) gets a switch, **off at first**, "Also show the weeks either side", covering **the phone page and the tablet's Number 1s dialog**. The code for the weeks either side stays (`NumberOnes.around`); only what's shown changes. |
+| Before the UK chart (14 Nov 1952) | **A best guess** instead of "The UK singles chart started on…". **20 July 1940 to 13 Nov 1952: that week's US number one** (Billboard's Best Sellers in Stores, from Wikipedia's "List of Billboard number-one singles of 19xx" pages), clearly labelled: "No UK chart yet (it began on 14 Nov 1952). Best guess, the US number one that week", tagged *US NUMBER ONE*. **Before 20 July 1940: a song from that year** on the tablet or in the song list. Each plays from the tablet copy, the song list's video or one search, as now. No UK list exists before 1952 (only a fan-compiled sheet-music chart), so none is used. |
+| Remove for good | A **"Removed for good" list kept on each tablet**. It's **never sent to the companion or to other tablets**: another tablet elsewhere may want to keep the song (the user, 2026-12-23). **Anyone can remove a song or put it back, no PIN**; **deleting its tablet copy still needs the PIN** (from the list). A song on it **never plays**: not in Everything, the mix or any playlist (Song list included), and **it stays out after song-list imports**. It's **matched by artist and title, ignoring version words** (`SongMatch`, as imports do), so every version and copy goes, including copies added later. **Switch to the song id once 9b brings it** (the user's note). |
+| Where Remove for good is offered | The Library (tick bar and each row's ⋮), **the song playing on Now Playing** (it then skips to the next song), **the Up Next choices** (tablet and phone), **each song's ⋮ in an opened playlist** (the Song list too), and **the phone page's Playing now card**. |
+| Requesting a removed song | **Asks first**: "Wooden Heart · Elvis Presley was removed for good on 23 Dec": *Cancel*, *Play once anyway* (it stays on the list) or *Put back*. The same on the phone page. Covers the Library, the YouTube screen (its tablet songs, and videos whose song is on the list), the phone page, Number 1s and an opened playlist's Play now. |
+| How removed songs show | **They leave the Library's list.** A **"Removed for good (3)"** button opens the list: each song with its date, "tablet copy here" or "YouTube only", *Put back*, and *Delete copy 🔒*. **In opened playlists they stay in place, greyed with ⊘**, and never play. |
+| All-songs EQ | The EQ dialog gets a **This song / All songs** switch. **The All-songs EQ shapes every tablet song, and a song's own EQ adds on top** (band by band, the sum kept within ±12 dB). **Changing All songs needs the owner PIN** (unlocked for 5 minutes, as elsewhere); This song stays open to anyone. The deck's **EQ button shows a dot while the All-songs EQ isn't flat**. YouTube songs get neither (they play through YouTube's own player). |
+| Kept-out playlists | **A coloured ⊘ KEPT OUT tag beside the name**, like PLAYING, with its dates if it has some (*⊘ KEPT OUT · JOINS 1 DEC*); during its dates it reads *IN EVERYTHING UNTIL 31 DEC*. **The same tag on the opened playlist's heading and in Now Playing's Source dialog.** It leaves the grey line under the name, where it was often cut to "…". |
+| 6e: Private YouTube playlists | **Built now**, no longer postponed. As planned in "Phase 6 in detail": the bar owner signs in on the tablet (**Settings › YouTube account**, PIN; Sign out there too), read-only, used only to read playlists. **The Google setup goes in the owner's Google Cloud project** (the one with the YouTube key). **Until it's done, or while nobody is signed in, everything works as now** (Public and Unlisted playlists with the key; a Private link says so). **Signed in, Import YouTube link also lists his own playlists** (Private, Public and Unlisted, plus his Liked videos; YouTube doesn't let apps read Watch later) to tap and import. **Tested on the virtual tablet with the user's own Google account** and a small Private playlist made for it. |
+| Build order | **Small things first:** (1) Up Next tap choices, the Number 1s switch and the kept-out tags; (2) the All-songs EQ; (3) Remove for good; (4) the pre-1952 best guess; (5) 6e (the code can come before the Google setup; signing in is tried once it's done). Each is tried on the virtual tablet, then goes on the bar tablet when the user says. |
+
+**Defaults (stated, not asked):**
+- Remove for good asks no question; a message with **Undo** (about 10 s) follows, on the tablet and the phone.
+- **Hide from mix stays as it is**: a song kept out of the random mix but still fine to request.
+- **Phase 7 doesn't copy songs on the list** from the old tablet.
+- Before July 1940, a tablet copy from that year is chosen before a song-list song; with no song from that year, the nearest year that has one, labelled with its year. With the weeks-either-side switch on, up to 3 songs.
+- The phone page's date box accepts dates from 1900 (today it starts at 14 Nov 1952).
+- The US list is built in and never fetched again (it's history); Settings › About credits Wikipedia for it, as for the UK list.
+- 6e: Settings shows "Signed in as <his name>" (never in README screenshots). If Google wants him to sign in again (e.g. after a password change), Settings and the playlist say "Sign in again", and the daily check skips his Private playlists until then. A Private link pasted on the phone page works through the tablet's sign-in.
+
+### Mockups
+
+**Up Next: tap a song** (phone, then tablet)
+```
+PHONE · Up next
+ 2  Faith · George Michael      ⤒
+┌─────────────────────────────────┐
+│ 3  Wooden Heart · Elvis Presley │
+│ [▶ Play now]     [⤒ Next]       │
+│ [✕ Remove]  [⊘ Remove for good] │
+└─────────────────────────────────┘
+ 4  Vogue · Madonna              ⤒
+
+TABLET
+ 3  Wooden Heart · Elvis · 1960  ≡ ✕
+    [▶ Play now] [⤒ Play next]
+    [⊘ Remove for good]
+```
+
+**Number one on a date** (switch off), **before the UK chart**, and the Settings switch
+```
+NUMBER ONE ON 1 FEBRUARY 1984           NUMBER ONE ON 3 MARCH 1948
+Relax · Frankie Goes to Hollywood       No UK chart yet (it began on
+Number one for 5 weeks                  14 Nov 1952). Best guess, the US
+[Play now] [Next] [Queue]               number one that week:
+                                          Now Is the Hour · Bing Crosby
+SETTINGS (PIN)                            US NUMBER ONE · MARCH 1948
+┌ Number one on a date ──────────┐        [Play now] [Next] [Queue]
+│ Also show the weeks        [  ]│
+│ either side                    │      NUMBER ONE ON 9 MAY 1936
+│ Phone page and tablet          │      No chart that early. A song from 1936:
+└────────────────────────────────┘        Pennies from Heaven · Bing Crosby
+```
+
+**Remove for good:** the list, an opened playlist, and a request
+```
+LIBRARY                    [Removed for good (3)]
+
+LIBRARY › REMOVED FOR GOOD
+ Wooden Heart · Elvis Presley
+   23 Dec · tablet copy here      [Put back]  [Delete copy 🔒]
+ Agadoo · Black Lace
+   23 Dec · YouTube only          [Put back]
+
+OPENED PLAYLIST
+ 12 Wooden Heart   Elvis Presley   1960   ⊘      (greyed, never plays)
+
+┌ Removed for good ─────────────────┐
+│ Wooden Heart · Elvis Presley was │
+│ removed for good on 23 Dec.      │
+│ [Cancel]       [Play once anyway]│
+│                [Put back]        │
+└──────────────────────────────────┘
+```
+
+**All-songs EQ**
+```
+┌ EQ  [This song | ● All songs 🔒] ─────────────── ✕ ┐
+│ Every song from the tablet. A song's own EQ adds   │
+│ on top.                                            │
+│  +4  +3  +2   0   0   0  -1  -2  -1   0            │
+│  ┃   ┃   ┃   ┃   ┃   ┃   ┃   ┃   ┃   ┃             │
+│  31  62 125 250 500  1k  2k  4k  8k 16k            │
+│ Quick [Flat] [More bass] [Less bass] [Less harsh]… │
+│                                         [Close]    │
+└────────────────────────────────────────────────────┘
+Deck: [EQ •]   (dot: the All-songs EQ isn't flat)
+```
+
+**Kept-out playlists**
+```
+PLAYLISTS
+📁 Christmas  [⊘ KEPT OUT · JOINS 1 DEC]           [▶] [🔀] ⋮
+   24 songs · from a folder
+♪ City songs  [⊘ KEPT OUT]                         [▶] [🔀] ⋮
+   18 songs · 6 from YouTube
+♪ Friday night                                     [▶] [🔀] ⋮
+   124 songs · 3 from YouTube
+
+On 15 Dec:  📁 Christmas  [IN EVERYTHING UNTIL 31 DEC]
+Opened:     ← City songs  [⊘ KEPT OUT]
+Source:     ☐ City songs  [⊘ KEPT OUT]
+```
+
+**6e: importing when signed in**
+```
+┌ Import a YouTube playlist ──────────────── ✕ ┐
+│ Link [ https://youtube.com/playlist?list=… ] │
+│ ── Or one of the owner's ──                  │
+│  🔒 Friday faves          82 videos          │
+│  🔒 Xmas party            45 videos          │
+│  ♡  Liked videos         310 videos          │
+│  🌐 Bar classics         120 videos          │
+│                       [Cancel]  [Import]     │
+└──────────────────────────────────────────────┘
+🔒 Private   🌐 Public or Unlisted
+```
+
+### How it's built
+
+1. **Up Next tap choices, the Number 1s switch, kept-out tags** (no database change).
+   - Tablet: `UpNextRow` becomes clickable (not the ≡ handle or ✕), with an open-row key in `UpNextPanel`. *Play now* goes through `Requests` (Play now of a song already in Up Next), *Play next* through `moveInUpNext(key, 0)`. *Remove for good* waits for step 3.
+   - Phone page: tapping a row opens its choices; a new `/api/upnext` (key and action: play now, remove, remove for good) beside `/api/move`; everything added as text, as now.
+   - `SettingsStore` gets the number-ones switch; `NumberOnesDialog` and `PhoneRequests.numberOnes` show one entry or three; the hints change ("The UK number one that week").
+   - A kept-out tag helper (the text from today's `keptOutText`, plus whether it's within its dates) used by `PlaylistRow`, the `PlaylistDetail` heading and the Source dialog's rows; `playlistSubtitle` drops it.
+2. **All-songs EQ** (no database change): `SettingsStore` saves 10 values; `SoundControl.globalEq` (volatile, read by the audio thread); `SoundChain` gives the EQ global + song per band (`Equalizer.setBands` already holds ±12 dB). `AppViewModel` keeps which side the dialog shows; editing All songs goes through `requirePin`; quick presets apply to the side shown; *Remember for this song* saves only the song's own EQ, as now. Tests: the two EQs add up and are held at ±12.
+3. **Remove for good** (database 11, or 12 after 9b): a `removed_songs` table (the `SongMatch` key, artist, title, date; a song-id column added with 9b), and a repository with a flow of keys. Used by: `Everything` and `QueueController.pool()` (left out); Up Next (removed songs dropped at once; the playing one skips); `PlaylistEntries` (greyed ⊘, never playable); the Library (left out, plus the list screen); requests on the tablet and the phone (asks first; the phone's `/api/add`, `/api/song`, `/api/numberone` answer "removed" and the page asks, then sends again with "once anyway"); `NumberOneSongs`. Nothing in `ScanPlan`: the list is keyed by artist and title, not by file. Phase 7's copy skips listed songs. Tests: versions match, Everything leaves them out, playlist entries are marked.
+4. **Before 1952** (no database change): `assets/charts/us_number_ones.txt` in the UK list's tab-separated form (20 July 1940 to 13 Nov 1952, made once on the Mac from Wikipedia's year pages and checked against a few known weeks); `NumberOnes` picks the US list before `FIRST_CHART`; before 20 July 1940, `NumberOneSongs` picks a song from that year (tablet copy first, then the song list, else the nearest year). `Status.BEFORE_CHARTS` goes; the phone page's date box starts at 1900. Tests: the US lookup, the year pick.
+5. **6e** (no database change): `play-services-auth` (latest at build time); a `youtube/GoogleAccount` class around `AuthorizationClient` with the read-only YouTube scope. The token stays in memory only, is asked for silently before each use, and is never logged or shown. `YouTubeApi` sends it with playlist reads when signed in, plus `playlists.list` (mine) and the Liked videos playlist from `channels.list` (mine), all from the 10,000 units, never searches. Settings › YouTube account (PIN): Sign in, Sign out, "Signed in as…", and "Google sign-in isn't set up for this app yet" when Google answers that no Android client matches (the fallback). The import dialog lists his playlists when signed in. The daily check reads Private playlists with a silent token.
+   - **One-time setup in the owner's Google Cloud project** (with the owner or his login; about 15 minutes, steps given at the time): the OAuth consent screen (app name MusicPlayer, read-only YouTube scope), **published** so sign-ins don't run out every 7 days (Google then shows "unverified app" once, and he taps Continue; check this during setup); Android OAuth clients for `io.github.greeeny101.musicplayer` with **the release key's SHA-1** (read from the APK with `apksigner verify --print-certs`, no password needed) and **the debug key's** (for the virtual tablet). The user signs into the virtual tablet with their own Google account (Claude never sees the password) and makes a 3–4 song Private playlist to test with.
+
 ## Parked, for later phases
 
 Noted while starting phase 5 (moved here from the phase 5 handoff note, 2026-12-20):
@@ -610,7 +750,7 @@ Noted while starting phase 5 (moved here from the phase 5 handoff note, 2026-12-
 - **FLAC:** tested 2026-12-22 on the virtual tablet with made-up files (`Music/Test/Format Test - …`): 16-bit and 24-bit/96 kHz FLAC and AAC .m4a are listed, measured (24-bit too), play through the sound chain with auto-level, and show embedded covers; an untagged FLAC is named from "Artist - Title". **One problem: FLAC years.** Android only reads a FLAC's year from a `YEAR` tag; `DATE` (what most taggers write), a full date or `ORIGINALDATE` give no year, even next to `YEAR`. **Fixed the same day** (`library/FlacTags`, owner's go-ahead): the app reads the year from the file's own tags when Android gives none (earliest of DATE, ORIGINALDATE, ORIGINALYEAR, YEAR), once per file. **Ogg and Opus checked the same evening** with made-up files: the same gap (only `YEAR` read; `DATE`, a full date and `ORIGINALDATE` give no year), so `FlacTags` became `library/FileTags`, which reads all three (owner's go-ahead). Both play through the sound chain with auto-level. Still worth trying a couple of real SoulSync / old-tablet files.
 - **Measuring Ogg and Opus is slow** (found 2026-12-22, virtual tablet, 4-minute files): MP3 2.3 s, Opus 23.6 s, Ogg Vorbis 33.6 s, nearly all in Android's decoder (each small packet is a round trip to the decoder service; measuring itself took under 0.2 s). MP3's trick of packing several frames into one buffer doesn't work for these. Only worth looking at if the old tablet's or SoulSync's music has many such files; ask the owner what formats it is first.
 - **Phase 9** (song list from GitHub) and **importing from SoulSync over Wi-Fi** overlap. Plan them together.
-- **Step 6e, Google sign-in for Private YouTube playlists** (planned 2026-12-21, postponed the same day): see "Phase 6 in detail". Needs the bar owner's Google account on the tablet and a one-time Google Cloud setup with them. Until then, Private playlists can be made Unlisted to import them.
+- ~~Step 6e, Google sign-in for Private YouTube playlists~~: **brought back 2026-12-23** (the bar owner's Google account is on the bar tablet); see "The owner's feedback of 2026-12-23 in detail", step 5.
 
 ## Verification
 
