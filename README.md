@@ -98,6 +98,8 @@ Staff can add requests and skip songs from their own phone, with nothing to inst
 
 From the phone you can search, paste YouTube links, pick songs from the tablet, use Back / Play-Pause / Skip, and move songs up in Up Next.
 
+Playlists can be brought in from the phone too, in the **Add a song or a playlist** box: paste a YouTube playlist link and tap **Import to the tablet**, or tap **Import a playlist file…** and choose a playlist file saved on the phone. The phone asks the same questions as the tablet and shows the same summary, and the tablet shows a short message so whoever is there knows a new playlist arrived. The playlist is only saved: play it from the tablet.
+
 <img src="docs/images/phone-page.png" alt="The phone page" width="300">
 
 
@@ -148,7 +150,7 @@ In **Library**, tick the songs, then **Set decade / genre**. **Fix song info** (
 - **⋮ › Keep out of Everything** (needs the PIN) is for Christmas or football playlists: their songs only play when you choose that playlist, or between dates you set (for example 1–31 December).
 
 ### Bring in a playlist from another app
-1. Save the playlist as a file and put it in the tablet's **Download** folder (with a USB cable, or by email or Google Drive).
+1. Save the playlist as a file and put it in the tablet's **Download** folder (with a USB cable, or by email or Google Drive). Or import it straight from a phone (see **Using your phone as a remote**).
    - **VLC**: save the playlist (.m3u or .xspf).
    - **Amazon Music, Spotify and others**: use the free **Tune My Music** website to save it as a CSV file.
    - Or a plain text file (.txt) with one song a line, like `Toto - Africa`.
@@ -164,7 +166,7 @@ Songs with neither are marked **Not found yet** (the globe in the Source column)
 
 ### Bring in a YouTube playlist
 1. On YouTube, open the playlist and use **Share › Copy link**. The playlist must be **Public** or **Unlisted** (a Private one can't be read yet: set it to Unlisted).
-2. In **Playlists**, tap **Import YouTube link**, tap **Paste**, then **Import**. Or paste the link into the box on the **YouTube** screen and tap **Import the playlist**. (A link to one video inside a playlist lets you play the video or import the whole playlist.)
+2. In **Playlists**, tap **Import YouTube link**, tap **Paste**, then **Import**. Or paste the link into the box on the **YouTube** screen and tap **Import the playlist**, or into the phone page's box and tap **Import to the tablet**. (A link to one video inside a playlist lets you play the video or import the whole playlist.)
 3. The app makes a copy on the tablet with the playlist's name, and says how many songs it has, how many are on this tablet, and any it left out (private, deleted or not allowed in other apps).
 
 Songs already on the tablet play from the tablet; the rest play the playlist's own YouTube videos. Videos over 15 minutes (DJ mixes, whole albums) only play when you choose them. Years come from your song list, or from the video's title, like "(1984)".

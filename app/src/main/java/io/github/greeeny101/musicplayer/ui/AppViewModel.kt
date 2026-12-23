@@ -35,8 +35,7 @@ import io.github.greeeny101.musicplayer.model.YouTubeVideo
 import io.github.greeeny101.musicplayer.model.formatDb
 import io.github.greeeny101.musicplayer.playback.PlaybackService
 import io.github.greeeny101.musicplayer.playback.QueueController
-import io.github.greeeny101.musicplayer.playlists.PlaylistFiles
-import io.github.greeeny101.musicplayer.playlists.PlaylistMatcher
+import io.github.greeeny101.musicplayer.playlists.Imports
 import io.github.greeeny101.musicplayer.playlists.PlaylistRules
 import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
@@ -51,9 +50,6 @@ import io.github.greeeny101.musicplayer.youtube.YouTubeApi
 import io.github.greeeny101.musicplayer.youtube.TabletMatch
 import io.github.greeeny101.musicplayer.youtube.YouTubeText
 import io.github.greeeny101.musicplayer.youtube.YouTubeLinks
-import io.github.greeeny101.musicplayer.playlists.PlaylistEntries
-import io.github.greeeny101.musicplayer.playlists.YouTubePlaylists
-import io.github.greeeny101.musicplayer.youtube.YouTubePlaylistImport
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -299,6 +295,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { container.recentRequests.recent.collect { recentRequests = it } }
         viewModelScope.launch { container.youTubeSearch.left.collect { searchesLeft = it } }
         viewModelScope.launch { container.phoneServer.status.collect { phoneServerStatus = it } }
+        viewModelScope.launch { container.imports.phoneNews.collect { message = it } }
         viewModelScope.launch { videoCorner = container.session.videoCorner() }
         viewModelScope.launch {
             container.library.songs.collect { songs ->
@@ -824,33 +821,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---------------------------------------------------------------- importing playlist files (step 6c)
+    // ---------------------------------------------------------------- importing playlists (steps 6c and 6d)
 
-    /** A file with several playlists, waiting for staff to pick one. */
-    data class ImportPick(val fileName: String, val playlists: List<PlaylistFiles.Imported>)
+    // The steps themselves are in [Imports], shared with the phone page (step 6f).
 
-    /** An imported playlist whose name is already on the tablet: Replace or Keep both. */
-    data class ImportClash(val imported: PlaylistFiles.Imported, val existing: Playlist)
-
-    /** What an import did, shown until staff close it. */
-    /** [lookedForBefore]: songs to find that already have a video, or are Not on YouTube, from before a Replace. */
-    data class ImportSummary(
-        val name: String,
-        val playlistId: String,
-        val result: PlaylistMatcher.Result,
-        val replaced: Boolean,
-        val lookedForBefore: Int = 0,
-    ) {
-        val toFind: Int get() = result.toFind - lookedForBefore
-    }
-
-    var importPick by mutableStateOf<ImportPick?>(null)
+    /** The import's question (which playlist; Replace / Keep both / Update) or its summary, shown as a dialog. */
+    var importStep by mutableStateOf<Imports.Step?>(null)
         private set
-    var importClash by mutableStateOf<ImportClash?>(null)
-        private set
-    var importSummary by mutableStateOf<ImportSummary?>(null)
-        private set
+    private var tabletImport: Imports.Import? = null
+
+    /** Reading or saving a playlist file: its button shows "Importing…". */
     var importingPlaylist by mutableStateOf(false)
+        private set
+
+    /** Reading a YouTube playlist (or saving it): buttons show "Importing…". */
+    var readingYouTubePlaylist by mutableStateOf(false)
         private set
 
     /** A playlist file chosen with Android's file picker: VLC (.m3u, .m3u8, .xspf), CSV or text. */
@@ -860,7 +845,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val resolver = getApplication<Application>().contentResolver
         viewModelScope.launch {
             try {
-                val (fileName, lists) = withContext(Dispatchers.IO) {
+                val (fileName, bytes) = withContext(Dispatchers.IO) {
                     val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                         if (c.moveToFirst()) c.getString(0) else null
                     } ?: "Imported playlist"
@@ -871,19 +856,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             val n = input.read(buffer)
                             if (n < 0) break
                             out.write(buffer, 0, n)
-                            if (out.size() > MAX_PLAYLIST_FILE) error("it's too big for a playlist")
+                            if (out.size() > Imports.MAX_FILE_BYTES) error("it's too big for a playlist")
                         }
                         out.toByteArray()
                     }
-                    name to PlaylistFiles.read(name, bytes.decodeToString())
+                    name to bytes
                 }
-                when {
-                    lists.isEmpty() -> message = "No songs found in \"$fileName\""
-                    lists.size == 1 -> choosePlaylistToImport(lists.single())
-                    else -> importPick = ImportPick(fileName, lists)
-                }
-            } catch (e: PlaylistFiles.NotAPlaylist) {
-                message = e.message
+                show(container.imports.file(fileName, bytes, fromPhone = false))
             } catch (e: Exception) {
                 message = "Couldn't read that playlist file (${e.message ?: "unknown problem"})"
             }
@@ -891,28 +870,65 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** One playlist from the file: saved, unless its name is already taken by a playlist that can be replaced. */
-    fun choosePlaylistToImport(imported: PlaylistFiles.Imported) {
-        importPick = null
-        val clash = playlists.find { !it.readOnly && it.name.equals(imported.name.trim(), ignoreCase = true) }
-        if (clash != null) importClash = ImportClash(imported, clash) else saveImport(imported, replaceId = null)
+    /** Imports the YouTube playlist in [link]. Returns false if [link] has no playlist in it. */
+    fun importYouTubePlaylist(link: String): Boolean {
+        YouTubeLinks.playlistId(link) ?: return false
+        if (readingYouTubePlaylist) return true
+        readingYouTubePlaylist = true
+        viewModelScope.launch {
+            show(container.imports.link(link, fromPhone = false))
+            readingYouTubePlaylist = false
+        }
+        return true
     }
 
-    fun settleImportClash(replace: Boolean) {
-        val clash = importClash ?: return
-        importClash = null
-        saveImport(clash.imported, replaceId = clash.existing.id.takeIf { replace })
-    }
+    /** The answer to "Which playlist from …?": the one at [index]. */
+    fun pickImport(index: Int) = continueImport { it.pick(index) }
+
+    /** The answer to "… is already on this tablet": Replace (Update, for the same YouTube playlist), else Keep both. */
+    fun answerImport(replace: Boolean) = continueImport { it.answer(replace) }
 
     fun cancelImport() {
-        importPick = null
-        importClash = null
+        tabletImport?.cancel()
+        tabletImport = null
+        if (importStep !is Imports.Step.Done) importStep = null
     }
 
     fun closeImportSummary(openIt: Boolean) {
-        val summary = importSummary ?: return
-        importSummary = null
-        if (openIt) openPlaylist(summary.playlistId)
+        val done = importStep as? Imports.Step.Done ?: return
+        importStep = null
+        if (openIt) {
+            screen = Screen.PLAYLISTS
+            openPlaylist(done.summary.playlistId)
+        }
+    }
+
+    private fun continueImport(work: suspend (Imports.Import) -> Unit) {
+        val import = tabletImport ?: return
+        importStep = null
+        if (import.fromFile) importingPlaylist = true else readingYouTubePlaylist = true
+        viewModelScope.launch {
+            work(import)
+            show(import)
+            if (import.fromFile) importingPlaylist = false else readingYouTubePlaylist = false
+        }
+    }
+
+    /** Where [import] got to: a question or the summary as a dialog, else a message. */
+    private fun show(import: Imports.Import) {
+        tabletImport = import.takeIf { it.waiting }
+        when (val step = import.step) {
+            is Imports.Step.Failed -> {
+                importStep = null
+                message = step.text
+            }
+            is Imports.Step.Updated -> {
+                importStep = null
+                message = step.text
+            }
+            Imports.Step.Cancelled -> importStep = null
+            else -> importStep = step
+        }
     }
 
     // ---------------------------------------------------------------- choosing a song's video (step 6c)
@@ -972,106 +988,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         chooseVideo = null
     }
 
-    private fun saveImport(imported: PlaylistFiles.Imported, replaceId: String?) {
-        importingPlaylist = true
-        viewModelScope.launch {
-            try {
-                val songs = library
-                val result = withContext(Dispatchers.Default) { container.playlists.importMatcher(songs).match(imported.songs) }
-                val name = if (replaceId != null) playlistName(replaceId) else freePlaylistName(imported.name.trim().ifEmpty { "Imported playlist" })
-                val (id, stillToFind) = container.playlists.import(name, result.entries, replaceId)
-                // More searches a day for a few days, to find its songs (decided 2026-12-21). Songs looked for
-                // before (Replace keeps what was found) don't count.
-                if (stillToFind > 0) container.youTubeSearch.startImportBoost()
-                importSummary = ImportSummary(name, id, result, replaced = replaceId != null, lookedForBefore = result.toFind - stillToFind)
-            } catch (e: Exception) {
-                message = "Couldn't save that playlist (${e.message ?: "unknown problem"})"
-            }
-            importingPlaylist = false
-        }
-    }
-
-    /** "Friday Mix", or "Friday Mix (2)" if that's taken. */
-    private fun freePlaylistName(name: String): String {
-        val taken = playlists.mapTo(HashSet()) { it.name.lowercase() }
-        if (name.lowercase() !in taken) return name
-        return (2..999).map { "$name ($it)" }.first { it.lowercase() !in taken }
-    }
-
-    // ---------------------------------------------------------------- importing YouTube playlists (step 6d)
-
-    /**
-     * A YouTube playlist read and waiting for an answer: it was imported before ([sameList]: Update it), or its
-     * name is taken by another playlist (Replace or Keep both).
-     */
-    data class YouTubeClash(val ready: YouTubePlaylistImport.Read.Ready, val existing: Playlist, val sameList: Boolean)
-
-    /** What a YouTube import did. */
-    data class YouTubeImportSummary(
-        val name: String,
-        val playlistId: String,
-        val songs: Int,
-        val onTablet: Int,
-        val longVideos: Int,
-        val leftOut: Map<YouTubePlaylists.Status, Int>,
-        val repeats: Int,
-        val replaced: Boolean,
-    )
-
-    var youTubeClash by mutableStateOf<YouTubeClash?>(null)
-        private set
-    var youTubeImportSummary by mutableStateOf<YouTubeImportSummary?>(null)
-        private set
-
-    /** Reading a YouTube playlist (or updating one): buttons show "Importing…". */
-    var readingYouTubePlaylist by mutableStateOf(false)
-        private set
+    // ---------------------------------------------------------------- updating YouTube playlists (step 6d)
 
     /** Playlists being updated from YouTube now, by id. */
     var updatingFromYouTube by mutableStateOf<Set<String>>(emptySet())
         private set
-
-    /** Imports the YouTube playlist in [link]. Returns false if [link] has no playlist in it. */
-    fun importYouTubePlaylist(link: String): Boolean {
-        val listId = YouTubeLinks.playlistId(link) ?: return false
-        if (readingYouTubePlaylist) return true
-        readingYouTubePlaylist = true
-        viewModelScope.launch {
-            try {
-                when (val read = container.youTubePlaylists.read(listId)) {
-                    is YouTubePlaylistImport.Read.Failed -> message = read.message
-                    is YouTubePlaylistImport.Read.Ready -> {
-                        val same = container.playlists.youTubeCopy(listId)
-                        val clash = playlists.find { !it.readOnly && it.name.equals(read.title.trim(), ignoreCase = true) }
-                        when {
-                            same != null -> youTubeClash = YouTubeClash(read, same, sameList = true)
-                            clash != null -> youTubeClash = YouTubeClash(read, clash, sameList = false)
-                            else -> saveYouTubeImport(read, replaceId = null)
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                message = "Couldn't import that playlist (${e.message ?: "unknown problem"})"
-            }
-            readingYouTubePlaylist = false
-        }
-        return true
-    }
-
-    /** The answer to [youTubeClash]: Update (the same playlist) or Replace, else Keep both. */
-    fun settleYouTubeClash(replace: Boolean) {
-        val clash = youTubeClash ?: return
-        youTubeClash = null
-        if (clash.sameList && replace) {
-            updating(clash.existing.id) { message = container.youTubePlaylists.update(clash.existing.id, clash.ready) }
-        } else {
-            viewModelScope.launch { saveYouTubeImport(clash.ready, replaceId = clash.existing.id.takeIf { replace }) }
-        }
-    }
-
-    fun cancelYouTubeImport() {
-        youTubeClash = null
-    }
 
     /** "Update from YouTube" on a playlist imported from YouTube. */
     fun updateFromYouTube(id: String) {
@@ -1089,34 +1010,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 message = "Couldn't update from YouTube (${e.message ?: "unknown problem"})"
             }
             updatingFromYouTube = updatingFromYouTube - id
-        }
-    }
-
-    private suspend fun saveYouTubeImport(ready: YouTubePlaylistImport.Read.Ready, replaceId: String?) {
-        try {
-            val name = if (replaceId != null) playlistName(replaceId) else freePlaylistName(ready.title.trim())
-            val id = container.youTubePlaylists.save(ready, name, replaceId)
-            val songs = library
-            val entries = ready.converted.entries
-            val onTablet = withContext(Dispatchers.Default) {
-                val r = PlaylistEntries.resolve(entries, songs.associateBy { it.id }, PlaylistEntries.tabletIndex(songs))
-                r.trackIds.size - r.videos.size
-            }
-            youTubeImportSummary = YouTubeImportSummary(
-                name, id, entries.size, onTablet, ready.converted.longVideos, ready.converted.leftOut, ready.converted.repeats,
-                replaced = replaceId != null,
-            )
-        } catch (e: Exception) {
-            message = "Couldn't save that playlist (${e.message ?: "unknown problem"})"
-        }
-    }
-
-    fun closeYouTubeImportSummary(openIt: Boolean) {
-        val summary = youTubeImportSummary ?: return
-        youTubeImportSummary = null
-        if (openIt) {
-            screen = Screen.PLAYLISTS
-            openPlaylist(summary.playlistId)
         }
     }
 
@@ -1167,8 +1060,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val tabletShown: List<Track>
         get() {
             if (youTubeLink != null || youTubePlaylistLink != null) return emptyList()
-            return TabletMatch.songsMatching(library, youTubeQuery)
+            val songs = library
+            val query = youTubeQuery
+            tabletShownFor?.let { (forSongs, forQuery, shown) -> if (forSongs === songs && forQuery == query) return shown }
+            return TabletMatch.songsMatching(songs, query).also { tabletShownFor = Triple(songs, query, it) }
         }
+
+    /** The last [tabletShown], so redrawing the screen for something else doesn't look through every song again. */
+    private var tabletShownFor: Triple<List<Track>, String, List<Track>>? = null
 
     /**
      * A YouTube video chosen on the YouTube screen. If its song is on the tablet, staff are asked which to
@@ -1418,7 +1317,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private const val UNLOCK_MILLIS = 5 * 60 * 1000L
 
         /** Bigger than any playlist file (the owner's 3,528-song XSPF is 1.7 MB). */
-        private const val MAX_PLAYLIST_FILE = 20 * 1024 * 1024
 
         val EQ_PRESETS: Map<String, List<Float>> = linkedMapOf(
             "Flat" to SoundControl.FLAT,

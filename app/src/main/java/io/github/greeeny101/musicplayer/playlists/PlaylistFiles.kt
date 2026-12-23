@@ -64,7 +64,7 @@ object PlaylistFiles {
                 listOf(readText(name, clean))
             }
             Kind.SONG_LIST -> throw NotAPlaylist(
-                "\"$fileName\" is a song list, not a playlist. Import it in Library › Fix song info › Import song info",
+                "\"$fileName\" is a song list, not a playlist. Import it on the tablet: Library › Fix song info › Import song info",
             )
             Kind.NOT_TEXT -> throw NotAPlaylist("\"$fileName\" isn't a playlist file")
         }

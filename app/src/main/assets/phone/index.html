@@ -70,6 +70,17 @@
   .problem { color: var(--error); font-weight: 600; margin-top: 8px; }
   .offer { background: var(--card2); border-radius: 12px; padding: 12px; margin-top: 12px; }
   .offer b { overflow-wrap: anywhere; }
+  /* Importing a playlist (step 6f). */
+  .fileImport { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 2px; }
+  .choice { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+  .choice input { width: 22px; height: 22px; flex: none; accent-color: var(--amber); }
+  .choice .name { flex: 1; overflow-wrap: anywhere; }
+  .line { overflow-wrap: anywhere; }
+  .line.l-count { font-weight: 700; margin-top: 6px; }
+  .line.l-item { margin-left: 16px; }
+  .line.l-item_note, .line.l-note { color: var(--muted); font-size: 14px; }
+  .line.l-item_note { margin-left: 16px; }
+  .line.l-text, .line.l-note { margin-top: 4px; }
   .nextLabel { display: flex; justify-content: space-between; margin: 16px 0 4px; }
   .nextLabel span + span { font-weight: 600; letter-spacing: normal; }
   /* About four and a half songs show (owner's choice, 2026-12-21), so the cut-off one says the list scrolls. */
@@ -130,7 +141,7 @@
   </section>
 
   <section class="card">
-    <div class="label">ADD A SONG</div>
+    <div class="label">ADD A SONG OR A PLAYLIST</div>
     <form id="findForm" autocomplete="off">
       <input id="find" type="text" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"
              placeholder="Search YouTube, or paste a link" aria-label="Search YouTube, or paste a link">
@@ -142,10 +153,20 @@
     </div>
     <div class="hint" id="allowance" hidden></div>
     <div class="hint" id="help">Type a song or an artist: songs on the tablet show straight away, and <b>Search YouTube</b> looks further.
-      Or paste a link: in the YouTube app tap <b>Share</b> › <b>Copy link</b>, then press and hold the box and choose <b>Paste</b>.</div>
+      Or paste a link: in the YouTube app tap <b>Share</b> › <b>Copy link</b>, then press and hold the box and choose <b>Paste</b>.
+      A YouTube playlist link imports the playlist.</div>
     <div id="result"></div>
     <div id="songs"></div>
     <div id="yt"></div>
+    <div class="fileImport">
+      <div class="row">
+        <button id="importFile" type="button">Import a playlist file…</button>
+      </div>
+      <!-- Any file: iPhones grey out kinds they don't know (.xspf), and the tablet refuses what isn't a playlist. -->
+      <input id="playlistFile" type="file" hidden>
+      <div class="hint">.m3u .xspf .csv .txt, from this phone</div>
+      <div id="importResult"></div>
+    </div>
   </section>
 
   <section class="card">
@@ -521,6 +542,7 @@ function showChecked(offerFor) {
         el("div", { class: "title" }, v.title || "YouTube video"),
         el("div", { class: "sub" }, [v.channel, time(v.seconds)].filter(Boolean).join(" · ")))));
   }
+  if (c.list) parts.unshift(playlistBanner(c.text));
   switch (c.status) {
     case "playable":
     case "unchecked":
@@ -549,7 +571,16 @@ function showChecked(offerFor) {
       parts.push(el("div", { class: "problem" }, "That video wasn't found. Check the link."));
       break;
     case "playlist":
-      parts.push(el("div", { class: "problem" }, "That's a playlist link. Import playlists on the tablet (Playlists › Import YouTube link), or copy the link of one video."));
+      if (c.listProblem) {
+        parts.push(el("div", { class: "problem" }, c.listProblem));
+      } else {
+        parts.push(el("div", { class: "offer" },
+          el("div", { class: "title" }, "That's a YouTube playlist"),
+          el("div", { class: "hint" }, "It goes on the tablet as a new playlist (no searches used)."),
+          el("div", { class: "row" },
+            el("button", { class: "primary", onclick: () => importStep(box, "/api/import/link", { link: c.text }, null, clearBox) }, "Import to the tablet"),
+            el("button", { onclick: clearBox }, "Cancel"))));
+      }
       break;
     default:
       parts.push(el("div", { class: "problem" }, "That isn't a YouTube video link."));
@@ -580,6 +611,116 @@ async function add(action, tabletCopy) {
     showChecked();
   }
 }
+
+// ------------------------------------------------------------ importing a playlist (step 6f)
+
+function clearBox() {
+  $("find").value = "";
+  boxChanged();
+}
+
+/** "This video is part of a playlist", as on the tablet: the playlist's import shows inside it. */
+function playlistBanner(link) {
+  const inside = el("div");
+  return el("div", { class: "offer" },
+    el("div", { class: "title" }, "This video is part of a playlist"),
+    el("div", { class: "hint" }, "Play the video below, or import the whole playlist onto the tablet."),
+    el("div", { class: "row" },
+      el("button", { onclick: (e) => { e.currentTarget.disabled = true; importStep(inside, "/api/import/link", { link }, null, () => inside.replaceChildren()); } },
+        "Import the playlist")),
+    inside);
+}
+
+/** One step of an import (a link, a file, or an answer), shown in [box]; [finish] is what Done does. */
+async function importStep(box, path, body, file, finish) {
+  for (const b of box.querySelectorAll("button")) b.disabled = true;
+  box.replaceChildren(el("div", { class: "hint" }, "Importing… a long playlist takes a little while."));
+  try {
+    let data;
+    if (file) {
+      const headers = { "Content-Type": "application/octet-stream" };
+      if (code) headers["X-Code"] = code;
+      const r = await fetch(path, { method: "POST", cache: "no-store", headers, body: file });
+      if (r.status === 403) throw new Locked();
+      data = await r.json();
+    } else {
+      data = (await api(path, body)).data;
+    }
+    banner("");
+    showImport(box, data, finish);
+  } catch (e) {
+    box.replaceChildren();
+    failed(e);
+  }
+}
+
+/** Where an import got to: which playlist, Replace / Keep both / Update, the summary, or why it couldn't. */
+function showImport(box, s, finish) {
+  const answer = (a, extra) => importStep(box, "/api/import/answer", { token: s.token, answer: a, ...extra }, null, finish);
+  const cancel = () => {
+    if (s.token) api("/api/import/answer", { token: s.token, answer: "cancel" }).catch(() => {});
+    box.replaceChildren();
+  };
+  const done = el("button", { class: "primary", onclick: () => finish() }, "Done");
+  switch (s.kind) {
+    case "pick": {
+      const group = "pick" + Date.now();
+      box.replaceChildren(el("div", { class: "offer" },
+        el("div", { class: "title" }, "Which playlist from \u201C" + s.fileName + "\u201D?"),
+        ...s.playlists.map((p, i) => el("label", { class: "choice" },
+          el("input", Object.assign({ type: "radio", name: group, value: String(i) }, i === 0 ? { checked: "" } : {})),
+          el("span", { class: "name" }, p.name),
+          el("span", { class: "sub" }, p.songs))),
+        el("div", { class: "row" },
+          el("button", { class: "primary", onclick: () => answer("pick", { index: Number(box.querySelector("input:checked").value) }) }, "Import"),
+          el("button", { onclick: cancel }, "Cancel"))));
+      break;
+    }
+    case "clash":
+      box.replaceChildren(el("div", { class: "offer" },
+        el("div", { class: "title" }, s.title),
+        el("div", { class: "hint" }, s.text),
+        s.sameList
+          ? el("div", { class: "row" },
+            el("button", { class: "primary", onclick: () => answer("replace") }, "Update"),
+            el("button", { onclick: cancel }, "Cancel"))
+          : el("div", { class: "row" },
+            el("button", { class: "primary", onclick: () => answer("replace") }, "Replace"),
+            el("button", { onclick: () => answer("keep") }, "Keep both"),
+            el("button", { onclick: cancel }, "Cancel"))));
+      break;
+    case "done":
+      box.replaceChildren(el("div", { class: "offer" },
+        el("div", { class: "done" }, "\u2713 " + s.title),
+        ...s.lines.map((l) => el("div", { class: "line l-" + l.kind }, l.text)),
+        el("div", { class: "hint" }, "Play it from the tablet's Playlists screen or Source."),
+        el("div", { class: "row" }, done)));
+      break;
+    case "updated":
+      box.replaceChildren(el("div", { class: "offer" },
+        el("div", { class: "done" }, "\u2713 " + s.text),
+        el("div", { class: "row" }, done)));
+      break;
+    case "failed":
+      box.replaceChildren(el("div", { class: "problem" }, s.text));
+      break;
+    default:
+      box.replaceChildren();
+  }
+}
+
+$("importFile").addEventListener("click", () => $("playlistFile").click());
+$("playlistFile").addEventListener("change", () => {
+  const file = $("playlistFile").files[0];
+  $("playlistFile").value = "";
+  if (!file) return;
+  const box = $("importResult");
+  if (file.size > 20 * 1024 * 1024) {
+    box.replaceChildren(el("div", { class: "problem" }, "\u201C" + file.name + "\u201D is too big for a playlist"));
+    return;
+  }
+  importStep(box, "/api/import/file?name=" + encodeURIComponent(file.name), null, file, () => box.replaceChildren());
+});
 
 // ------------------------------------------------------------ number one on a date
 

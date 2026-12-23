@@ -41,7 +41,7 @@ import io.github.greeeny101.musicplayer.ui.library.LibraryScreen
 import io.github.greeeny101.musicplayer.ui.nowplaying.NowPlayingScreen
 import io.github.greeeny101.musicplayer.ui.pin.PinDialog
 import io.github.greeeny101.musicplayer.ui.playlists.PlaylistsScreen
-import io.github.greeeny101.musicplayer.ui.playlists.YouTubeImportDialogs
+import io.github.greeeny101.musicplayer.ui.playlists.ImportDialogs
 import io.github.greeeny101.musicplayer.ui.settings.SettingsScreen
 import io.github.greeeny101.musicplayer.ui.theme.MusicPlayerTheme
 import io.github.greeeny101.musicplayer.ui.youtube.YouTubeScreen
@@ -129,7 +129,7 @@ fun MusicPlayerApp(vm: AppViewModel = viewModel()) {
             }
         }
 
-        YouTubeImportDialogs(vm)
+        ImportDialogs(vm)
         vm.pinRequest?.let { request ->
             PinDialog(reason = request.reason, onSubmit = vm::submitPin, onDismiss = vm::cancelPin)
         }

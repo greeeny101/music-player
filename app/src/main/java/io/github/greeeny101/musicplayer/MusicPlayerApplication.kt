@@ -17,6 +17,7 @@ import io.github.greeeny101.musicplayer.data.SettingsStore
 import io.github.greeeny101.musicplayer.library.LibraryRepository
 import io.github.greeeny101.musicplayer.library.OnlineLookup
 import io.github.greeeny101.musicplayer.playback.QueueController
+import io.github.greeeny101.musicplayer.playlists.Imports
 import io.github.greeeny101.musicplayer.playlists.SongFinder
 import io.github.greeeny101.musicplayer.remote.PhoneLink
 import io.github.greeeny101.musicplayer.remote.PhoneRequests
@@ -84,7 +85,15 @@ class AppContainer(app: Application) {
     val youTubePlaylists = YouTubePlaylistImport(youTubeApi, playlists, database, scope) { settings.settings.value?.youTubeKey }
     val phoneLink = PhoneLink(app)
     /** The phone link page; started when the app first comes on screen. */
-    val phoneServer = PhoneServer(app, phoneLink, PhoneRequests(queue, library.songs, youTubeApi, recentRequests, numberOneSongs, youTubeSearch) { settings.settings.value?.youTubeKey }, scope)
+    /** Importing playlist files and YouTube playlists, from the tablet or a phone (steps 6c, 6d and 6f). */
+    val imports = Imports(playlists, library.songs, youTubePlaylists, youTubeSearch)
+    val phoneServer = PhoneServer(
+        app,
+        phoneLink,
+        PhoneRequests(queue, library.songs, youTubeApi, recentRequests, numberOneSongs, youTubeSearch) { settings.settings.value?.youTubeKey },
+        imports,
+        scope,
+    )
 
     init {
         scope.launch {

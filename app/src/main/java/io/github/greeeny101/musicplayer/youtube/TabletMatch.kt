@@ -2,6 +2,7 @@ package io.github.greeeny101.musicplayer.youtube
 
 import io.github.greeeny101.musicplayer.library.SongMatch
 import io.github.greeeny101.musicplayer.model.Track
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Finding a YouTube video's song on the tablet, so staff can play the tablet's copy instead (decided
@@ -46,10 +47,24 @@ class TabletMatch(library: List<Track>) {
             val words = typed.trim().split(Regex("\\s+")).map(SongMatch::norm).filter { it.isNotEmpty() }
             if (words.sumOf { it.length } < 2) return emptyList()
             return library.filter { t ->
-                val title = SongMatch.norm(t.title)
-                val artist = SongMatch.norm(t.artist)
+                val title = tidied(t.title)
+                val artist = tidied(t.artist)
                 words.all { title.contains(it) || artist.contains(it) }
             }.sortedBy { it.hidden }.take(max)
+        }
+
+        /**
+         * Titles and artists tidied by [SongMatch.norm], which is slow: done for every song on each letter typed,
+         * it made typing lag on the bar tablet once it had 4,000 songs (2026-12-23). [warm] fills it in the background.
+         */
+        private val tidiedText = ConcurrentHashMap<String, String>()
+
+        private fun tidied(text: String): String = tidiedText.getOrPut(text) { SongMatch.norm(text) }
+
+        /** Tidies [track]'s title and artist ahead of the first search (called in the background as songs load). */
+        fun warm(track: Track) {
+            tidied(track.title)
+            tidied(track.artist)
         }
 
         /**

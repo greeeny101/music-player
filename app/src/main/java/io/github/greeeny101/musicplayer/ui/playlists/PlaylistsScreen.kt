@@ -63,7 +63,6 @@ fun PlaylistsScreen(vm: AppViewModel) {
     }
 
     keepingOut?.let { playlist -> KeepOutDialog(vm, playlist, onDismiss = { keepingOut = null }) }
-    ImportDialogs(vm)
     vm.playlists.find { it.id == vm.openedPlaylistId }?.let { opened ->
         PlaylistDetail(vm, opened)
         return

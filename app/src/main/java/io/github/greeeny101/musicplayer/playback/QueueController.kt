@@ -20,6 +20,7 @@ import io.github.greeeny101.musicplayer.mix.MixCodec
 import io.github.greeeny101.musicplayer.playlists.PlaylistRules
 import io.github.greeeny101.musicplayer.playlists.SongFinder
 import io.github.greeeny101.musicplayer.youtube.SearchAllowance
+import io.github.greeeny101.musicplayer.youtube.TabletMatch
 import io.github.greeeny101.musicplayer.youtube.YouTubeController
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
@@ -169,7 +170,8 @@ class QueueController(
             }
         }
         // Tidies every artist name once, in the background, so the first pick from a long playlist doesn't
-        // hold up the screen (MixEngine remembers them); the same for the keys kept-out songs are matched by.
+        // hold up the screen (MixEngine remembers them); the same for the keys kept-out songs are matched by,
+        // and for the titles and artists the YouTube screen and phone page look through as each letter is typed.
         scope.launch(Dispatchers.Default) {
             playlists.collect { lists ->
                 lists.forEach { list ->
@@ -185,6 +187,7 @@ class QueueController(
                 library.forEach {
                     MixEngine.artistKey(it.artist)
                     Everything.keys(it)
+                    TabletMatch.warm(it)
                 }
             }
         }

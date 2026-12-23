@@ -7,6 +7,7 @@ import io.github.greeeny101.musicplayer.charts.NumberOnes
 import io.github.greeeny101.musicplayer.model.QueueItem
 import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.playback.RequestAction
+import io.github.greeeny101.musicplayer.playlists.Imports
 import io.ktor.http.ContentType
 import io.ktor.http.Cookie
 import io.ktor.http.HttpHeaders
@@ -19,6 +20,7 @@ import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.request.contentLength
 import io.ktor.server.request.contentType
+import io.ktor.server.request.receive
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.header
 import io.ktor.server.response.respondText
@@ -34,6 +36,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.SecureRandom
 import java.time.LocalDate
 
 /**
@@ -50,6 +53,7 @@ class PhoneServer(
     private val context: Context,
     private val link: PhoneLink,
     private val requests: PhoneRequests,
+    private val imports: Imports,
     private val scope: CoroutineScope,
 ) {
     enum class Status { STOPPED, STARTING, RUNNING, FAILED }
@@ -60,6 +64,10 @@ class PhoneServer(
     private var server: EmbeddedServer<*, *>? = null
     private var firstStart = true
     private val pages = HashMap<String, String>()
+
+    /** Imports waiting for a phone's answer (which playlist; Replace / Keep both / Update), by token, with when last used. */
+    private val waiting = HashMap<String, Pair<Imports.Import, Long>>()
+    private val random = SecureRandom()
 
     /** Starts the server if it isn't running (again after a failure). */
     fun start() {
@@ -186,6 +194,78 @@ class PhoneServer(
             val week = runCatching { LocalDate.parse(body.optString("week")) }.getOrNull() ?: return@post call.badRequest()
             call.sendAdded(requests.addNumberOne(week, action))
         }
+        // Step 6f: importing a YouTube playlist or a playlist file, with the tablet's steps.
+        post("/api/import/link") {
+            if (!allowed(call)) return@post call.refuse()
+            val body = call.jsonBody() ?: return@post call.badRequest()
+            call.sendImport(imports.link(body.optString("link"), fromPhone = true))
+        }
+        post("/api/import/file") {
+            if (!allowed(call)) return@post call.refuse()
+            val name = call.request.queryParameters["name"]?.trim()?.take(MAX_FILE_NAME)?.ifEmpty { null } ?: return@post call.badRequest()
+            val length = call.request.contentLength() ?: return@post call.badRequest()
+            if (length > Imports.MAX_FILE_BYTES) return@post call.sendStep(Imports.Step.Failed("\"$name\" is too big for a playlist"), null)
+            call.sendImport(imports.file(name, call.receive<ByteArray>(), fromPhone = true))
+        }
+        post("/api/import/answer") {
+            if (!allowed(call)) return@post call.refuse()
+            val body = call.jsonBody() ?: return@post call.badRequest()
+            val token = body.optString("token")
+            val import = waitingImport(token)
+                ?: return@post call.sendStep(Imports.Step.Failed("That import waited too long. Start it again"), null)
+            when (body.optString("answer")) {
+                "pick" -> import.pick(body.optInt("index", -1))
+                "replace" -> import.answer(replace = true)
+                "keep" -> import.answer(replace = false)
+                "cancel" -> import.cancel()
+                else -> return@post call.badRequest()
+            }
+            call.sendImport(import, token)
+        }
+    }
+
+    /** The import waiting under [token], if it hasn't been left for [IMPORT_WAIT_MS]. */
+    private fun waitingImport(token: String): Imports.Import? = synchronized(waiting) {
+        val now = System.currentTimeMillis()
+        waiting.entries.removeAll { now - it.value.second > IMPORT_WAIT_MS }
+        waiting[token]?.first
+    }
+
+    /** Where an import got to; one that waits for an answer is kept under a token the phone sends back. */
+    private suspend fun ApplicationCall.sendImport(import: Imports.Import, token: String? = null) {
+        val kept = synchronized(waiting) {
+            if (import.waiting) {
+                val t = token ?: ByteArray(16).also(random::nextBytes).joinToString("") { "%02x".format(it) }
+                waiting[t] = import to System.currentTimeMillis()
+                t
+            } else {
+                token?.let(waiting::remove)
+                null
+            }
+        }
+        sendStep(import.step, kept)
+    }
+
+    private suspend fun ApplicationCall.sendStep(step: Imports.Step, token: String?) {
+        val json = when (step) {
+            is Imports.Step.Pick -> JSONObject()
+                .put("kind", "pick")
+                .put("fileName", step.fileName)
+                .put("playlists", JSONArray(step.playlists.map { JSONObject().put("name", it.name).put("songs", Imports.count(it.songs.size)) }))
+            is Imports.Step.Clash -> JSONObject()
+                .put("kind", "clash")
+                .put("title", step.title)
+                .put("text", step.text)
+                .put("sameList", step.sameList)
+            is Imports.Step.Done -> JSONObject()
+                .put("kind", "done")
+                .put("title", step.summary.title)
+                .put("lines", JSONArray(step.summary.lines.map { JSONObject().put("text", it.text).put("kind", it.kind.name.lowercase()) }))
+            is Imports.Step.Updated -> JSONObject().put("kind", "updated").put("text", step.text)
+            is Imports.Step.Failed -> JSONObject().put("kind", "failed").put("text", step.text)
+            Imports.Step.Cancelled -> JSONObject().put("kind", "cancelled")
+        }
+        send(json.put("token", token ?: JSONObject.NULL).toString(), JSON)
     }
 
     /** The code from the cookie, the page's header or the address. */
@@ -225,6 +305,8 @@ class PhoneServer(
             )
         }
         c.tabletCopy?.let { json.put("tablet", trackJson(it)) }
+        c.listId?.let { json.put("list", it) }
+        c.listProblem?.let { json.put("listProblem", it) }
         return json
     }
 
@@ -305,6 +387,8 @@ class PhoneServer(
         const val MAX_BODY_BYTES = 4096L
         const val MAX_QUERY = 100
         const val STARTUP_DELAY_MS = 3_000L
+        const val MAX_FILE_NAME = 200
+        const val IMPORT_WAIT_MS = 10 * 60_000L
         val HTML = ContentType.Text.Html.withCharset(Charsets.UTF_8)
         val JSON = ContentType.Application.Json.withCharset(Charsets.UTF_8)
     }

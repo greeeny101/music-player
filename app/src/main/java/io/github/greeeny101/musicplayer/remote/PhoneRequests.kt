@@ -39,8 +39,18 @@ class PhoneRequests(
 ) {
     enum class Status { PLAYABLE, UNCHECKED, NOT_EMBEDDABLE, NOT_FOUND, PLAYLIST, NOT_A_LINK }
 
-    /** A pasted link: whether it can play, its title, and the tablet's copy of its song if there is one. */
-    data class Checked(val status: Status, val video: YouTubeVideo? = null, val track: Track? = null, val tabletCopy: Track? = null)
+    /**
+     * A pasted link: whether it can play, its title, and the tablet's copy of its song if there is one. [listId]: the
+     * playlist the link is in, which can be imported (step 6f); [listProblem]: why a playlist link can't be.
+     */
+    data class Checked(
+        val status: Status,
+        val video: YouTubeVideo? = null,
+        val track: Track? = null,
+        val tabletCopy: Track? = null,
+        val listId: String? = null,
+        val listProblem: String? = null,
+    )
 
     data class Added(val ok: Boolean, val text: String)
 
@@ -65,8 +75,16 @@ class PhoneRequests(
     }
 
     suspend fun check(text: String): Checked {
-        val video = YouTubeLinks.video(text)
-            ?: return Checked(if (YouTubeLinks.isPlaylist(text)) Status.PLAYLIST else Status.NOT_A_LINK)
+        val listId = YouTubeLinks.playlistId(text)
+        val video = YouTubeLinks.video(text) ?: return when (listId) {
+            null -> Checked(Status.NOT_A_LINK)
+            else -> Checked(Status.PLAYLIST, listId = listId, listProblem = YouTubeLinks.cannotImport(listId))
+        }
+        // A video playing inside a playlist offers the playlist too, as on the tablet (not YouTube's own Mixes).
+        return check(video).copy(listId = listId?.takeIf { YouTubeLinks.cannotImport(it) == null })
+    }
+
+    private suspend fun check(video: YouTubeVideo): Checked {
         val fromSearch = if (video.startSec == 0 && video.endSec == null) synchronized(found) { found[video.id] } else null
         if (fromSearch != null) return Checked(Status.PLAYABLE, video, fromSearch, tabletCopy(fromSearch))
         return when (val c = linkCheck(video)) {
@@ -235,7 +253,7 @@ class PhoneRequests(
     private fun problem(status: Status) = when (status) {
         Status.NOT_EMBEDDABLE -> "This video can't play in other apps"
         Status.NOT_FOUND -> "That video wasn't found"
-        Status.PLAYLIST -> "That's a playlist link. Import playlists on the tablet (Playlists › Import YouTube link), or copy the link of one video"
+        Status.PLAYLIST -> "That's a playlist link: import it with Import to the tablet, or copy the link of one video"
         else -> "That isn't a YouTube video link"
     }
 

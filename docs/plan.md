@@ -457,6 +457,70 @@ Builds on "Phase 6 in detail" above (tablet copy, Public and Unlisted only, the 
 - **The daily check** counts as removed only songs the tablet's copy still has, so a video left out at import, or taken out on the tablet, never shows as a change.
 - **Song lengths** aren't saved for imported videos (the Time column shows "—" until it plays), as with the song list's videos.
 
+## Step 6f in detail: importing playlists from the phone page (planned 2026-12-23)
+
+Until now importing was tablet only (step 6d: "The phone page doesn't import"). The owner asked for it on the phone page too.
+
+### What was decided (owner, 2026-12-23)
+
+1. **YouTube playlist links and playlist files** can be imported from the phone: a link pasted in the box, or a file picked on the phone (.m3u, .m3u8, .xspf, Tune My Music .csv, .txt), with the same steps as the tablet (a file with several playlists asks which one).
+2. **It goes in the Add a song card** (renamed *Add a song or a playlist*), not a new card.
+3. **A name already on the tablet: the same as the tablet**: *Replace* or *Keep both*, no PIN; a YouTube playlist imported before gets *Update*.
+4. **Afterwards the phone shows the summary only** (the tablet's wording) and *Done*: the playlist is saved, and staff play it from the tablet. The phone never changes the Source.
+5. **A video inside a playlist** (`watch?v=…&list=…`) **is offered like on the tablet**: a banner, "This video is part of a playlist", with *Import the playlist*, above the video's own Play now / Next / Queue. YouTube Mix links (`list=RD…`) get no banner, as on the tablet.
+6. **Searches: the same as the tablet**: songs to find from a phone import start the 3 days of up to 60 finds a day, and the summary says so.
+7. **The tablet shows a short message** when a phone imports one: "A phone imported "Friday" (48 songs). It's in Playlists."
+
+**Defaults (stated, not asked):** YouTube links need the tablet's YouTube key (the phone says so if there's none) and use no searches; the song list (any JSON) is refused with a pointer to the tablet's Fix song info › Import song info; files up to 5 MB (built as 20 MB); one import at a time; *Choose video…* and *Open playlist* stay on the tablet.
+
+### Mockups (phone page)
+
+```
+┌ ADD A SONG OR A PLAYLIST ────────┐
+│ [Search YouTube, or paste a link]│
+│ [ Search YouTube ]  [ Clear ]    │
+│ Type a song or an artist: tablet │
+│ songs show straight away. A      │
+│ YouTube playlist link imports    │
+│ the playlist.                    │
+│ ──────────────────────────────── │
+│ [ Import a playlist file… ]      │
+│ .m3u .xspf .csv .txt, from this  │
+│ phone                            │
+└──────────────────────────────────┘
+
+ playlist link pasted:              a video inside a playlist:
+│ That's a YouTube playlist.       │  │ ┌ This video is part of a      │
+│ It goes on the tablet as a new   │  │ │ playlist. [Import playlist]  │
+│ playlist (no searches used).     │  │ ▶ Wham! - Last Christmas       │
+│ [ Import to the tablet ][Cancel] │  │ [Play now] [Next] [Queue]      │
+
+ same name:                         afterwards:
+│ "Friday" is already on the       │  │ ✓ Imported "Friday"            │
+│ tablet. Replace its songs with   │  │ 48 songs                       │
+│ this playlist's 48, or keep      │  │   12 on this tablet            │
+│ both? Replacing keeps its name   │  │   36 from YouTube              │
+│ and its Keep out of Everything   │  │ Left out: 2 private or deleted │
+│ setting.                         │  │ Play it from the tablet's      │
+│ [ Replace ] [ Keep both ]        │  │ Playlists screen or Source.    │
+│ [ Cancel ]                       │  │ [ Done ]                       │
+```
+
+### How it's built
+
+- **The import steps move out of `AppViewModel`** into one app-wide class (`playlists/Imports`), used by the tablet's dialogs and the phone: read → (pick a playlist) → (Replace / Keep both / Update) → save → summary. The tablet's dialogs keep their look.
+- `PhoneServer`: `POST /api/import/link`, `POST /api/import/file` (the file's bytes and name, up to 5 MB) and `POST /api/import/answer` (the playlist picked, or Replace / Keep both / Update / Cancel), each answering with the next question or the summary; a waiting import is kept for 10 minutes under a token.
+- Phone page: `<input type="file">` behind the button; the questions and the summary show in the card's result area, like a link check; everything from the file or YouTube added as text, never HTML.
+- The tablet's message goes through the app's snackbar.
+
+### As built (2026-12-23, differences from the above)
+
+- **Files up to 20 MB**, the tablet's own limit, not 5 MB.
+- **One import at a time: a second one waits** for the first to finish instead of being told to try again.
+- **Summaries start with the number of songs** for playlist files too, on the tablet as well as the phone.
+- On the phone, the import's question and summary show **under the button that started it**: a file's under *Import a playlist file…*, a link's in the box's result area, and a playlist found from a video link inside the banner.
+- The phone page's file picker allows **any file**: iPhones grey out kinds they don't know, such as .xspf, and the tablet refuses what isn't a playlist.
+
 ## Phase 9 in detail (planned 2026-12-22 and 2026-12-23)
 
 Phase 9 (the song list from GitHub) and the SoulSync import, planned together. Three rounds of questions done 2026-12-22 (CLAUDE.md, Decisions log, "Phase 9 planning, round 1/2/3"); the proposals, the mockups and the step order confirmed 2026-12-23 ("round 4"). Version **0.8.0**, database **11** onwards. **Next: build 9a.**
