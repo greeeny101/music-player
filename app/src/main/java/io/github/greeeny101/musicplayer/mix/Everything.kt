@@ -1,0 +1,78 @@
+package io.github.greeeny101.musicplayer.mix
+
+import io.github.greeeny101.musicplayer.library.SongMatch
+import io.github.greeeny101.musicplayer.model.Playlist
+import io.github.greeeny101.musicplayer.model.Track
+import io.github.greeeny101.musicplayer.playlists.PlaylistRules
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * What "Everything" plays (decided 2026-12-22, phase 9 step 9a):
+ * - the owner's **song list**, each song from its tablet copy, else its YouTube video (or found at its turn), but
+ *   not its whole-video mixes (only by hand) or songs marked "Not on YouTube";
+ * - plus **every other song on the tablet** (the 80s compilation, the old tablet's music…); a tablet song that's
+ *   the same song as one in the list, by artist and title, is that song already, not another one;
+ * - minus the songs of **kept-out playlists** (Christmas, football teams), except between their dates. A song is
+ *   kept out when its id is in such a playlist, or when it's the same song by artist and title, so a song list
+ *   video of a kept-out song stays out even when the playlist has another upload, or the tablet's copy.
+ *
+ * Without a song list it's every song on the tablet, as before phase 9. Hidden songs, skipped genres and the
+ * faders are the mix's business ([MixEngine.weight]).
+ */
+object Everything {
+
+    /** [songs] in Everything; [keptOut]: songs that would be in it but are kept out today. */
+    data class Pool(val songs: List<Track>, val keptOut: Set<String>)
+
+    fun build(
+        library: List<Track>,
+        playlists: List<Playlist>,
+        today: Int,
+        keysOf: (Track) -> List<String> = ::keys,
+    ): Pool {
+        val byId = library.associateBy { it.id }
+        val candidates = LinkedHashMap<String, Track>()
+        val listKeys = HashSet<String>()
+        playlists.firstOrNull { it.isSongList }?.let { list ->
+            for (id in list.trackIds) {
+                if (id in list.byHandOnly || id in list.notOnYouTube) continue
+                val track = list.track(id, byId) ?: continue
+                if (candidates.putIfAbsent(id, track) == null) listKeys += keysOf(track)
+            }
+        }
+        // The tablet's *other* songs: a second copy of a song the list has (the 80s compilation's and the
+        // companion's copy, say) isn't added again, or that song would come up twice as often.
+        for (track in library) {
+            if (track.id in candidates || keysOf(track).any { it in listKeys }) continue
+            candidates[track.id] = track
+        }
+
+        // The song list itself can't be kept out (its menu doesn't offer it).
+        val keptOutLists = playlists.filter { it.keptOut && !it.isSongList && !PlaylistRules.inDates(it.joinFrom, it.joinTo, today) }
+        if (keptOutLists.isEmpty()) return Pool(candidates.values.toList(), emptySet())
+        val outIds = HashSet<String>()
+        val outKeys = HashSet<String>()
+        for (list in keptOutLists) {
+            for (id in list.trackIds) {
+                outIds += id
+                list.track(id, byId)?.let { outKeys += keysOf(it) }
+            }
+        }
+        val out = HashSet<String>()
+        val songs = candidates.values.filter { track ->
+            val keep = track.id !in outIds && keysOf(track).none { it in outKeys }
+            if (!keep) out += track.id
+            keep
+        }
+        return Pool(songs, out)
+    }
+
+    /**
+     * A song's [SongMatch.keys], worked out once per artist and title: tidying names is slow, and Everything is
+     * built again whenever the library or a playlist changes (thousands of songs once the song list is in).
+     */
+    fun keys(track: Track): List<String> =
+        keyCache.getOrPut(track.artist + '\u0001' + track.title) { SongMatch.keys(track.artist, track.title) }
+
+    private val keyCache = ConcurrentHashMap<String, List<String>>()
+}

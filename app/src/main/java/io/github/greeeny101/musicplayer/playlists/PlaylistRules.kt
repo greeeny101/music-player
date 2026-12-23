@@ -1,7 +1,6 @@
 package io.github.greeeny101.musicplayer.playlists
 
 import io.github.greeeny101.musicplayer.data.PlaylistSongEntity
-import io.github.greeeny101.musicplayer.model.Playlist
 import java.time.LocalDate
 
 /** Rules for playlists that don't need Android: kept-out dates and changing a playlist's order. */
@@ -53,13 +52,6 @@ object PlaylistRules {
         if (from == null || to == null) return false
         return if (from <= to) today in from..to else today >= from || today <= to
     }
-
-    /**
-     * Songs kept out of Everything today: those in any kept-out playlist that isn't within its dates, even if
-     * they're in a normal playlist too (decided 2026-12-21).
-     */
-    fun keptOutSongs(playlists: List<Playlist>, today: Int): Set<String> =
-        playlists.filter { it.keptOut && !inDates(it.joinFrom, it.joinTo, today) }.flatMapTo(HashSet()) { it.trackIds }
 
     /**
      * A playlist's saved order after staff reordered the songs they can see. Songs not on the tablet now are

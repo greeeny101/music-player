@@ -272,7 +272,8 @@ class YouTubeController(private val context: Context, private val scope: Corouti
         }
     }
 
-    private fun online(): Boolean {
+    /** The tablet has a working internet connection (Android has checked it reaches the internet). */
+    fun online(): Boolean {
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return true
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)

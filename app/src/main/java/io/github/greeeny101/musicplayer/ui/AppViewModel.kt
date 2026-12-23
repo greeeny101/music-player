@@ -162,6 +162,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val mix: MixSettings get() = qs.mix
     val volume: Float get() = qs.volume
     val songTrimDb: Int get() = qs.trimDb
+
+    /** No internet: the mix plays tablet songs only (shown beside Up Next). */
+    val offline: Boolean get() = qs.offline
+
+    /** Whether there's a song list, so Everything means the song list plus the tablet's other songs. */
+    val hasSongList: Boolean get() = playlists.any { it.isSongList }
+
+    /** How many songs Everything has, for the Source dialog (worked out when it opens). */
+    fun everythingSize(): Int = queue.everythingSize()
     var positionSec by mutableIntStateOf(0)
         private set
 
@@ -931,13 +940,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val query = listOf(song.artist, SongMatch.baseTitle(song.title)).filter { it.isNotBlank() }.joinToString(" ")
             val shown = when (val r = search.search(query, key)) {
-                is YouTubeApi.SearchResult.Found ->
+                is YouTubeApi.SearchResult.Found -> {
+                    queue.internetWorks()
                     asked.copy(results = r.tracks, problem = "YouTube found nothing for \"$query\" that can play here".takeIf { r.tracks.isEmpty() })
+                }
                 is YouTubeApi.SearchResult.Refused -> asked.copy(
                     results = emptyList(),
                     problem = if (r.problem == YouTubeText.KeyProblem.USED_UP) "Today's searches are used up until ${resetTime()}" else r.problem.text,
                 )
-                YouTubeApi.SearchResult.Offline -> asked.copy(results = emptyList(), problem = "No internet, so YouTube can't be searched")
+                YouTubeApi.SearchResult.Offline -> {
+                    queue.noInternet()
+                    asked.copy(results = emptyList(), problem = "No internet, so YouTube can't be searched")
+                }
             }
             if (chooseVideo === asked) chooseVideo = shown
         }
@@ -1219,6 +1233,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         searchJob = viewModelScope.launch {
             when (val r = search.search(query, key)) {
                 is YouTubeApi.SearchResult.Found -> {
+                    queue.internetWorks()
                     youTubeResults = r.tracks
                     if (r.tracks.isEmpty()) message = "YouTube found nothing for \"$query\" that can play here"
                 }
@@ -1226,7 +1241,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     YouTubeText.KeyProblem.USED_UP -> "Today's searches are used up until ${resetTime()}. Pasted links still work"
                     else -> r.problem.text
                 }
-                YouTubeApi.SearchResult.Offline -> message = "No internet, so YouTube can't be searched"
+                YouTubeApi.SearchResult.Offline -> {
+                    queue.noInternet()
+                    message = "No internet, so YouTube can't be searched"
+                }
             }
             searching = false
         }

@@ -1,11 +1,13 @@
 package io.github.greeeny101.musicplayer.playback
 
+import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import io.github.greeeny101.musicplayer.audio.SoundControl
 import io.github.greeeny101.musicplayer.data.Session
+import io.github.greeeny101.musicplayer.mix.Everything
 import io.github.greeeny101.musicplayer.mix.MixEngine
 import io.github.greeeny101.musicplayer.model.MixPreset
 import io.github.greeeny101.musicplayer.model.MixSettings
@@ -22,6 +24,7 @@ import io.github.greeeny101.musicplayer.youtube.YouTubeController
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -90,6 +93,11 @@ class QueueController(
         val eqBands: List<Float> = SoundControl.FLAT,
         /** False until the last session has been put back (the screens show "Loading" until then). */
         val restored: Boolean = false,
+        /**
+         * YouTube failed for lack of internet (step 9a): the mix picks only tablet songs and YouTube requests wait,
+         * until YouTube works again (checked every 5 minutes). Shown beside Up Next.
+         */
+        val offline: Boolean = false,
     )
 
     private val _state = MutableStateFlow(State(mix = firstMix.mix, presetName = firstMix.name))
@@ -112,6 +120,13 @@ class QueueController(
     /** Songs kept out of Everything, as last seen (to notice when that changes). */
     private var keptOut: Set<String> = emptySet()
 
+    /** Everything as last built, and what from: built again when the library, a playlist or the day changes. */
+    private var everythingFrom: Triple<List<Track>, List<Playlist>, Int>? = null
+    private var everythingPool = Everything.Pool(emptyList(), emptySet())
+
+    /** Waits for the internet to come back while [State.offline]. */
+    private var offlineCheck: Job? = null
+
     /**
      * When playlist YouTube songs last started, for the no-repeat rule (tablet songs keep theirs in the database).
      * Only while the app is open.
@@ -128,8 +143,6 @@ class QueueController(
     private val notToday = HashSet<String>()
     private var notTodayDay = ""
 
-    private fun keptOutToday(lists: List<Playlist>) = PlaylistRules.keptOutSongs(lists, PlaylistRules.dayOf(LocalDate.now()))
-
     /** False until the last session has been put back, so it isn't saved over before then. */
     val restored: Boolean get() = _state.value.restored
 
@@ -137,16 +150,16 @@ class QueueController(
         scope.launch {
             val saved = loadSession()
             restore(saved, songs.filterNotNull().first())
-            keptOut = keptOutToday(playlists.value)
+            keptOut = everything().keptOut
             edit { it.copy(restored = true) }
             songs.collect { if (it != null) onLibraryChanged(it) }
         }
         // A playlist being played may have gained or lost songs. Random songs that have just been kept out of
         // Everything leave Up Next (requests stay), and the gaps are filled.
         scope.launch {
-            playlists.collect { lists ->
+            playlists.collect {
                 if (!restored) return@collect
-                val now = keptOutToday(lists)
+                val now = everything().keptOut
                 val added = now - keptOut
                 keptOut = now
                 if (added.isNotEmpty() && _state.value.source == PlaySource.Everything) {
@@ -156,14 +169,42 @@ class QueueController(
             }
         }
         // Tidies every artist name once, in the background, so the first pick from a long playlist doesn't
-        // hold up the screen (MixEngine remembers them).
+        // hold up the screen (MixEngine remembers them); the same for the keys kept-out songs are matched by.
         scope.launch(Dispatchers.Default) {
-            playlists.collect { lists -> lists.forEach { list -> list.videos.values.forEach { MixEngine.artistKey(it.artist) } } }
+            playlists.collect { lists ->
+                lists.forEach { list ->
+                    list.videos.values.forEach {
+                        MixEngine.artistKey(it.artist)
+                        Everything.keys(it)
+                    }
+                }
+            }
         }
         scope.launch(Dispatchers.Default) {
-            songs.filterNotNull().collect { library -> library.forEach { MixEngine.artistKey(it.artist) } }
+            songs.filterNotNull().collect { library ->
+                library.forEach {
+                    MixEngine.artistKey(it.artist)
+                    Everything.keys(it)
+                }
+            }
         }
     }
+
+    /** What Everything plays now (see [Everything]), built again only when something it depends on changed. */
+    private fun everything(): Everything.Pool {
+        val library = songs.value.orEmpty()
+        val lists = playlists.value
+        val today = PlaylistRules.dayOf(LocalDate.now())
+        val from = everythingFrom
+        if (from == null || from.first !== library || from.second !== lists || from.third != today) {
+            everythingPool = Everything.build(library, lists, today)
+            everythingFrom = Triple(library, lists, today)
+        }
+        return everythingPool
+    }
+
+    /** How many songs Everything has (hidden ones aren't counted), for the Source dialog. */
+    fun everythingSize(): Int = everything().songs.count { !it.hidden }
 
     private fun edit(block: (State) -> State) {
         val s = block(_state.value)
@@ -405,16 +446,16 @@ class QueueController(
     // ------------------------------------------------------------------ internals
 
     private fun advance(play: Boolean) {
-        if (play && !youTube.onScreen) letYouTubeWait()
+        if (play && (!youTube.onScreen || _state.value.offline)) letYouTubeWait()
         commitAdvance()
         loadIntoPlayer(0, play)
     }
 
     /**
-     * YouTube can only play while the app is on screen. If it isn't, the next song from the tablet plays
-     * instead and the YouTube songs stay at the top of Up Next, to play once the app is back on screen
-     * (decided 2026-12-21: the music never stops when staff leave the app). With no tablet song in Up Next
-     * (e.g. playing the song list), one is picked from the source, or from everything on the tablet.
+     * YouTube can only play while the app is on screen, and with internet. If it can't, the next song from the
+     * tablet plays instead and the YouTube songs stay at the top of Up Next, to play once it can (decided
+     * 2026-12-21: the music never stops when staff leave the app; 2026-12-22: YouTube requests wait for the
+     * internet). With no tablet song in Up Next, one is picked from the source, or from everything on the tablet.
      */
     private fun letYouTubeWait() {
         val s = _state.value
@@ -429,7 +470,54 @@ class QueueController(
             listOf(QueueItem(nextKey++, tablet, isRequest = false)) + upNext
         }
         edit { it.copy(upNext = reordered) }
-        if (top.isRequest) _messages.tryEmit(Notice("A YouTube request is waiting: it plays when MusicPlayer is on screen"))
+        // Offline, the note beside Up Next says so once, rather than a message at every song.
+        if (top.isRequest && !s.offline) _messages.tryEmit(Notice("A YouTube request is waiting: it plays when MusicPlayer is on screen"))
+    }
+
+    // ------------------------------------------------------------------ no internet (step 9a)
+
+    /**
+     * YouTube failed for lack of internet: until it works again the mix picks only tablet songs (decided
+     * 2026-12-22). Random YouTube songs leave Up Next for tablet ones; requests stay and wait. The internet is
+     * checked every 5 minutes, and a YouTube song that starts (or a search that works) ends it sooner.
+     */
+    fun noInternet() {
+        if (_state.value.offline) return
+        Log.i(TAG, "No internet: tablet songs only until it's back")
+        edit { s -> s.copy(offline = true, upNext = s.upNext.filterNot { !it.isRequest && it.track.isYouTube }) }
+        refill()
+        _messages.tryEmit(Notice("No internet, so songs from the tablet play until it's back"))
+        offlineCheck?.cancel()
+        offlineCheck = scope.launch {
+            do delay(OFFLINE_RETRY_MS) while (!youTube.online())
+            offlineCheck = null
+            internetWorks()
+        }
+    }
+
+    /** YouTube works (again): the mix may pick YouTube songs, and waiting requests can play. */
+    fun internetWorks() {
+        offlineCheck?.cancel()
+        offlineCheck = null
+        if (!_state.value.offline) return
+        Log.i(TAG, "The internet is back")
+        edit { it.copy(offline = false) }
+    }
+
+    /**
+     * The song playing is a YouTube song that can't play (or be found) for lack of internet. A request goes back
+     * to the top of Up Next to wait; a random one just makes way; a tablet song plays meanwhile. With no tablet
+     * song to play at all, the request stays where it is, paused, rather than failing again and again.
+     */
+    private fun waitForInternet(failed: QueueItem) {
+        noInternet()
+        val s = _state.value
+        if (s.upNext.none { !it.track.isYouTube } && tabletSongInstead(s) == null) {
+            edit { it.copy(playing = false) }
+            return
+        }
+        if (failed.isRequest) edit { it.copy(upNext = listOf(failed.copy(key = nextKey++)) + it.upNext) }
+        advance(play = s.playing)
     }
 
     /** A random tablet song to play while YouTube can't, following the mix as far as possible. */
@@ -583,6 +671,7 @@ class QueueController(
     private val youTubeListener = object : YouTubeController.Listener {
         override fun onVideoStarted(key: Long) {
             val current = _state.value.current?.takeIf { it.key == key } ?: return
+            internetWorks()
             if (current.key == lastStartedKey) return
             lastStartedKey = current.key
             errorsInARow = 0
@@ -601,6 +690,10 @@ class QueueController(
         /** Staff see why, with "Open in YouTube"; after a few seconds the next song plays (decided 2026-12-20). */
         override fun onVideoFailed(key: Long, problem: YouTubeController.Problem) {
             val failed = _state.value.current?.takeIf { it.key == key } ?: return
+            if (problem == YouTubeController.Problem.NO_INTERNET) {
+                waitForInternet(failed)
+                return
+            }
             // A video of an imported YouTube playlist that has gone since (step 6d): its songs become songs to
             // find, so another upload is looked for at their next turn.
             val videoId = failed.track.video?.id
@@ -635,6 +728,8 @@ class QueueController(
      */
     private fun findAhead(s: State) {
         val f = finder ?: return
+        if (s.offline) return // looked for once the internet is back
+
         val items = listOfNotNull(s.current) + s.upNext.take(FIND_AHEAD)
         for (item in items) {
             val track = item.track
@@ -654,7 +749,14 @@ class QueueController(
     private fun onFindOutcome(track: Track, outcome: SongFinder.Outcome) {
         val s = _state.value
         val wasCurrent = s.current?.track?.id == track.id
+        if (outcome is SongFinder.Outcome.NotNow && outcome.offline) {
+            // Not "not today": it's looked for again once the internet is back.
+            val current = s.current
+            if (wasCurrent && current != null) waitForInternet(current) else noInternet()
+            return
+        }
         if (outcome is SongFinder.Outcome.Found) {
+            internetWorks()
             refreshNotToday()
             notToday += track.id
             fun swap(item: QueueItem) = if (item.track.id == track.id) item.copy(track = outcome.track) else item
@@ -830,29 +932,32 @@ class QueueController(
     }
 
     private fun pool(source: PlaySource): List<Track> {
-        val library = songs.value.orEmpty()
         val base = when (source) {
-            PlaySource.Everything -> {
-                // Christmas, football teams…: only when chosen, requested, or within their dates (decided 2026-12-21).
-                val out = keptOutToday(playlists.value)
-                if (out.isEmpty()) library else library.filter { it.id !in out }
-            }
+            // The song list plus the tablet's other songs, minus kept-out playlists' songs (phase 9).
+            PlaySource.Everything -> everything().songs
             is PlaySource.FromPlaylists -> {
                 // Songs not on the tablet play from YouTube (step 6b); long mixes only when played by hand.
-                val byId = library.associateBy { it.id }
+                val byId = songs.value.orEmpty().associateBy { it.id }
                 source.playlistIds
                     .mapNotNull { id -> playlists.value.find { it.id == id } }
                     .flatMap { list ->
                         list.trackIds.filterNot { it in list.byHandOnly || it in list.notOnYouTube }.mapNotNull { list.track(it, byId) }
                     }
                     .distinctBy { it.id }
-                    .map { track -> youTubePlayedAt[track.id]?.let { track.copy(lastPlayedAt = it) } ?: track }
             }
+        }.let { list ->
+            if (youTubePlayedAt.isEmpty()) list else list.map { track -> youTubePlayedAt[track.id]?.let { track.copy(lastPlayedAt = it) } ?: track }
         }
         // Songs to find only while searches for them are left today (decided 2026-12-21: 20 a day, 60 after an import).
         val canFind = finder?.canFind() == true
+        val offline = _state.value.offline
         refreshNotToday()
-        return base.filter { (it.isYouTube || it.uri != null) && (!it.toFind || (canFind && it.id !in notToday)) }
+        val playable = base.filter {
+            (it.isYouTube || it.uri != null) && (!it.toFind || (canFind && it.id !in notToday)) && !(offline && it.isYouTube)
+        }
+        // With no internet, playlists with no tablet songs would leave Up Next empty: Everything's tablet songs play.
+        if (offline && playable.isEmpty() && source != PlaySource.Everything) return pool(PlaySource.Everything)
+        return playable
     }
 
     companion object {
@@ -864,6 +969,8 @@ class QueueController(
         private const val HOUR_MS = 3_600_000L
         private const val MAX_ERRORS_IN_A_ROW = 5
         private const val SKIP_FAILED_VIDEO_MS = 5_000L
+        private const val OFFLINE_RETRY_MS = 5 * 60_000L
+        private const val TAG = "QueueController"
         const val MIN_TRIM_DB = -12
         const val MAX_TRIM_DB = 6
     }

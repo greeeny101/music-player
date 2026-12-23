@@ -39,8 +39,10 @@ Set the sliders how you like them, then tap the **💾 save icon** beside the mi
 
 ### Play from everything, or from playlists
 **Source** (top of the right-hand side) chooses where the music comes from:
-- **Everything**: all the songs on the tablet.
+- **Everything**: the song list (each song from the tablet if it's there, otherwise from YouTube), plus every other song on the tablet. Songs in playlists kept out of Everything (Christmas, football) stay out. Before the song list is imported, it's all the songs on the tablet.
 - **Playlists**: tick one or more playlists.
+
+If the internet goes down, **"⚠ No internet: tablet songs only"** shows under **UP NEXT**: the music carries on with songs from the tablet, and YouTube requests wait at the top of Up Next. The tablet checks every 5 minutes and goes back to normal by itself.
 
 ### Up Next
 The right-hand side shows the next songs.

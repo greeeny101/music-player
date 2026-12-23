@@ -1,7 +1,6 @@
 package io.github.greeeny101.musicplayer.playlists
 
 import io.github.greeeny101.musicplayer.data.PlaylistSongEntity
-import io.github.greeeny101.musicplayer.model.Playlist
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -88,23 +87,6 @@ class PlaylistRulesTest {
     fun `no dates means never`() {
         assertFalse(PlaylistRules.inDates(null, null, 1225))
         assertFalse(PlaylistRules.inDates(1201, null, 1225))
-    }
-
-    @Test
-    fun `kept out songs stay out even when also in a normal playlist`() {
-        val lists = listOf(
-            Playlist("1", "Christmas", listOf("a", "b"), keptOut = true, joinFrom = 1201, joinTo = 1231),
-            Playlist("2", "City", listOf("c"), keptOut = true),
-            Playlist("3", "Friday", listOf("b", "d")),
-        )
-        assertEquals(setOf("a", "b", "c"), PlaylistRules.keptOutSongs(lists, 701))
-        // In December Christmas joins Everything; the football songs stay out all year.
-        assertEquals(setOf("c"), PlaylistRules.keptOutSongs(lists, 1210))
-    }
-
-    @Test
-    fun `nothing kept out when no playlist is`() {
-        assertEquals(emptySet<String>(), PlaylistRules.keptOutSongs(listOf(Playlist("1", "A", listOf("a"))), 101))
     }
 
     @Test

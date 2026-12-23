@@ -29,7 +29,7 @@ class SongFinder(
         data object NotOnYouTube : Outcome
 
         /** Can't search now (none left today, no key, no internet…): try another time. [why] is for staff. */
-        data class NotNow(val why: String) : Outcome
+        data class NotNow(val why: String, val offline: Boolean = false) : Outcome
     }
 
     /** Whether the mix may pick songs still to find: there's a key, and finds left today. */
@@ -63,7 +63,7 @@ class SongFinder(
                 }
             }
             is YouTubeApi.SearchResult.Refused -> Outcome.NotNow(result.problem.text.replaceFirstChar { it.lowercase() })
-            YouTubeApi.SearchResult.Offline -> Outcome.NotNow("no internet")
+            YouTubeApi.SearchResult.Offline -> Outcome.NotNow("no internet", offline = true)
         }
     }
 

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -627,6 +628,26 @@ private fun UpNextPanel(vm: AppViewModel, modifier: Modifier) {
                 Text("Reshuffle")
             }
         }
+        // No internet: the mix sticks to tablet songs and YouTube requests wait (decided 2026-12-23). On its own
+        // line, since beside the heading it didn't fit at the tablet's text size.
+        if (vm.offline) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
+                Icon(
+                    Icons.Filled.WarningAmber,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "No internet: tablet songs only",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         if (vm.upNext.isEmpty()) {
             Text(
                 when {
@@ -719,9 +740,12 @@ private fun SourceDialog(vm: AppViewModel, onDismiss: () -> Unit) {
         placement = DialogPlacement.Left,
     ) {
         Column {
+            val everythingSize = remember { vm.everythingSize() }
             SourceRow(
                 name = "Everything",
-                count = vm.library.count { !it.hidden },
+                // Phase 9: Everything is the song list (tablet copy, else YouTube) plus the tablet's other songs.
+                note = if (vm.hasSongList) "The song list, plus the tablet's other songs" else null,
+                count = everythingSize,
                 selected = vm.shownSource == PlaySource.Everything,
                 isCheckbox = false,
                 onClick = {
@@ -754,7 +778,14 @@ private fun SourceDialog(vm: AppViewModel, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun SourceRow(name: String, count: Int, selected: Boolean, isCheckbox: Boolean, onClick: () -> Unit) {
+private fun SourceRow(
+    name: String,
+    count: Int,
+    selected: Boolean,
+    isCheckbox: Boolean,
+    onClick: () -> Unit,
+    note: String? = null,
+) {
     val rowModifier = if (isCheckbox) {
         Modifier.toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() })
     } else {
@@ -772,13 +803,22 @@ private fun SourceRow(name: String, count: Int, selected: Boolean, isCheckbox: B
         Box(Modifier.padding(horizontal = 12.dp)) {
             if (isCheckbox) Checkbox(checked = selected, onCheckedChange = null) else RadioButton(selected = selected, onClick = null)
         }
-        Text(
-            name,
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                name,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (note != null) {
+                Text(
+                    note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                )
+            }
+        }
         Text(
             if (count == 1) "1 song" else "$count songs",
             style = MaterialTheme.typography.bodyMedium,
