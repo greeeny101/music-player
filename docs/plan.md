@@ -457,9 +457,9 @@ Builds on "Phase 6 in detail" above (tablet copy, Public and Unlisted only, the 
 - **The daily check** counts as removed only songs the tablet's copy still has, so a video left out at import, or taken out on the tablet, never shows as a change.
 - **Song lengths** aren't saved for imported videos (the Time column shows "—" until it plays), as with the song list's videos.
 
-## Phase 9 in detail (planning started 2026-12-22, not finished)
+## Phase 9 in detail (planned 2026-12-22 and 2026-12-23)
 
-Phase 9 (the song list from GitHub) and the SoulSync import, planned together. Three rounds of questions done 2026-12-22 (CLAUDE.md, Decisions log, "Phase 9 planning, round 1/2/3"). **Still to do with the owner:** confirm the proposals marked *(proposed)* below, show the mockups, then the step order. Version **0.8.0**, database **11** onwards.
+Phase 9 (the song list from GitHub) and the SoulSync import, planned together. Three rounds of questions done 2026-12-22 (CLAUDE.md, Decisions log, "Phase 9 planning, round 1/2/3"); the proposals, the mockups and the step order confirmed 2026-12-23 ("round 4"). Version **0.8.0**, database **11** onwards. **Next: build 9a.**
 
 ### The companion app, and what's already decided there
 
@@ -477,30 +477,42 @@ The playlist combiner (`~/youtube-playlist-combiner`) is now also a **companion 
 6. **With no internet, the mix picks only tablet songs**; YouTube requests already in Up Next wait.
 7. **The inbox is part of phase 9.** **Every playlist is sent** to the companion, kept-out ones too. The companion **adds their songs to the song list** (looked up, downloaded by SoulSync, copied to the tablet); the tablet keeps kept-out songs out of Everything itself. Songs not found yet are still searched at their turn, as now. An opened playlist shows **"Sent to the song list 22 Dec · 30 of 40 songs now in it"**, worked out from the newest list.
 
-### Proposed, to confirm with the owner
+### Confirmed 2026-12-23 (owner, round 4)
 
-- *(proposed)* **"Every playlist"** means imported (file and YouTube), folder and hand-made playlists, not the Song list itself. A playlist is sent again after it changes (Replace, Update from YouTube, songs added or removed), at most once a day.
-- *(proposed)* **Deleting a playlist on the tablet doesn't remove its songs** from the song list (the companion's rule: removed songs' copies stay).
-- *(proposed)* The **key file** is `Android/data/io.github.greeeny101.musicplayer/files/companion.json`, holding `{"repo": "owner/name", "branch": "main", "token": "…"}`. adb can write there (checked on the virtual tablet, Android 15, 2026-12-22); **still to check that the app can read a file adb created**. The app reads it at start, keeps the key in its own storage, and deletes the file. Settings › Song list shows "Connected to <repo>", the last check, and **Forget key** (PIN). The key: a GitHub fine-grained token for that one repo, Contents read and write (write for the inbox), one year.
-- *(proposed)* **Without the key** (or before it's set up), everything works as now, with the song list imported by hand.
-- *(proposed)* **Offline** means the last YouTube load or search failed with no connection; the mix tries YouTube again after 5 minutes.
+8. **"Every playlist"** means imported (file and YouTube), folder and hand-made playlists, not the Song list itself. **A playlist is sent again after it changes** (Replace, Update from YouTube, songs added or removed), **at most once a day**: at the daily check, so a run of edits is one send.
+9. **Deleting a playlist on the tablet doesn't remove its songs** from the song list (the companion's rule: removed songs' copies stay).
+10. **A note above Up Next while offline:** "⚠ No internet: tablet songs only" beside the Up Next heading, gone when YouTube works again.
+11. **Step order 9a → 9b → 9c → 9d** (below). Before 9a goes on the bar tablet, the owner runs `tablet_sync.py` so the song list's songs have tablet copies; until then about 9 in 10 of the new Everything's songs would play from YouTube.
 
-### The contract with the companion (proposed; the companion documents its side in its `HANDOFF.md`)
+Stated as defaults on 2026-12-23, no objection from the owner:
+
+- The **key file** is `Android/data/io.github.greeeny101.musicplayer/files/companion.json`, holding `{"repo": "owner/name", "branch": "main", "token": "…"}`. adb can write there (checked on the virtual tablet, Android 15, 2026-12-22); **still to check that the app can read a file adb created** (early in 9c). The app reads it at start, keeps the key in its own storage, and deletes the file. Settings › Song list shows "Connected", the last update and song count, the key's expiry, **Check now** and **Forget key** (PIN). The key: a GitHub fine-grained token for that one repo, Contents read and write (write for the inbox), one year.
+- **Without the key** (or before it's set up), everything works as now, with the song list imported by hand.
+- **Offline** means the last YouTube load or search failed with no connection; the mix tries YouTube again after 5 minutes.
+- **An automatic song list update doesn't reshuffle Up Next**: new songs come up in later picks.
+- **Details** (in the Fix song info note) lists the songs added and removed, and each year or genre changed (song, old → new).
+
+### The contract with the companion (the companion documents its side in its `HANDOFF.md`)
+
+This replaces the companion plan's earlier sketch (`inbox/<date>-<name>.json`, one file per import): one file per playlist, replaced on each send, so the companion always sees each playlist's latest songs.
 
 - **Song list:** `song-list.json` at the top of the private repo, branch `main`. The current shape, plus top-level `version` (a number that goes up with each publish) and `generated_at`, and `id` on each song (as in the companion's phase 2). The tablet fetches it with `GET /repos/{repo}/contents/song-list.json` (raw), sending the last `ETag`, so an unchanged list costs a "304 Not Modified" and nothing more.
 - **Song id in tablet copies:** an ID3v2 `TXXX` frame named **`MUSICPLAYER_SONG_ID`** holding the song's `id`. Android's media list doesn't give TXXX frames, so the app reads them itself (like `library/FileTags`): only for MP3s, once per file while its size and date stay the same, saved on the song (a database change).
 - **Inbox:** the tablet writes `inbox/<tablet name>/<playlist id>.json` with the Contents API (one file per playlist, replaced on each send): the playlist's name, kind (file, YouTube, folder, hand-made), YouTube playlist id if any, whether it's kept out (and its dates), and per song the artist, title, year, video id and start/end if known, and the song-list `id` if it has one. The companion reads the folder, adds the songs, and leaves the files in place.
 
-### Steps (proposed order: each can be tried on the virtual tablet)
+### Steps (order agreed 2026-12-23: each can be tried on the virtual tablet)
 
-- **9a. Everything = the song list** (no companion needed): the new Everything, offline → tablet songs only, the Source menu's wording. Changes `QueueController`/`MixEngine`'s pool and `letYouTubeWait`; a saved session with Everything carries on as the new Everything.
+- **9a. Everything = the song list** (no companion needed): the new Everything, offline → tablet songs only with the note above Up Next, the Source menu's wording. Changes `QueueController`/`MixEngine`'s pool and `letYouTubeWait`; a saved session with Everything carries on as the new Everything.
 - **9b. Exact matching by song id:** reading `TXXX:MUSICPLAYER_SONG_ID`, matching on it first (database 11). Tested with made-up MP3s; real copies once the companion writes the frame.
 - **9c. Song list from GitHub:** the key file, the daily check with ETag, the import and the note, the expiry warning, Check now and Forget key. Needs the companion's phase 5, or a private test repo the owner makes.
 - **9d. The inbox:** sending playlists, and the "Sent to the song list" line. Needs the companion's phase 6.
 
-### Mockups (to show the owner)
+### Mockups (shown to the owner 2026-12-23)
 
 ```
+NOW PLAYING › UP NEXT, while offline
+  UP NEXT    ⚠ No internet: tablet songs only
+
 LIBRARY › FIX SONG INFO
 ┌──────────────────────────────────────────────────────┐
 │ ← Library   Fix song info          [Import song info] │
@@ -510,7 +522,7 @@ LIBRARY › FIX SONG INFO
 └──────────────────────────────────────────────────────┘
 
 SETTINGS › SONG LIST
-  From GitHub: connected to <repo> · updated today 14:02 (2,431 songs)
+  From GitHub: connected · updated today 14:02 (3,760 songs)
   Key expires 3 Dec 2027                  [Check now]  [Forget key 🔒]
 
 PLAYLISTS › Party Night (opened)
@@ -520,7 +532,7 @@ PLAYLISTS › Party Night (opened)
 └──────────────────────────────────────────────────────┘
 
 NOW PLAYING › SOURCE
-  ● Everything   the song list and the tablet's other songs
+  ● Everything   the song list, plus the tablet's other songs
   ○ 80s compilation   ○ Party Night   ○ Christmas (kept out)  …
 ```
 
