@@ -6,16 +6,17 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
+/** The installed app's version, e.g. "0.8.3-beta" (versionName in app/build.gradle.kts). */
+fun appVersion(context: Context): String? =
+    runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
+
 /**
  * The app's few internet requests (the online year lookup, cover pictures and YouTube). Every request names the app
  * and the owner's GitHub page, as MusicBrainz asks; nothing else about the owner is sent (decided 2026-12-18).
  */
 class Http(context: Context) {
 
-    val userAgent: String = run {
-        val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
-        "MusicPlayer/${version ?: "0"} (https://github.com/greeeny101)"
-    }
+    val userAgent: String = "MusicPlayer/${appVersion(context) ?: "0"} (https://github.com/greeeny101)"
 
     /** A refusal. [body] is the server's explanation (e.g. Google's error reason), at most a few KB. */
     class HttpError(val code: Int, val body: String = "") : IOException("HTTP $code")

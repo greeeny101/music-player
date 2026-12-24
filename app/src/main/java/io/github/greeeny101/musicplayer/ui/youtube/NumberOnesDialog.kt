@@ -29,8 +29,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.greeeny101.musicplayer.charts.Chart
 import io.github.greeeny101.musicplayer.charts.NumberOneSongs
-import io.github.greeeny101.musicplayer.charts.NumberOnes
 import io.github.greeeny101.musicplayer.playback.RequestAction
 import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.NumberOneNote
@@ -43,7 +43,8 @@ import java.util.Locale
 
 /**
  * "Number one on a date" (step 5d, decided 2026-12-20): the UK number one in a date's chart week, with the
- * ones just before and after, each ready to play (the tablet's copy, else YouTube).
+ * ones just before and after if Settings says so, each ready to play (the tablet's copy, else YouTube). Before the
+ * UK chart began it's a best guess, the US number one, and says so.
  */
 @Composable
 fun NumberOnesDialog(vm: AppViewModel) {
@@ -126,27 +127,28 @@ private object SlashedDate : VisualTransformation {
 @Composable
 private fun Results(vm: AppViewModel) {
     val lookup = vm.numberOneLookup ?: return
-    when (lookup.status) {
-        NumberOneSongs.Status.FOUND -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val thatIndex = lookup.rows.indexOfFirst { it.thatWeek }
-            lookup.rows.forEachIndexed { i, row ->
-                val label = when {
-                    i < thatIndex -> "THE ONE BEFORE"
-                    i > thatIndex -> "THE ONE AFTER"
-                    else -> "NUMBER ONE THAT WEEK"
-                }
-                NumberOneRow(
-                    row,
-                    label,
-                    note = vm.numberOneNote?.takeIf { it.week == row.number.weekEnding },
-                    busy = vm.numberOneBusy == row.number.weekEnding,
-                    enabled = vm.numberOneBusy == null,
-                ) { vm.playNumberOne(row, it) }
+    if (lookup.rows.isEmpty()) {
+        Text(lookup.text.orEmpty(), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        lookup.text?.let { Text(it, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 4.dp)) }
+        val thatIndex = lookup.rows.indexOfFirst { it.thatWeek }
+        lookup.rows.forEachIndexed { i, row ->
+            val label = when {
+                i < thatIndex -> "THE ONE BEFORE"
+                i > thatIndex -> "THE ONE AFTER"
+                lookup.status == NumberOneSongs.Status.US -> "US NUMBER ONE · ${lookup.date.format(monthFormat).uppercase(Locale.UK)}"
+                else -> "NUMBER ONE THAT WEEK"
             }
+            NumberOneRow(
+                row,
+                label,
+                note = vm.numberOneNote?.takeIf { it.week == row.number.weekEnding },
+                busy = vm.numberOneBusy == row.number.weekEnding,
+                enabled = vm.numberOneBusy == null,
+            ) { vm.playNumberOne(row, it) }
         }
-        NumberOneSongs.Status.BEFORE_CHARTS -> Problem("The UK singles chart started on ${longDate(NumberOnes.FIRST_CHART)}.")
-        NumberOneSongs.Status.IN_FUTURE -> Problem("That date hasn't happened yet.")
-        NumberOneSongs.Status.NO_LIST -> Problem("The list of number ones hasn't loaded yet. Try again in a moment.")
     }
 }
 
@@ -197,7 +199,10 @@ private fun NumberOneRow(
                 Text(n.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(n.artist, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "${weeks(n.weeks)} at number one, from the chart of ${longDate(n.weekEnding)}",
+                    when (row.chart) {
+                        Chart.UK -> "${weeks(n.weeks)} at number one, from the chart of ${longDate(n.weekEnding)}"
+                        Chart.US -> "${weeks(n.weeks)} at number one, from the week to ${longDate(n.weekEnding)}"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                     maxLines = 1,
@@ -225,14 +230,10 @@ private fun NumberOneRow(
     }
 }
 
-@Composable
-private fun Problem(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
-}
-
 private fun weeks(n: Int) = if (n == 1) "1 week" else "$n weeks"
 
 private val dateFormat = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.UK)
+private val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.UK)
 
 // Strict, so 31/02 isn't quietly read as 28 or 29 February.
 private val digitsFormat = DateTimeFormatter.ofPattern("ddMMuuuu", Locale.UK).withResolverStyle(ResolverStyle.STRICT)

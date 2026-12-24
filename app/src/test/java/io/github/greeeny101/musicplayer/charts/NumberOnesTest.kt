@@ -3,6 +3,7 @@ package io.github.greeeny101.musicplayer.charts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.io.File
 import java.time.LocalDate
 
 class NumberOnesTest {
@@ -76,8 +77,59 @@ class NumberOnesTest {
     }
 
     @Test
-    fun nothingBeforeTheFirstChart() {
+    fun nothingBeforeTheListStarts() {
         assertNull(NumberOnes.around(list, date("1950-06-01")))
+    }
+
+    @Test
+    fun usesTheUsChartUntilTheUkOneBegan() {
+        assertEquals(Chart.UK, NumberOnes.chartFor(date("1952-11-14")))
+        assertEquals(Chart.US, NumberOnes.chartFor(date("1952-11-13")))
+        assertEquals(Chart.US, NumberOnes.chartFor(date("1940-07-20")))
+        assertNull(NumberOnes.chartFor(date("1940-07-19")))
+    }
+
+    private fun builtIn(name: String) = NumberOnes.fromText(File("src/main/assets/charts/$name").readText())
+
+    @Test
+    fun knowsTheUsNumberOnes() {
+        val us = builtIn("us_number_ones.txt")
+        fun on(day: String) = NumberOnes.around(us, date(day))!!.that.let { "${it.artist} - ${it.title}" }
+        assertEquals("Tommy Dorsey and His Orchestra with Frank Sinatra - I'll Never Smile Again", on("1940-07-20"))
+        assertEquals("Glenn Miller and His Orchestra with Tex Beneke - Chattanooga Choo Choo", on("1941-12-06"))
+        // The magazine of 20 December 1941 reported this week.
+        assertEquals("Glenn Miller and His Orchestra with Ray Eberle - Elmer's Tune", on("1941-12-07"))
+        assertEquals("Bing Crosby - White Christmas", on("1942-12-25"))
+        assertEquals("Les Brown and His Orchestra with Doris Day - My Dreams Are Getting Better All the Time", on("1945-05-08"))
+        assertEquals("Vera Lynn - Auf Wiederseh'n, Sweetheart", on("1952-08-01"))
+        // The last day before the UK chart.
+        assertEquals("Johnny Standley - It's in the Book (Parts 1 & 2)", on("1952-11-13"))
+        assertEquals(11, us.first { it.title == "White Christmas" }.weeks)
+        assertEquals(13, us.first { it.title == "Goodnight Irene" }.weeks)
+    }
+
+    @Test
+    fun theUsListHasNoGaps() {
+        val us = builtIn("us_number_ones.txt")
+        assertEquals(NumberOnes.FIRST_US_CHART, us.first().weekEnding)
+        us.zipWithNext { a, b -> assertEquals(b.title, a.weekEnding.plusWeeks(a.weeks.toLong()), b.weekEnding) }
+        // A number one is asked for by its week, so no week may be in both lists.
+        val uk = builtIn("uk_number_ones.txt")
+        assertEquals(emptySet<LocalDate>(), us.map { it.weekEnding }.toSet() intersect uk.map { it.weekEnding }.toSet())
+    }
+
+    @Test
+    fun saysWhatIsShownBeforeTheUkChart() {
+        fun text(day: String, status: NumberOneSongs.Status) = NumberOneSongs.Lookup(date(day), status).text
+        assertNull(text("1984-02-01", NumberOneSongs.Status.UK))
+        assertEquals(
+            "No UK chart yet (it began on 14 Nov 1952). Best guess, the US number one that week:",
+            text("1948-03-03", NumberOneSongs.Status.US),
+        )
+        assertEquals(
+            "There were no charts that early. The first number one here is from 20 Jul 1940, in the US.",
+            text("1936-05-09", NumberOneSongs.Status.BEFORE_CHARTS),
+        )
     }
 
     @Test

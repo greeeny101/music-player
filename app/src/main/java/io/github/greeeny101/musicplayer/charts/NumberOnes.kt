@@ -3,13 +3,16 @@ package io.github.greeeny101.musicplayer.charts
 import java.time.LocalDate
 
 /**
- * One UK number one: the date of the first chart it topped (the "week ending" date Wikipedia gives),
- * how many weeks it stayed there, and who and what it was.
+ * One number one: the date of the first chart it topped (the "week ending" date), how many weeks it stayed
+ * there, and who and what it was.
  */
 data class NumberOne(val weekEnding: LocalDate, val weeks: Int, val artist: String, val title: String)
 
+/** Whose number ones: the UK's, or for the years before it had a chart, the US's ([UsNumberOnes]). */
+enum class Chart { UK, US }
+
 /**
- * The list of UK number ones (step 5d, decided 2026-12-20): finding the one for a date, and keeping the
+ * The lists of number ones (step 5d, decided 2026-12-20): finding the one for a date, and keeping the
  * list as text. Wikipedia's lists date charts on different weekdays in different decades, so a date near
  * the end of a chart week can be a day or two out; that's why the weeks either side are shown too.
  */
@@ -18,12 +21,21 @@ object NumberOnes {
     /** The first UK singles chart. */
     val FIRST_CHART: LocalDate = LocalDate.of(1952, 11, 14)
 
+    /** The end of the first week in Billboard's chart of the best-selling records in the US. */
+    val FIRST_US_CHART: LocalDate = LocalDate.of(1940, 7, 20)
+
+    /** The chart to look [date] up in; null before there was one (decided 2026-12-23). */
+    fun chartFor(date: LocalDate): Chart? = when {
+        !date.isBefore(FIRST_CHART) -> Chart.UK
+        !date.isBefore(FIRST_US_CHART) -> Chart.US
+        else -> null
+    }
+
     /** The number one in the chart week a date falls in, with the ones just before and after. */
     data class Around(val date: LocalDate, val before: NumberOne?, val that: NumberOne, val after: NumberOne?)
 
-    /** Null if [date] is before the first chart (or the list is empty). */
+    /** Null if [date] is before the list starts. */
     fun around(list: List<NumberOne>, date: LocalDate): Around? {
-        if (date.isBefore(FIRST_CHART)) return null
         // A chart week ends within 6 days of any date in it; the number one then is the latest to reach the top by its end.
         val weekEnd = date.plusDays(6)
         val i = list.indexOfLast { !it.weekEnding.isAfter(weekEnd) }

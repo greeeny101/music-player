@@ -86,7 +86,7 @@ Go to **YouTube**, type the song name and tap **Search**, or paste a YouTube lin
 ![YouTube: search, paste a link, or replay a recent request](docs/images/youtube.png)
 
 ### Number one on a date
-Someone's birthday? On the **YouTube** screen, tap **Number 1s** and type a date. It shows the UK number one that week. To see the weeks either side as well, turn on **Settings › Number one on a date › Also show the weeks either side** (on the tablet and the phone page).
+Someone's birthday? On the **YouTube** screen, tap **Number 1s** and type a date. It shows the UK number one that week. The UK chart began in November 1952, so for an earlier date it says so and offers its best guess: the **US number one** that week, back to July 1940. There's nothing for dates before that. To see the weeks either side as well, turn on **Settings › Number one on a date › Also show the weeks either side** (on the tablet and the phone page).
 
 ---
 

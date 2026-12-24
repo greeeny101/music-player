@@ -52,6 +52,7 @@
   .group { margin: 14px 0 0; }
   .item .title { font-size: 17px; }
   .done { color: var(--teal); font-weight: 600; }
+  .guess { margin: 12px 0; }
   .no1 { padding: 12px 0; border-top: 1px solid var(--line); }
   .no1.that { background: var(--card2); border: none; border-radius: 12px; padding: 12px; margin: 8px -4px; }
   .no1 .label { margin-bottom: 2px; }
@@ -195,7 +196,7 @@
   <section class="card">
     <div class="label">NUMBER ONE ON A DATE</div>
     <div class="row" style="margin-top:0">
-      <input id="date" type="date" min="1952-11-14" aria-label="Date">
+      <input id="date" type="date" min="1900-01-01" aria-label="Date">
       <button id="findNo1" class="primary" style="flex:0 0 auto">Find</button>
     </div>
     <div class="hint">The UK number one that week: for a birthday, an anniversary…</div>
@@ -910,6 +911,9 @@ function longDate(iso) {
   return new Date(y, m - 1, d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 }
 
+/** "MARCH 1948" */
+const monthOf = (iso) => longDate(iso).split(" ").slice(1).join(" ").toUpperCase();
+
 function todayIso() {
   const t = new Date();
   return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0");
@@ -930,29 +934,33 @@ async function findNumberOnes() {
   try {
     const { data } = await api("/api/numberones?date=" + encodeURIComponent(date));
     banner("");
-    if (data.status === "before_charts") {
-      box.replaceChildren(el("div", { class: "problem" }, "The UK singles chart started on " + longDate(data.firstChart) + "."));
-    } else if (data.status === "in_future") {
-      box.replaceChildren(el("div", { class: "problem" }, "That date hasn't happened yet."));
-    } else if (data.status !== "found") {
-      box.replaceChildren(el("div", { class: "problem" }, "The tablet hasn't got the list of number ones yet. Try again later."));
-    } else {
-      const thatIndex = data.rows.findIndex((r) => r.thatWeek);
-      box.replaceChildren(...data.rows.map((r, i) => numberOneRow(r, i < thatIndex ? "THE ONE BEFORE" : i > thatIndex ? "THE ONE AFTER" : "NUMBER ONE ON " + longDate(date).toUpperCase())));
+    if (!data.rows.length) {
+      box.replaceChildren(el("div", { class: "problem" }, data.text));
+      return;
     }
+    // Before the UK chart began it's a best guess, the US number one, and the tablet's text says so.
+    const us = data.status === "us";
+    const thatIndex = data.rows.findIndex((r) => r.thatWeek);
+    const label = (i) => i < thatIndex ? "THE ONE BEFORE"
+      : i > thatIndex ? "THE ONE AFTER"
+      : us ? "US NUMBER ONE \u00b7 " + monthOf(date) : "NUMBER ONE ON " + longDate(date).toUpperCase();
+    box.replaceChildren(
+      ...(data.text ? [el("div", { class: "guess" }, data.text)] : []),
+      ...data.rows.map((r, i) => numberOneRow(r, label(i), us)));
   } catch (e) {
     box.replaceChildren();
     failed(e);
   }
 }
 
-function numberOneRow(r, label) {
+function numberOneRow(r, label, us) {
   const weeks = r.weeks === 1 ? "1 week" : r.weeks + " weeks";
   const parts = [
     el("div", { class: "label" }, label),
     el("div", { class: "title" }, r.title),
     el("div", { class: "sub" }, r.artist),
-    el("div", { class: "hint", style: "margin-top:2px" }, "Number one for " + weeks + ", from the chart of " + longDate(r.week)),
+    el("div", { class: "hint", style: "margin-top:2px" },
+      "Number one for " + weeks + (us ? ", from the week to " : ", from the chart of ") + longDate(r.week)),
   ];
   if (r.source === "none") {
     parts.push(el("div", { class: "problem" }, r.why));

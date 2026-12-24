@@ -3,7 +3,6 @@ package io.github.greeeny101.musicplayer.remote
 import android.content.Context
 import android.util.Log
 import io.github.greeeny101.musicplayer.charts.NumberOneSongs
-import io.github.greeeny101.musicplayer.charts.NumberOnes
 import io.github.greeeny101.musicplayer.model.QueueItem
 import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.playback.RequestAction
@@ -369,7 +368,7 @@ class PhoneServer(
         return JSONObject()
             .put("status", l.status.name.lowercase())
             .put("date", l.date.toString())
-            .put("firstChart", NumberOnes.FIRST_CHART.toString())
+            .put("text", l.text ?: JSONObject.NULL)
             .put("rows", JSONArray(rows))
     }
 

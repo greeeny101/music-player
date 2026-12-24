@@ -20,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -28,6 +29,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.greeeny101.musicplayer.audio.LoudnessScanner
+import io.github.greeeny101.musicplayer.data.appVersion
 import io.github.greeeny101.musicplayer.model.formatDb
 import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.pin.PinDialog
@@ -144,15 +146,17 @@ fun SettingsScreen(vm: AppViewModel) {
                 Hint("Shown to other tablets on the same Wi-Fi.")
             }
             SettingsPanel("About", Icons.Filled.Info) {
+                val context = LocalContext.current
+                val version = remember { appVersion(context) }
+                Text("MusicPlayer ${version.orEmpty()}".trim(), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "MusicPlayer 0.5.0, test version. Playing your songs, the mix, presets, playlists, the sound " +
-                        "settings, YouTube requests, the phone link page and \"Number one on a date\" work. Still to come: " +
-                        "importing playlists (phase 6) and transfers (phase 7).",
+                    "Everything works except sending songs and playlists to other tablets, which is still pretend.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Hint(
                     "UK number ones come from Wikipedia's \"List of UK singles chart number ones\" pages (CC BY-SA 4.0), " +
-                        "checked for new ones about once a week.",
+                        "checked for new ones about once a week. US number ones, for dates before the UK chart, come from " +
+                        "its \"List of Billboard number-one singles\" pages for 1940 to 1952 (CC BY-SA 4.0).",
                 )
             }
         }

@@ -1,0 +1,145 @@
+1940-07-20	12	Tommy Dorsey and His Orchestra with Frank Sinatra	I'll Never Smile Again
+1940-10-12	9	Bing Crosby	Only Forever
+1940-12-14	12	Artie Shaw and His Orchestra	Frenesi
+1941-03-08	1	Glenn Miller and His Orchestra	Song of the Volga Boatmen
+1941-03-15	1	Artie Shaw and His Orchestra	Frenesi
+1941-03-22	10	Jimmy Dorsey and His Orchestra with Bob Eberly and Helen O'Connell	Amapola (Pretty Little Poppy)
+1941-05-31	1	Jimmy Dorsey and His Orchestra with Bob Eberly	My Sister and I
+1941-06-07	1	Jimmy Dorsey and His Orchestra with Bob Eberly	Maria Elena
+1941-06-14	1	Sammy Kaye	Daddy
+1941-06-21	1	Jimmy Dorsey and His Orchestra with Bob Eberly	My Sister and I
+1941-06-28	1	Jimmy Dorsey and His Orchestra with Bob Eberly	Maria Elena
+1941-07-05	7	Sammy Kaye	Daddy
+1941-08-23	4	Jimmy Dorsey and His Orchestra with Bob Eberly and Helen O'Connell	Green Eyes (Aquellos Ojos Verdes)
+1941-09-20	1	Jimmy Dorsey and His Orchestra with Bob Eberly	Blue Champagne
+1941-09-27	8	Freddy Martin and His Orchestra	Piano Concerto in B Flat
+1941-11-22	3	Glenn Miller and His Orchestra with Tex Beneke	Chattanooga Choo Choo
+1941-12-13	1	Glenn Miller and His Orchestra with Ray Eberle	Elmer's Tune
+1941-12-20	6	Glenn Miller and His Orchestra with Tex Beneke	Chattanooga Choo Choo
+1942-01-31	1	Glenn Miller and His Orchestra	A String of Pearls
+1942-02-07	1	Woody Herman and His Orchestra	Blues in the Night
+1942-02-14	1	Glenn Miller and His Orchestra	A String of Pearls
+1942-02-21	10	Glenn Miller and His Orchestra with Ray Eberle	Moonlight Cocktail
+1942-05-02	6	Jimmy Dorsey and His Orchestra with Bob Eberly and Helen O'Connell	Tangerine
+1942-06-13	4	Harry James and His Orchestra	Sleepy Lagoon
+1942-07-11	8	Kay Kyser and His Orchestra	Jingle Jangle Jingle
+1942-09-05	7	Glenn Miller and His Orchestra with Tex Beneke	(I've Got a Gal In) Kalamazoo
+1942-10-24	11	Bing Crosby	White Christmas
+1943-01-09	4	Tommy Dorsey and His Orchestra with Frank Sinatra	There Are Such Things
+1943-02-06	2	Harry James and His Orchestra with Helen Forrest	I Had the Craziest Dream
+1943-02-20	1	Tommy Dorsey and His Orchestra with Frank Sinatra	There Are Such Things
+1943-02-27	12	Harry James and His Orchestra with Helen Forrest	I've Heard That Song Before
+1943-05-22	1	Glenn Miller and His Orchestra	That Old Black Magic
+1943-05-29	1	Harry James and His Orchestra with Helen Forrest	I've Heard That Song Before
+1943-06-05	3	Benny Goodman and His Orchestra with Helen Forrest	Taking a Chance on Love
+1943-06-26	3	The Song Spinners	Comin' In on a Wing and a Prayer
+1943-07-17	4	Dick Haymes and the Song Spinners	You'll Never Know
+1943-08-14	3	Tommy Dorsey and His Orchestra with Frank Sinatra	In the Blue of Evening
+1943-09-04	7	Bing Crosby and the Ken Darby Singers	Sunday, Monday or Always
+1943-10-23	1	Al Dexter and His Troopers	Pistol Packin' Mama
+1943-10-30	12	The Mills Brothers	Paper Doll
+1944-01-22	5	Glen Gray and the Casa Loma Orchestra	My Heart Tells Me (Should I Believe My Heart?)
+1944-02-26	7	Jimmy Dorsey and His Orchestra with Bob Eberly	Bésame Mucho (Kiss Me Much)
+1944-04-15	2	Guy Lombardo and His Royal Canadians	It's Love-Love-Love
+1944-04-29	5	Bing Crosby	I Love You
+1944-06-03	3	Harry James and His Orchestra with Dick Haymes	I'll Get By (As Long as I Have You)
+1944-06-24	1	Bing Crosby	I'll Be Seeing You
+1944-07-01	1	Harry James and His Orchestra with Dick Haymes	I'll Get By (As Long as I Have You)
+1944-07-08	3	Bing Crosby	I'll Be Seeing You
+1944-07-29	9	Bing Crosby	Swinging on a Star
+1944-09-30	1	The Mills Brothers	You Always Hurt the One You Love
+1944-10-07	1	Dinah Shore	I'll Walk Alone
+1944-10-14	2	The Mills Brothers	You Always Hurt the One You Love
+1944-10-28	3	Dinah Shore	I'll Walk Alone
+1944-11-18	2	The Mills Brothers	You Always Hurt the One You Love
+1944-12-02	2	The Ink Spots and Ella Fitzgerald	I'm Making Believe
+1944-12-16	8	Bing Crosby and the Andrews Sisters	Don't Fence Me In
+1945-02-10	7	The Andrews Sisters	Rum and Coca-Cola
+1945-03-31	7	Les Brown and His Orchestra with Doris Day	My Dreams Are Getting Better All the Time
+1945-05-19	9	Les Brown and His Orchestra with Doris Day	Sentimental Journey
+1945-07-21	7	Johnny Mercer and the Pied Pipers	On the Atchison, Topeka and the Santa Fe
+1945-09-08	10	Perry Como	Till the End of Time
+1945-11-17	2	Harry James and His Orchestra with Kitty Kallen	It's Been a Long, Long Time
+1945-12-01	1	Bing Crosby with Les Paul	It's Been a Long, Long Time
+1945-12-08	1	Sammy Kaye	Chickery Chick
+1945-12-15	1	Harry James and His Orchestra with Kitty Kallen	It's Been a Long, Long Time
+1945-12-22	1	Sammy Kaye	Chickery Chick
+1945-12-29	2	Freddy Martin and His Orchestra	Symphony
+1946-01-12	1	Bing Crosby with Carmen Cavallaro	I Can't Begin to Tell You
+1946-01-19	5	Vaughn Monroe and His Orchestra	Let It Snow! Let It Snow! Let It Snow!
+1946-02-23	1	Betty Hutton	Doctor, Lawyer, Indian Chief
+1946-03-02	1	Johnny Mercer and the Pied Pipers	Personality
+1946-03-09	6	Frankie Carle and His Orchestra	Oh! What It Seemed to Be
+1946-04-20	1	Sammy Kaye	I'm a Big Girl Now
+1946-04-27	3	Perry Como	Prisoner of Love
+1946-05-18	10	The Ink Spots	The Gypsy
+1946-07-27	1	Perry Como	Surrender
+1946-08-03	3	Eddy Howard and His Orchestra	To Each His Own
+1946-08-24	2	Freddy Martin and His Orchestra	To Each His Own
+1946-09-07	1	Frank Sinatra	Five Minutes More
+1946-09-14	1	The Ink Spots	To Each His Own
+1946-09-21	1	Frank Sinatra	Five Minutes More
+1946-09-28	2	Eddy Howard and His Orchestra	To Each His Own
+1946-10-12	8	Frankie Carle and His Orchestra	Rumors Are Flying
+1946-12-07	2	Kay Kyser and His Orchestra	Ole Buttermilk Sky
+1946-12-21	7	Sammy Kaye	The Old Lamp-Lighter
+1947-02-08	1	The King Cole Trio	(I Love You) For Sentimental Reasons
+1947-02-15	1	Count Basie and His Orchestra	Open the Door, Richard!
+1947-02-22	2	Freddy Martin and His Orchestra	Managua, Nicaragua
+1947-03-08	12	Ted Weems and His Orchestra	Heartaches
+1947-05-31	2	Art Lund	Mam'selle
+1947-06-14	1	The Harmonicats	Peg o' My Heart
+1947-06-21	3	Perry Como and the Satisfiers	Chi-Baba, Chi-Baba (My Bambino Go to Sleep)
+1947-07-12	3	The Harmonicats	Peg o' My Heart
+1947-08-02	6	Tex Williams and His Western Caravan	Smoke! Smoke! Smoke! (That Cigarette)
+1947-09-13	12	Francis Craig and His Orchestra	Near You
+1947-12-06	10	Vaughn Monroe and His Orchestra	Ballerina
+1948-02-14	3	Art Mooney and His Orchestra	I'm Looking Over a Four-Leaf Clover
+1948-03-06	9	Peggy Lee	Mañana (Is Soon Enough for Me)
+1948-05-08	7	Nat King Cole	Nature Boy
+1948-06-26	6	Kay Kyser and His Orchestra	Woody Woodpecker
+1948-08-07	2	Al Trace and His New Orchestra	You Call Everybody Darlin'
+1948-08-21	6	Pee Wee Hunt and His Orchestra	Twelfth Street Rag
+1948-10-02	2	Margaret Whiting	A Tree in the Meadow
+1948-10-16	2	Pee Wee Hunt and His Orchestra	Twelfth Street Rag
+1948-10-30	9	Dinah Shore and Her Happy Valley Boys	Buttons and Bows
+1949-01-01	1	Spike Jones and His City Slickers	All I Want for Christmas (Is My Two Front Teeth)
+1949-01-08	1	Dinah Shore and Her Happy Valley Boys	Buttons and Bows
+1949-01-15	7	Evelyn Knight and the Stardusters	A Little Bird Told Me
+1949-03-05	2	Blue Barron and His Orchestra	Cruising Down the River
+1949-03-19	7	Russ Morgan and His Orchestra	Cruising Down the River
+1949-05-07	11	Vaughn Monroe and His Orchestra	Riders in the Sky (A Cowboy Legend)
+1949-07-23	5	Perry Como	Some Enchanted Evening
+1949-08-27	4	Vic Damone	You're Breaking My Heart
+1949-09-24	8	Frankie Laine	That Lucky Old Sun
+1949-11-19	6	Frankie Laine and the Muleskinners	Mule Train
+1949-12-31	1	Gene Autry and The Pinafores	Rudolph, the Red-Nosed Reindeer
+1950-01-07	4	The Andrews Sisters	I Can Dream, Can't I?
+1950-02-04	1	The Ames Brothers	Rag Mop
+1950-02-11	4	Red Foley	Chattanoogie Shoe Shine Boy
+1950-03-11	4	Teresa Brewer	Music! Music! Music!
+1950-04-08	2	Eileen Barton	If I Knew You Were Comin' I'd've Baked a Cake
+1950-04-22	11	Anton Karas	The Third Man Theme
+1950-07-08	5	Nat King Cole	Mona Lisa
+1950-08-12	13	Gordon Jenkins and His Orchestra and The Weavers	Goodnight Irene
+1950-11-11	2	Sammy Kaye	Harbor Lights
+1950-11-25	4	Phil Harris	The Thing
+1950-12-23	9	Patti Page	The Tennessee Waltz
+1951-02-24	1	Perry Como	If
+1951-03-03	1	Mario Lanza	Be My Love
+1951-03-10	5	Perry Como	If
+1951-04-14	9	Les Paul and Mary Ford	How High the Moon
+1951-06-16	5	Nat King Cole	Too Young
+1951-07-21	6	Rosemary Clooney	Come On-a My House
+1951-09-01	8	Tony Bennett	Because of You
+1951-10-27	6	Tony Bennett	Cold, Cold Heart
+1951-12-08	2	Eddy Howard and His Orchestra	(It's No) Sin
+1951-12-22	11	Johnnie Ray with The Four Lads	Cry
+1952-03-08	9	Kay Starr	Wheel of Fortune
+1952-05-10	5	Leroy Anderson	Blue Tango
+1952-06-14	2	Al Martino	Here in My Heart
+1952-06-28	1	Percy Faith and His Orchestra	Delicado
+1952-07-05	9	Vera Lynn	Auf Wiederseh'n, Sweetheart
+1952-09-06	5	Jo Stafford	You Belong to Me
+1952-10-11	5	Patti Page	I Went to Your Wedding
+1952-11-15	2	Johnny Standley	It's in the Book (Parts 1 & 2)

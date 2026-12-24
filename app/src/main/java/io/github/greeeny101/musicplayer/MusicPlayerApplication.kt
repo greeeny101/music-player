@@ -6,6 +6,7 @@ import io.github.greeeny101.musicplayer.audio.LoudnessScanner
 import io.github.greeeny101.musicplayer.audio.SoundControl
 import io.github.greeeny101.musicplayer.charts.NumberOneSongs
 import io.github.greeeny101.musicplayer.charts.UkNumberOnes
+import io.github.greeeny101.musicplayer.charts.UsNumberOnes
 import io.github.greeeny101.musicplayer.data.AppDatabase
 import io.github.greeeny101.musicplayer.data.CoverStore
 import io.github.greeeny101.musicplayer.data.Http
@@ -89,6 +90,7 @@ class AppContainer(app: Application) {
     val numberOnes = UkNumberOnes(app, http, scope)
     val numberOneSongs = NumberOneSongs(
         numberOnes,
+        UsNumberOnes(app),
         library.songs,
         library,
         youTubeSearch,
