@@ -63,7 +63,7 @@ data class Track(
     val coverUrl: String? = null,
     /** The year was found online and nobody has confirmed it yet (listed in Fix song info). */
     val foundOnlineToCheck: Boolean = false,
-    /** The owner's song list has this song (its year, cover or both). */
+    /** The owner's song list has this song (its year, cover or both; for a YouTube song, its id). */
     val inSongList: Boolean = false,
     /** When the song came onto the tablet (milliseconds since 1970); 0 if not known, or for YouTube. */
     val addedAt: Long = 0,
@@ -77,6 +77,14 @@ data class Track(
     val video: YouTubeVideo? = null,
     /** The file's name, for the order of folder playlists ("01 - …" first). Empty for YouTube. */
     val fileName: String = "",
+    /**
+     * Which song of the owner's song list this is, by the list's own id (step 9b): two tracks with the same one are
+     * the same song, however their names are written. A song that isn't in the list may still have one that matches
+     * nothing (a video's own id, or a tablet copy of a song the list has dropped).
+     */
+    val listId: String? = null,
+    /** The song list's id is written in the file: a tablet copy made by the companion, chosen before other copies. */
+    val hasIdInFile: Boolean = false,
 ) {
     val decade: Decade get() = decadeOverride ?: guessedDecade ?: Decade.of(year)
     val effectiveGenre: String? get() = genreOverride ?: genre
@@ -84,6 +92,9 @@ data class Track(
 
     /** A playlist song not on the tablet whose video isn't known yet (step 6c): YouTube is searched at its turn. */
     val toFind: Boolean get() = isYouTube && video == null
+
+    /** [listId] when it's certainly the song list's: a video may only have its own id, which the list needn't know. */
+    val knownListId: String? get() = listId?.takeIf { !isYouTube || inSongList }
     val needsInfo: Boolean get() = !isYouTube && (decade == Decade.UNKNOWN || effectiveGenre == null)
 }
 
@@ -173,6 +184,9 @@ sealed interface PlaySource {
 data class YouTubeVideo(val id: String, val startSec: Int = 0, val endSec: Int? = null) {
     val watchUrl: String get() = "https://www.youtube.com/watch?v=$id" + if (startSec > 0) "&t=${startSec}s" else ""
     val thumbnailUrl: String get() = "https://i.ytimg.com/vi/$id/mqdefault.jpg"
+
+    /** The id the song list gives a song with this video: the video's own, with "@<start second>" for a part of it. */
+    val listId: String get() = if (startSec > 0 || endSec != null) "$id@$startSec" else id
 }
 
 /**
@@ -187,6 +201,7 @@ fun youTubeTrack(video: YouTubeVideo, title: String, channel: String, durationSe
     source = TrackSource.YOUTUBE,
     coverUrl = video.thumbnailUrl,
     video = video,
+    listId = video.listId,
 )
 
 val EQ_BAND_LABELS = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")

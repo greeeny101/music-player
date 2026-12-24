@@ -48,6 +48,11 @@ data class SongEntity(
     /** The tags exactly as found, kept so the Fix song info screen can show them. */
     val yearTag: Int?,
     val genreTag: String?,
+    /**
+     * The song list's id as written in the file by the companion (database version 12, see FileTags.songListId):
+     * "" when the file was looked at and has none, null when it hasn't been looked at (or can't have one).
+     */
+    val fileListId: String? = null,
 
     // Worked out from the tags by SongInfoRules on every scan.
     val decade: String?,
@@ -62,11 +67,14 @@ data class SongEntity(
     val playCount: Int = 0,
     val lastPlayedAt: Long? = null,
 
-    // From the owner's song list (matched by artist and title when the list is imported or the song is scanned).
+    // From the owner's song list, matched when the list is imported or the song is scanned: by [fileListId], else by
+    // artist and title.
     val listYear: Int? = null,
     val listCoverUrl: String? = null,
     /** The list's genre (database version 10): it wins over the file's tag (decided 2026-12-22). */
     val listGenre: String? = null,
+    /** Which song of the list it is (database version 12), whichever way it was matched. */
+    val listId: String? = null,
 
     // The online lookup (only for songs nothing else gives a decade to).
     val onlineYear: Int? = null,
@@ -138,6 +146,8 @@ fun SongEntity.toTrack(): Track {
         savedSound = savedTrimDb?.let { SavedSound(it, decodeEq(savedEq)) },
         addedAt = dateAdded * 1000,
         fileName = fileName,
+        listId = listId ?: fileListId?.ifEmpty { null },
+        hasIdInFile = !fileListId.isNullOrEmpty(),
     )
 }
 
@@ -188,8 +198,8 @@ abstract class SongDao {
     @Query("UPDATE songs SET onlineConfirmed = 1 WHERE id IN (:ids)")
     abstract suspend fun confirmOnline(ids: List<Long>)
 
-    @Query("UPDATE songs SET listYear = :year, listCoverUrl = :cover, listGenre = :genre WHERE id = :id")
-    abstract suspend fun setListInfo(id: Long, year: Int?, cover: String?, genre: String?)
+    @Query("UPDATE songs SET listYear = :year, listCoverUrl = :cover, listGenre = :genre, listId = :listId WHERE id = :id")
+    abstract suspend fun setListInfo(id: Long, year: Int?, cover: String?, genre: String?, listId: String?)
 
     /** Keeps playlists pointing at a song whose media-list id changed (see LibraryRepository.scan). */
     @Query("UPDATE playlist_songs SET songId = :newId WHERE songId = :oldId")
@@ -228,7 +238,7 @@ abstract class SongDao {
 
     @Transaction
     open suspend fun setListInfo(updates: List<SongEntity>) {
-        updates.forEach { setListInfo(it.id, it.listYear, it.listCoverUrl, it.listGenre) }
+        updates.forEach { setListInfo(it.id, it.listYear, it.listCoverUrl, it.listGenre, it.listId) }
     }
 }
 
@@ -241,7 +251,7 @@ abstract class SongDao {
         SongListEntry::class,
         RemovedSongEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5),
@@ -257,6 +267,8 @@ abstract class SongDao {
         AutoMigration(from = 9, to = 10),
         // 11 (2026-12-24): songs removed for good (removed_songs).
         AutoMigration(from = 10, to = 11),
+        // 12 (step 9b): the song list's ids (songs.fileListId and listId, song_list.listIds, removed_songs.listId).
+        AutoMigration(from = 11, to = 12),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {

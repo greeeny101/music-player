@@ -96,4 +96,20 @@ class TabletMatchTest {
         assertEquals("2", match.findSong("ABBA", "Knowing Me, Knowing You / Dancing Queen")?.id)
         assertEquals(null, match.findSong("Adele", "Someone Like You"))
     }
+
+    @Test
+    fun `the very video a tablet copy was made for is found, whatever it's called`() {
+        val copy = song("7", "AHA", "Take On Me 7inch").copy(listId = "abcdefghijk", hasIdInFile = true)
+        val withCopy = TabletMatch(library + copy)
+        assertEquals("7", withCopy.find(video("best of 80s!!", "someone"))?.id)
+        assertEquals("7", withCopy.findListed("abcdefghijk")?.id)
+        assertNull(match.find(video("best of 80s!!", "someone")))
+    }
+
+    @Test
+    fun `the companion's copy is offered before another, unless it's hidden`() {
+        val copy = song("7", "ABBA", "Dancing Queen").copy(listId = "dq", hasIdInFile = true)
+        assertEquals("7", TabletMatch(library + copy).findSong("ABBA", "Dancing Queen")?.id)
+        assertEquals("2", TabletMatch(library + copy.copy(hidden = true)).findSong("ABBA", "Dancing Queen")?.id)
+    }
 }

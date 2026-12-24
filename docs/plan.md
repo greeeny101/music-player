@@ -567,9 +567,21 @@ This replaces the companion plan's earlier sketch (`inbox/<date>-<name>.json`, o
 ### Steps (order agreed 2026-12-23: each can be tried on the virtual tablet)
 
 - **9a. Everything = the song list** (no companion needed): the new Everything, offline → tablet songs only with the note above Up Next, the Source menu's wording. Changes `QueueController`/`MixEngine`'s pool and `letYouTubeWait`; a saved session with Everything carries on as the new Everything.
-- **9b. Exact matching by song id:** reading `TXXX:MUSICPLAYER_SONG_ID`, matching on it first (database 11). Tested with made-up MP3s; real copies once the companion writes the frame.
+- **9b. Exact matching by song id:** reading `TXXX:MUSICPLAYER_SONG_ID`, matching on it first (database 12). **Built 2026-12-24, see "As built: 9b" below.** Tested with made-up MP3s; the companion's real copies carry the frame, and reach the bar tablet with the next `tablet_sync.py` run.
 - **9c. Song list from GitHub:** the key file, the daily check with ETag, the import and the note, the expiry warning, Check now and Forget key. Needs the companion's phase 5, or a private test repo the owner makes.
 - **9d. The inbox:** sending playlists, and the "Sent to the song list" line. Needs the companion's phase 6.
+
+### As built: 9b (2026-12-24, tried on the virtual tablet)
+
+- **The id is one more way to recognise a song, tried before artist and title.** It's used wherever songs are compared: which copy a playlist's song plays, Everything (a second copy isn't added again), kept-out playlists, Removed for good, imported playlists, "Already on this tablet" for a YouTube video, and Number 1s.
+- **Everything still has every other song on the tablet**, on a playlist or not, with an id or not (the user asked, 2026-12-24; checked by adding and removing one).
+- **When there are two copies, the companion's plays** (the one with the id in its file) rather than, say, the 80s compilation's.
+- **A copy tagged with other names than the list's** is now found, and gets the list's year, genre and cover.
+- **A song the list has twice** (3 of 3,746) is still in it once, and keeps both ids, so a copy with either is found.
+- **Remove for good goes by the id first, and by artist and title only when a song has no id** (the user's rule, 2026-12-24). So two songs the list tells apart stay apart even with the same names, while a copy with no id, or a YouTube search result, still goes by its names. A copy with no id in its file gets the list's id by its names when it's scanned, so the 80s compilation's copies go too. Songs removed before 9b learn their id when the song list is next imported.
+- **Playlist songs don't store an id** (the plan had a column for it): it's looked up in the newest list each time, so it's never out of date. 9d can look it up the same way when it sends a playlist.
+- **The song list has to be imported once more after the update**, since the saved one has no ids. Until then songs with a video in the list already match by id.
+- **The first scan opens every MP3 once** (358 in 4 s on the virtual tablet), in the background; after that only new and changed files.
 
 ### Mockups (shown to the owner 2026-12-23)
 

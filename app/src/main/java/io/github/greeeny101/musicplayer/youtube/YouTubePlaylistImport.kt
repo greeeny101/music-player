@@ -99,9 +99,9 @@ class YouTubePlaylistImport(
     }
 
     private suspend fun convert(items: List<YouTubePlaylists.Item>): YouTubePlaylists.Converted {
-        val index = db.songList().all().associateBy { it.key }
+        val index = SongList.index(db.songList().all())
         return YouTubePlaylists.convert(items, Calendar.getInstance().get(Calendar.YEAR)) { artist, title ->
-            SongList.find(index, artist, title)?.year
+            SongList.find(index, null, artist, title)?.year
         }
     }
 

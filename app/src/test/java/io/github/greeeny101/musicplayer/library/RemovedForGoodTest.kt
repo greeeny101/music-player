@@ -111,4 +111,54 @@ class RemovedForGoodTest {
         assertEquals("Wooden Heart · Elvis Presley was removed for good on 23 Dec.", RemovedForGood.describe(listOf(e), LocalDate.of(2026, 12, 24)))
         assertEquals("These 2 songs were removed for good.", RemovedForGood.describe(listOf(e, e.copy(id = 2)), LocalDate.of(2026, 12, 24)))
     }
+
+    @Test
+    fun `a song removed is the same song of the song list, however its names are written`() {
+        val gone = RemovedForGood(listOf(woodenHeart.copy(listId = "wh123456789")))
+        assertTrue(gone.matches(tablet("50", "Elvis", "Muss i denn").copy(listId = "wh123456789")))
+        assertTrue(gone.matches(video("wh123456789", "Some Channel", "Muss i denn")))
+        assertTrue(gone.matches(tablet("50", UNKNOWN_ARTIST, "Track 1").copy(listId = "wh123456789")))
+        assertFalse(gone.matches(tablet("50", "Elvis", "Muss i denn").copy(listId = "another")))
+        // A song without an id still goes by its names.
+        assertTrue(gone.matches(tablet("51", "Elvis Presley", "Wooden Heart (Live)")))
+    }
+
+    @Test
+    fun `when both have the song list's id it decides, and names only count when one has none`() {
+        val gone = RemovedForGood(listOf(woodenHeart.copy(listId = "wh123456789")))
+        // Another song of the list, by the same names: it stays.
+        assertFalse(gone.matches(tablet("50", "Elvis Presley", "Wooden Heart").copy(listId = "another")))
+        assertEquals(emptyList<Entry>(), gone.entriesFor(tablet("50", "Elvis Presley", "Wooden Heart").copy(listId = "another")))
+        assertFalse(gone.matches(video("abc", "Elvis Presley", "Wooden Heart").copy(listId = "another", inSongList = true)))
+        // The very file that was removed stays removed, whatever id it carries later.
+        assertTrue(gone.matches(tablet("7", "Elvis Presley", "Wooden Heart").copy(listId = "another")))
+        // A search result only has its video's own id, so its names count; so do an older removal's, with no id.
+        assertTrue(gone.matches(video("abcdefghijk", "ElvisPresleyVEVO", "Elvis Presley - Wooden Heart (Official Audio)")))
+        assertTrue(list.matches(tablet("50", "Elvis Presley", "Wooden Heart").copy(listId = "another")))
+    }
+
+    @Test
+    fun `songs removed together are each listed when their ids say they're different`() {
+        val one = tablet("1", "Bananarama", "Venus").copy(listId = "a")
+        val same = tablet("2", "Bananarama", "Venus").copy(listId = "a")
+        val other = tablet("3", "Bananarama", "Venus").copy(listId = "b")
+        val noId = tablet("4", "Bananarama", "Venus")
+        val sameOtherwiseNamed = tablet("5", "Nanarama", "Vee Nus").copy(listId = "a")
+        assertEquals(listOf(one, other), list.notListed(listOf(one, same, other, noId, sameOtherwiseNamed)))
+    }
+
+    @Test
+    fun `a removed song learns which song of the list it is, by id, video or name`() {
+        val index = SongList.index(
+            SongList.entries(listOf(SongList.Row("Elvis Presley", "Wooden Heart", 1960, null, id = "wh123456789")), 2026),
+        )
+        assertEquals("wh123456789", woodenHeart.matchedTo(index).listId)
+        assertEquals("wh123456789", entry(1, "ElvisPresleyVEVO", "Elvis Presley - Wooden Heart (Official Audio)", "yt:abc").copy(listId = "abc").matchedTo(index).listId)
+        // Not in the list: what it had stays.
+        assertEquals("abc", entry(1, "Joe Dowell", "Wooden Heart", "yt:abc").copy(listId = "abc").matchedTo(index).listId)
+        // By the removed video itself, whole or part of a mix, whatever it was called.
+        assertEquals("wh123456789", entry(1, "Some Fan", "my favourite", "yt:wh123456789").matchedTo(index).listId)
+        val mix = SongList.index(SongList.entries(listOf(SongList.Row("a-ha", "Take On Me", 1984, null, id = "vbK7-mzjK8g@229")), 2026))
+        assertEquals("vbK7-mzjK8g@229", entry(1, "x", "y", "yt:vbK7-mzjK8g@229-522").matchedTo(mix).listId)
+    }
 }

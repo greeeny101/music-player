@@ -172,8 +172,9 @@ class Imports(
             val name = replacing?.name ?: freeName(read.title.trim().ifEmpty { "YouTube playlist" })
             val id = youTube.save(read, name, replacing?.id)
             val entries = read.converted.entries
+            val songList = playlists.songListIndex()
             val onTablet = withContext(Dispatchers.Default) {
-                val r = PlaylistEntries.resolve(entries, library.associateBy { it.id }, PlaylistEntries.tabletIndex(library))
+                val r = PlaylistEntries.resolve(entries, library.associateBy { it.id }, PlaylistEntries.tabletIndex(library), songList)
                 r.trackIds.size - r.videos.size
             }
             return Step.Done(youTubeSummary(name, id, read.converted, onTablet, replaced = replacing != null))

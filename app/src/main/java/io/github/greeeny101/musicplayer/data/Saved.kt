@@ -246,16 +246,23 @@ data class SongListEntry(
     val videoEnd: Int? = null,
     /** One of the combiner's 18 genres (database version 10). */
     val genre: String? = null,
-)
+    /**
+     * The song's id in the list (database version 12); more than one, with spaces between, when the list has the song
+     * more than once, as a tablet copy may carry any of them. Null for a list imported before then.
+     */
+    val listIds: String? = null,
+) {
+    /** The id the app knows the song by: the first. */
+    val listId: String? get() = listIds?.substringBefore(' ')
+}
 
 @Dao
 abstract class SongListDao {
     @Query("SELECT * FROM song_list")
     abstract suspend fun all(): List<SongListEntry>
 
-    /** Each song's genre, for playlist songs that play from YouTube. */
-    @Query("SELECT * FROM song_list WHERE genre IS NOT NULL")
-    abstract fun observeWithGenre(): Flow<List<SongListEntry>>
+    @Query("SELECT * FROM song_list")
+    abstract fun observeAll(): Flow<List<SongListEntry>>
 
     @Query("SELECT COUNT(*) FROM song_list")
     abstract fun observeCount(): Flow<Int>

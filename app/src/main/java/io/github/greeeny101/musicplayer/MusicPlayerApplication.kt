@@ -58,7 +58,7 @@ class AppContainer(app: Application) {
     val playlists = PlaylistRepository(database, scope, library.songs)
     val presets = PresetRepository(database, scope)
     /** Songs removed for good: this tablet's own list. */
-    val removedSongs = RemovedSongs(database.removed(), scope)
+    val removedSongs = RemovedSongs(database.removed(), scope, library::songListIndex)
     val lookup = OnlineLookup(database, http, scope, library.songs)
     val covers = CoverStore(app, http)
     /** Shared by the queue (main thread) and the player's sound chain (audio thread). */

@@ -48,7 +48,7 @@ class PlaylistRepository(
             .flowOn(Dispatchers.Default)
             .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
-    /** The tablet's songs by id, and by artist and title (for entries saved as videos or "find:"). */
+    /** The tablet's songs by id, and by the song list's id and artist and title (for entries saved as videos or "find:"). */
     private class Tablet(val byId: Map<String, Track>, val byKey: Map<String, String>)
 
     private val tablet: StateFlow<Tablet> = songs.filterNotNull()
@@ -56,14 +56,14 @@ class PlaylistRepository(
         .flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.Eagerly, Tablet(emptyMap(), emptyMap()))
 
-    /** The song list's genre for each song key, for playlist songs that play from YouTube (database version 10). */
-    private val listGenres: Flow<Map<String, String>> = db.songList().observeWithGenre()
-        .map { rows -> rows.mapNotNull { row -> row.genre?.let { row.key to it } }.toMap() }
+    /** The owner's song list: which of its songs a playlist's song is, and the genre of those that play from YouTube. */
+    private val songList: Flow<Map<String, SongListEntry>> = db.songList().observeAll()
+        .map { SongList.index(it) }
         .flowOn(Dispatchers.Default)
 
     val playlists: StateFlow<List<Playlist>> = combine(
-        dao.observePlaylists(), dao.observeEntries(), tablet, folders, listGenres,
-    ) { lists, entries, library, byFolder, genres ->
+        dao.observePlaylists(), dao.observeEntries(), tablet, folders, songList,
+    ) { lists, entries, library, byFolder, listed ->
         val byList = entries.groupBy { it.playlistId }
         lists.filterNot { it.removed }.map { p ->
             val base = Playlist(
@@ -85,7 +85,7 @@ class PlaylistRepository(
             if (p.folder != null) {
                 base.copy(trackIds = byFolder[FolderPlaylists.key(p.folder)]?.trackIds.orEmpty())
             } else {
-                val r = PlaylistEntries.resolve(byList[p.id].orEmpty().map { it.toEntry() }, library.byId, library.byKey, genres)
+                val r = PlaylistEntries.resolve(byList[p.id].orEmpty().map { it.toEntry() }, library.byId, library.byKey, listed)
                 base.copy(
                     trackIds = r.trackIds,
                     videos = r.videos,
@@ -207,13 +207,13 @@ class PlaylistRepository(
      * song list itself are left alone. Returns how many songs got a year.
      */
     suspend fun fillYearsFromSongList(): Int {
-        val index = db.songList().all().associateBy { it.key }
+        val index = songListIndex()
         if (index.isEmpty()) return 0
         var filled = 0
         for (p in dao.allPlaylists()) {
             if (p.removed || p.folder != null || p.builtIn != null) continue
             val before = dao.entries(p.id)
-            val after = PlaylistRules.fillYears(before) { artist, title -> SongList.find(index, artist, title)?.year } ?: continue
+            val after = PlaylistRules.fillYears(before) { artist, title -> SongList.find(index, null, artist, title)?.year } ?: continue
             filled += after.count { it.year != null } - before.count { it.year != null }
             dao.setEntries(p.id, after)
         }
@@ -229,12 +229,16 @@ class PlaylistRepository(
                 SongMatch.keys(entry.artist, entry.title).forEach { names.putIfAbsent(it, entry.artist to entry.title) }
             }
         }
-        val list = db.songList().all().associate { row ->
+        val list = songListIndex().mapValues { (_, row) ->
             val (artist, title) = names[row.key] ?: (null to null)
-            row.key to PlaylistMatcher.ListSong(row.year, row.videoId?.let { YouTubeVideo(it, row.videoStart ?: 0, row.videoEnd) }, title, artist)
+            val video = row.videoId?.let { YouTubeVideo(it, row.videoStart ?: 0, row.videoEnd) }
+            PlaylistMatcher.ListSong(row.year, video, title, artist, row.listId)
         }
         return PlaylistMatcher(library, list)
     }
+
+    /** The owner's song list as saved now, for [SongList.find] and [PlaylistEntries.resolve]. */
+    suspend fun songListIndex(): Map<String, SongListEntry> = SongList.index(db.songList().all())
 
     /**
      * Saves an imported playlist file (step 6c): a new playlist called [name], or, with [replaceId], new songs

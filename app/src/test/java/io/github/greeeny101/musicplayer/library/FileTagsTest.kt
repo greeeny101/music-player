@@ -188,4 +188,83 @@ class FileTagsTest {
         assertNull(year(whole.copyOf(70))) // cut inside the tags
         assertNull(year(ogg(opusId, "OpusTags".toByteArray() + comments("DATE=1986").copyOf(20))))
     }
+
+    // ---- the song list's id in the companion's MP3s: made-up ID3 tags
+
+    private fun synchsafe(n: Int) = byteArrayOf((n shr 21 and 0x7f).toByte(), (n shr 14 and 0x7f).toByte(), (n shr 7 and 0x7f).toByte(), (n and 0x7f).toByte())
+
+    private fun be32(n: Int) = byteArrayOf((n shr 24).toByte(), (n shr 16).toByte(), (n shr 8).toByte(), n.toByte())
+
+    private fun frame(name: String, data: ByteArray, version: Int = 3) =
+        name.toByteArray() + (if (version == 4) synchsafe(data.size) else be32(data.size)) + ByteArray(2) + data
+
+    private fun userText(name: String, value: String, version: Int = 3) =
+        frame("TXXX", byteArrayOf(0) + "$name\u0000$value".toByteArray(Charsets.ISO_8859_1), version)
+
+    private fun mp3(vararg frames: ByteArray, version: Int = 3, flags: Int = 0, padding: Int = 500): ByteArray {
+        val body = frames.fold(ByteArray(0)) { all, f -> all + f } + ByteArray(padding)
+        return "ID3".toByteArray() + byteArrayOf(version.toByte(), 0, flags.toByte()) + synchsafe(body.size) + body + audio
+    }
+
+    private fun listId(bytes: ByteArray) = FileTags.songListId(bytes.inputStream())
+
+    private val id = "MUSICPLAYER_SONG_ID"
+    private val title = frame("TIT2", byteArrayOf(0) + "Venus".toByteArray())
+    private val cover = frame("APIC", ByteArray(60_000) { 9 })
+
+    @Test
+    fun `every kind of song list id is read`() {
+        for (value in listOf("djV11Xbc914", "vbK7SmzjK8g@229", "amazon:B001KV8G2S", "tablet:0123456789", "-_aAbB12-_9")) {
+            assertEquals(value, listId(mp3(title, userText(id, value))))
+        }
+    }
+
+    @Test
+    fun `the id is found after other TXXX frames and a cover picture`() {
+        assertEquals("djV11Xbc914", listId(mp3(title, userText("DEEZER_TRACK_ID", "664107"), cover, userText(id, "djV11Xbc914"))))
+    }
+
+    @Test
+    fun `ID3 2_4 counts sizes its own way`() {
+        // 200 bytes: written differently in 2.3 and 2.4, so a mix-up would lose its place.
+        val long = frame("COMM", ByteArray(200) { 1 }, version = 4)
+        assertEquals("djV11Xbc914", listId(mp3(long, frame("APIC", ByteArray(60_000), 4), userText(id, "djV11Xbc914", 4), version = 4)))
+    }
+
+    @Test
+    fun `an extended header is skipped, counted its own way in each version`() {
+        val v3 = be32(6) + ByteArray(6)
+        val v4 = synchsafe(6) + byteArrayOf(1, 0)
+        assertEquals("djV11Xbc914", listId(mp3(v3, userText(id, "djV11Xbc914"), flags = 0x40)))
+        assertEquals("djV11Xbc914", listId(mp3(v4, userText(id, "djV11Xbc914", 4), version = 4, flags = 0x40)))
+    }
+
+    @Test
+    fun `UTF-16 and UTF-8 text are read too`() {
+        fun le(s: String) = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + s.toByteArray(Charsets.UTF_16LE)
+        val utf16 = byteArrayOf(1) + le(id) + ByteArray(2) + le("djV11Xbc914")
+        assertEquals("djV11Xbc914", listId(mp3(frame("TXXX", utf16))))
+        val utf8 = byteArrayOf(3) + "$id\u0000djV11Xbc914".toByteArray()
+        assertEquals("djV11Xbc914", listId(mp3(frame("TXXX", utf8))))
+    }
+
+    @Test
+    fun `files without an id, or not MP3s with a tag, give none`() {
+        assertNull(listId(mp3(title, userText("DEEZER_TRACK_ID", "664107"), cover)))
+        assertNull(listId(mp3(userText(id, ""))))
+        assertNull(listId(mp3(userText(id, "two words"))))
+        assertNull(listId(mp3(userText("OTHER", id))))
+        assertNull(listId(audio))
+        assertNull(listId(ByteArray(0)))
+        assertNull(listId(flac("DATE=1986")))
+    }
+
+    @Test
+    fun `cut-off and broken tags give none instead of failing`() {
+        val whole = mp3(title, cover, userText(id, "djV11Xbc914"), padding = 0)
+        for (size in 0..whole.size - audio.size step 97) listId(whole.copyOf(size))
+        assertNull(listId(whole.copyOf(whole.size - audio.size - 5)))
+        assertNull(listId(mp3("TIT2".toByteArray() + be32(-1) + ByteArray(2), userText(id, "djV11Xbc914"))))
+        assertNull(listId(mp3("TIT2".toByteArray() + be32(Int.MAX_VALUE) + ByteArray(2), userText(id, "djV11Xbc914"))))
+    }
 }

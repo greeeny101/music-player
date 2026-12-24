@@ -1,6 +1,9 @@
 package io.github.greeeny101.musicplayer.playlists
 
+import io.github.greeeny101.musicplayer.data.SongListEntry
+import io.github.greeeny101.musicplayer.library.SongList
 import io.github.greeeny101.musicplayer.library.SongMatch
+import io.github.greeeny101.musicplayer.mix.Everything
 import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.model.TrackSource
 import io.github.greeeny101.musicplayer.model.YouTubeVideo
@@ -8,8 +11,8 @@ import io.github.greeeny101.musicplayer.model.youTubeTrack
 
 /**
  * Where each song of a playlist plays from (from step 6b), worked out again whenever the library changes:
- * 1. a song on the tablet, by its id, or by artist and title (so a song copied onto the tablet later plays
- *    from the tablet);
+ * 1. a song on the tablet, by its id, then by the song list's id (step 9b), then by artist and title (so a song
+ *    copied onto the tablet later plays from the tablet);
  * 2. otherwise its YouTube video;
  * 3. otherwise ("find:") a YouTube song with no video yet, searched for at its turn (step 6c), or, once searched
  *    for and not found, listed as "Not on YouTube" and never played.
@@ -60,15 +63,15 @@ object PlaylistEntries {
 
     /**
      * @param library the songs on the tablet now, by id
-     * @param tabletByKey a tablet song id for each [SongMatch] key (see [tabletIndex])
-     * @param genreByKey the song list's genre for each [SongMatch] key, for songs that play from YouTube
-     *   (decided 2026-12-22); a tablet copy has its own genre
+     * @param tabletByKey a tablet song id for each key (see [tabletIndex])
+     * @param songList the owner's song list (see [SongList.index]): which of its songs an entry is, and for songs that
+     *   play from YouTube the list's genre (decided 2026-12-22); a tablet copy has its own genre
      */
     fun resolve(
         entries: List<Entry>,
         library: Map<String, Track>,
         tabletByKey: Map<String, String>,
-        genreByKey: Map<String, String> = emptyMap(),
+        songList: Map<String, SongListEntry> = emptyMap(),
     ): Resolved {
         val ids = LinkedHashSet<String>()
         val videos = HashMap<String, Track>()
@@ -77,16 +80,25 @@ object PlaylistEntries {
         val notFound = HashSet<String>()
         var toFind = 0
         for (entry in entries) {
-            val keys by lazy { SongMatch.keys(entry.artist, entry.title) }
-            val tablet = entry.songId.takeIf { it in library } ?: keys.firstNotNullOfOrNull(tabletByKey::get)
-            val genre by lazy { keys.firstNotNullOfOrNull(genreByKey::get) }
-            val id = when {
-                tablet != null -> tablet
-                entry.video != null -> videoTrack(entry).copy(genre = genre).also { videos[it.id] = it }.id
+            val videoId = entry.video?.listId
+            val names by lazy { SongMatch.keys(entry.artist, entry.title) }
+            val listed by lazy { videoId?.let { songList[SongMatch.idKey(it)] } ?: names.firstNotNullOfOrNull(songList::get) }
+            fun tabletById(listId: String?) = listId?.let { tabletByKey[SongMatch.idKey(it)] }
+            val tablet = entry.songId.takeIf { it in library }
+                ?: tabletById(videoId)
+                ?: tabletById(listed?.listId)
+                ?: names.firstNotNullOfOrNull(tabletByKey::get)
+            val online = when {
+                tablet != null -> null
+                entry.video != null -> videoTrack(entry)
                 // Still to find, or not on YouTube (step 6c): a YouTube song with no video yet.
-                entry.songId.startsWith(FIND) && !entry.title.isNullOrBlank() -> findTrack(entry).copy(genre = genre).also { videos[it.id] = it }.id
+                entry.songId.startsWith(FIND) && !entry.title.isNullOrBlank() -> findTrack(entry)
                 else -> null
-            } ?: continue
+            }
+            val id = tablet ?: online?.id ?: continue
+            if (online != null) {
+                videos[id] = online.copy(genre = listed?.genre, listId = listed?.listId ?: online.listId, inSongList = listed?.listId != null)
+            }
             if (!ids.add(id)) continue
             if (id != entry.songId) saved[id] = entry.songId
             if (entry.kind == WHOLE_VIDEO) byHand += id
@@ -97,12 +109,15 @@ object PlaylistEntries {
         return Resolved(ids.toList(), videos, saved, byHand, notFound, toFind)
     }
 
-    /** A tablet song for each key; the first song wins when two share a key. */
-    fun tabletIndex(library: Collection<Track>, keysOf: (Track) -> List<String> = { SongMatch.keys(it.artist, it.title) }): Map<String, String> {
+    /**
+     * A tablet song for each of its keys ([Everything.keys]: the song list's id, then artist and title). When two share
+     * a key, one with the list's id in its file wins (the companion's copy), then the first.
+     */
+    fun tabletIndex(library: Collection<Track>): Map<String, String> {
         val index = HashMap<String, String>()
-        for (track in library) {
+        for (track in library.sortedBy { !it.hasIdInFile }) {
             if (track.isYouTube) continue
-            for (key in keysOf(track)) index.putIfAbsent(key, track.id)
+            for (key in Everything.keys(track)) index.putIfAbsent(key, track.id)
         }
         return index
     }

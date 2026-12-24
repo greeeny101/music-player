@@ -12,10 +12,10 @@ import java.util.concurrent.ConcurrentHashMap
  * - the owner's **song list**, each song from its tablet copy, else its YouTube video (or found at its turn), but
  *   not its whole-video mixes (only by hand) or songs marked "Not on YouTube";
  * - plus **every other song on the tablet** (the 80s compilation, the old tablet's music…); a tablet song that's
- *   the same song as one in the list, by artist and title, is that song already, not another one;
+ *   the same song as one in the list, by the list's id or by artist and title, is that song already, not another one;
  * - minus the songs of **kept-out playlists** (Christmas, football teams), except between their dates. A song is
- *   kept out when its id is in such a playlist, or when it's the same song by artist and title, so a song list
- *   video of a kept-out song stays out even when the playlist has another upload, or the tablet's copy;
+ *   kept out when it's in such a playlist, or when it's the same song by the list's id or by artist and title, so a
+ *   song list video of a kept-out song stays out even when the playlist has another upload, or the tablet's copy;
  * - minus songs **removed for good** on this tablet ([RemovedForGood], decided 2026-12-23), whatever playlist or
  *   newer song list they're in.
  *
@@ -74,10 +74,17 @@ object Everything {
     }
 
     /**
+     * What a song is known by: its id in the song list ([SongMatch.idKey], step 9b), then its [names]. Two tracks that
+     * share any of them are the same song.
+     */
+    fun keys(track: Track): List<String> =
+        if (track.listId == null) names(track) else listOf(SongMatch.idKey(track.listId)) + names(track)
+
+    /**
      * A song's [SongMatch.keys], worked out once per artist and title: tidying names is slow, and Everything is
      * built again whenever the library or a playlist changes (thousands of songs once the song list is in).
      */
-    fun keys(track: Track): List<String> =
+    fun names(track: Track): List<String> =
         keyCache.getOrPut(track.artist + '\u0001' + track.title) { SongMatch.keys(track.artist, track.title) }
 
     private val keyCache = ConcurrentHashMap<String, List<String>>()

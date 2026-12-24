@@ -119,4 +119,19 @@ class ScanPlanTest {
         val result = plan(found = listOf(listed(1)), saved = emptyList())
         assertEquals(listOf(listed(1)), result.changed)
     }
+
+    @Test
+    fun `the id in the file and the song list's id are kept with the song`() {
+        val song = listed(1).copy(fileListId = "djV11Xbc914")
+        val list = SongListEntry("key", 1984, null, listIds = "first djV11Xbc914")
+        val saved = ScanPlan.plan(listOf(song), emptyMap(), { list }, now).changed.single()
+        assertEquals("djV11Xbc914", saved.fileListId)
+        assertEquals("first", saved.listId)
+        // Nothing changed: nothing written.
+        assertTrue(ScanPlan.plan(listOf(song), mapOf(1L to saved), { list }, now).changed.isEmpty())
+        // The file was copied over again and carries another id now.
+        val again = ScanPlan.plan(listOf(song.copy(fileListId = "", sizeBytes = 1)), mapOf(1L to saved), { null }, now).changed.single()
+        assertEquals("", again.fileListId)
+        assertNull(again.listId)
+    }
 }

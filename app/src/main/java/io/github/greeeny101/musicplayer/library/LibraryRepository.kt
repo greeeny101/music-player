@@ -12,6 +12,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.util.Log
 import androidx.core.content.ContextCompat
 import io.github.greeeny101.musicplayer.data.AppDatabase
 import io.github.greeeny101.musicplayer.data.LoudnessResult
@@ -39,6 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.InputStream
 import java.io.Reader
 import java.time.Year
 
@@ -67,10 +69,13 @@ class LibraryRepository(
 
     private val scanLock = Mutex()
 
-    /** The owner's song list by song key, loaded on the first scan. */
+    /** The owner's song list by song key and id ([SongList.index]), loaded on the first scan. */
     private var listIndex: Map<String, SongListEntry>? = null
     private var pendingScan: Job? = null
     private var watching = false
+
+    /** Files opened by the scan going on, for the log: every MP3 once, then only new and changed ones. */
+    private var filesRead = 0
 
     private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) = scheduleScan()
@@ -114,18 +119,21 @@ class LibraryRepository(
         _scanning.value = true
         try {
             withContext(Dispatchers.IO) {
+                val startedAt = System.currentTimeMillis()
+                filesRead = 0
                 val saved = db.songs().all().associateBy { it.id }
                 val found = readMediaList(saved)
                 val index = songListIndex()
-                val plan = ScanPlan.plan(found, saved, { SongList.find(index, it.artist, it.title) }, System.currentTimeMillis())
+                val plan = ScanPlan.plan(found, saved, { SongList.find(index, it.fileListId, it.artist, it.title) }, System.currentTimeMillis())
                 if (plan.changed.isNotEmpty() || plan.gone.isNotEmpty()) db.songs().applyScan(plan.changed, plan.gone, plan.moved)
+                Log.i(TAG, "Scanned ${found.size} songs in ${System.currentTimeMillis() - startedAt} ms: ${plan.changed.size} changed, $filesRead files read")
             }
         } finally {
             _scanning.value = false
         }
     }
 
-    /** [saved] is what the app knows already, so a FLAC file's year is read from the file only once. */
+    /** [saved] is what the app knows already, so what's read from a file itself is read only once. */
     private fun readMediaList(saved: Map<Long, SongEntity>): List<SongEntity> {
         val columns = buildList {
             add(MediaStore.Audio.Media._ID)
@@ -162,8 +170,16 @@ class LibraryRepository(
                 val folder = string(MediaStore.Audio.Media.RELATIVE_PATH).orEmpty()
                 val sizeBytes = long(MediaStore.Audio.Media.SIZE) ?: 0
                 val dateModified = long(MediaStore.Audio.Media.DATE_MODIFIED) ?: 0
+                val extension = fileName.substringAfterLast('.', "").lowercase()
+                // What was read from this very file before; null if it's new or has changed.
+                val before = saved[id]?.takeIf { it.sizeBytes == sizeBytes && it.dateModified == dateModified }
                 val yearTag = long(MediaStore.Audio.Media.YEAR)?.toInt()?.takeIf { it > 0 }
-                    ?: if (fileName.substringAfterLast('.', "").lowercase() in FileTags.EXTENSIONS) tagYear(id, sizeBytes, dateModified, saved[id]) else null
+                    ?: if (extension in FileTags.EXTENSIONS) before?.yearTag ?: readFile(id, FileTags::year) else null
+                val fileListId = if (extension in FileTags.SONG_ID_EXTENSIONS) {
+                    before?.fileListId ?: readFile(id) { FileTags.songListId(it) ?: "" }
+                } else {
+                    null
+                }
                 val genreTag = if (Build.VERSION.SDK_INT >= 30) string(MediaStore.Audio.Media.GENRE) else genreBefore30(id)
                 val info = SongInfoRules.analyse(album, albumArtist, folder, yearTag, genreTag, thisYear)
                 val titleTag = string(MediaStore.Audio.Media.TITLE) ?: fileName.substringBeforeLast('.')
@@ -184,6 +200,7 @@ class LibraryRepository(
                     dateAdded = long(MediaStore.Audio.Media.DATE_ADDED) ?: 0,
                     yearTag = yearTag,
                     genreTag = genreTag,
+                    fileListId = fileListId,
                     decade = info.decade?.name,
                     decadeSource = info.source.name,
                     year = info.year,
@@ -195,15 +212,16 @@ class LibraryRepository(
     }
 
     /**
-     * A FLAC, Ogg or Opus file's year when Android gave none (it ignores the usual `DATE` tag; see [FileTags]). A year
-     * already read from the same file is reused; a file with no year at all is looked at again on each scan,
-     * which only reads its first few KB.
+     * Something Android's media list doesn't give, from the start of the file itself (see [FileTags]): a FLAC, Ogg or
+     * Opus file's year (Android ignores the usual `DATE` tag), or an MP3's song list id. Null when the file can't be
+     * opened, so it's tried again on the next scan. A file with no year is looked at again on each scan, but one with
+     * no id is remembered (as ""): there can be thousands of those.
      */
-    private fun tagYear(id: Long, sizeBytes: Long, dateModified: Long, old: SongEntity?): Int? {
-        if (old?.yearTag != null && old.sizeBytes == sizeBytes && old.dateModified == dateModified) return old.yearTag
+    private fun <T> readFile(id: Long, read: (InputStream) -> T): T? {
         val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+        filesRead++
         return try {
-            context.contentResolver.openInputStream(uri)?.buffered()?.use(FileTags::year)
+            context.contentResolver.openInputStream(uri)?.buffered()?.use(read)
         } catch (_: Exception) {
             null
         }
@@ -239,10 +257,11 @@ class LibraryRepository(
     data class ImportResult(val listSongs: Int, val matched: Int, val decadeChanged: Int, val playlist: List<PlaylistEntries.Entry>)
 
     /** The owner's song list's entry for a song (year, cover and YouTube video), if the list has it. */
-    suspend fun songListEntry(artist: String?, title: String?): SongListEntry? = SongList.find(songListIndex(), artist, title)
+    suspend fun songListEntry(artist: String?, title: String?): SongListEntry? = SongList.find(songListIndex(), null, artist, title)
 
-    private suspend fun songListIndex(): Map<String, SongListEntry> =
-        listIndex ?: db.songList().all().associateBy { it.key }.also { listIndex = it }
+    /** The owner's song list, for [SongList.find]. */
+    suspend fun songListIndex(): Map<String, SongListEntry> =
+        listIndex ?: SongList.index(db.songList().all()).also { listIndex = it }
 
     /**
      * Replaces the saved song list with a new one (e.g. playlist.json) and applies it to the songs on the
@@ -254,14 +273,14 @@ class LibraryRepository(
             val entries = SongList.entries(rows, Year.now().value)
             require(entries.isNotEmpty()) { "No songs with a year or cover were found in that file" }
             db.songList().replace(entries)
-            val index = entries.associateBy { it.key }
+            val index = SongList.index(entries)
             listIndex = index
             var matched = 0
             var decadeChanged = 0
             val updates = db.songs().all().mapNotNull { song ->
-                val listed = SongList.find(index, song.artist, song.title)
+                val listed = SongList.find(index, song.fileListId, song.artist, song.title)
                 if (listed != null) matched++
-                val updated = song.copy(listYear = listed?.year, listCoverUrl = listed?.coverUrl, listGenre = listed?.genre)
+                val updated = song.copy(listYear = listed?.year, listCoverUrl = listed?.coverUrl, listGenre = listed?.genre, listId = listed?.listId)
                 if (updated == song) return@mapNotNull null
                 if (song.decadeOverride == null && updated.songYear().decade != song.songYear().decade) decadeChanged++
                 updated
@@ -302,4 +321,8 @@ class LibraryRepository(
     suspend fun forgetDeleted(ids: Collection<String>) = db.songs().delete(ids.toLongs())
 
     private fun Collection<String>.toLongs(): List<Long> = mapNotNull { it.toLongOrNull() }
+
+    private companion object {
+        const val TAG = "LibraryRepository"
+    }
 }

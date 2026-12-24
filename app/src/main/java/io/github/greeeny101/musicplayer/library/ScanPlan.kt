@@ -53,6 +53,7 @@ object ScanPlan {
                 listYear = list?.year,
                 listCoverUrl = list?.coverUrl,
                 listGenre = list?.genre,
+                listId = list?.listId,
                 onlineYear = old?.onlineYear,
                 onlineStatus = old?.onlineStatus,
                 onlineCheckedAt = old?.onlineCheckedAt,

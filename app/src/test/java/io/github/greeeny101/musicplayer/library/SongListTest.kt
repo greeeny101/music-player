@@ -19,9 +19,9 @@ class SongListTest {
             ),
             thisYear = 2026,
         ).associateBy { it.key }
-        assertEquals("New Wave & Synth-pop", SongList.find(entries, "Depeche Mode", "Enjoy The Silence")!!.genre)
-        assertEquals("Party & Novelty", SongList.find(entries, "Black Lace", "Agadoo")!!.genre)
-        assertNull(SongList.find(entries, "A-ha", "Take On Me")!!.genre)
+        assertEquals("New Wave & Synth-pop", SongList.find(entries, null, "Depeche Mode", "Enjoy The Silence")!!.genre)
+        assertEquals("Party & Novelty", SongList.find(entries, null, "Black Lace", "Agadoo")!!.genre)
+        assertNull(SongList.find(entries, null, "A-ha", "Take On Me")!!.genre)
     }
 
     @Test
@@ -33,7 +33,7 @@ class SongListTest {
             ),
             thisYear = 2026,
         ).associateBy { it.key }
-        val thriller = SongList.find(entries, "Michael Jackson", "Thriller")!!
+        val thriller = SongList.find(entries, null, "Michael Jackson", "Thriller")!!
         assertEquals(1982, thriller.year)
         assertEquals("https://example.org/thriller-2008", thriller.coverUrl) // the only cover there is
     }
@@ -49,16 +49,16 @@ class SongListTest {
             ),
             thisYear = 2026,
         ).associateBy { it.key }
-        assertNull(SongList.find(entries, "Somebody", "Nothing"))
-        assertNull(SongList.find(entries, "Time Traveller", "Future"))
-        assertEquals(1986, SongList.find(entries, "Prince", "Kiss")?.year)
-        assertNull(SongList.find(entries, "Prince", "Kiss")?.coverUrl)
+        assertNull(SongList.find(entries, null, "Somebody", "Nothing"))
+        assertNull(SongList.find(entries, null, "Time Traveller", "Future"))
+        assertEquals(1986, SongList.find(entries, null, "Prince", "Kiss")?.year)
+        assertNull(SongList.find(entries, null, "Prince", "Kiss")?.coverUrl)
     }
 
     @Test
     fun `a featured artist on the tablet still finds the list's song`() {
         val entries = SongList.entries(listOf(row("Mike Oldfield", "Moonlight Shadow", 1983)), thisYear = 2026).associateBy { it.key }
-        assertEquals(1983, SongList.find(entries, "Mike Oldfield feat. Maggie Reilly", "Moonlight Shadow")?.year)
+        assertEquals(1983, SongList.find(entries, null, "Mike Oldfield feat. Maggie Reilly", "Moonlight Shadow")?.year)
     }
 
     @Test
@@ -72,15 +72,15 @@ class SongListTest {
             ),
             thisYear = 2026,
         ).associateBy { it.key }
-        val takeOnMe = SongList.find(entries, "a-ha", "Take On Me")!!
+        val takeOnMe = SongList.find(entries, null, "a-ha", "Take On Me")!!
         assertEquals("djV11Xbc914", takeOnMe.videoId)
         assertNull(takeOnMe.videoEnd)
         assertEquals(1985, takeOnMe.year)
         // Only a part of a mix: it plays just that part.
-        val africa = SongList.find(entries, "Toto", "Africa")!!
+        val africa = SongList.find(entries, null, "Toto", "Africa")!!
         assertEquals(229, africa.videoStart)
         assertEquals(520, africa.videoEnd)
-        assertNull(SongList.find(entries, "Nobody", "Bad Id"))
+        assertNull(SongList.find(entries, null, "Nobody", "Bad Id"))
     }
 
     // ------------------------------------------------------------------ as a playlist (step 6b)
@@ -133,5 +133,52 @@ class SongListTest {
         assertEquals("find:bananarama|venus", entries[0].songId)
         assertEquals("yt:wwwwwwwwwww", entries[1].songId)
         assertEquals("whole_video", entries[1].kind)
+    }
+
+    private fun listed(id: String, artist: String, title: String, year: Int? = null) = SongList.Row(artist, title, year, null, id = id)
+
+    @Test
+    fun `a song is found by its id first, then by artist and title`() {
+        val index = SongList.index(
+            SongList.entries(listOf(listed("djV11Xbc914", "a-ha", "Take On Me", 1984), listed("amazon:B1", "P!nk", "Get the Party Started", 2001)), 2026),
+        )
+        assertEquals(1984, SongList.find(index, "djV11Xbc914", "AHA", "Take On Me 7inch")!!.year)
+        // The id wins over names that would find another song.
+        assertEquals(2001, SongList.find(index, "amazon:B1", "a-ha", "Take On Me")!!.year)
+        // An id the list doesn't have (any more): by name.
+        assertEquals("djV11Xbc914", SongList.find(index, "goneFromList", "A-ha", "Take on Me")!!.listId)
+        assertNull(SongList.find(index, "goneFromList", "Pink", "Get the Party Started"))
+    }
+
+    @Test
+    fun `a song listed twice is found by either id, and known by the first`() {
+        val index = SongList.index(
+            SongList.entries(
+                listOf(listed("p3tH4Ksu50o", "Paul Young", "Every Time You Go Away (Radio Edit)", 1985), listed("other", "Paul Young", "Every Time You Go Away", 1983)),
+                2026,
+            ),
+        )
+        for (id in listOf("p3tH4Ksu50o", "other")) {
+            val entry = SongList.find(index, id, null, null)!!
+            assertEquals("p3tH4Ksu50o", entry.listId)
+            assertEquals(1983, entry.year)
+        }
+    }
+
+    @Test
+    fun `a song with only an id counts, and one that could break the saved ids is ignored`() {
+        val entries = SongList.entries(listOf(listed("tablet:0123456789", "Black Lace", "Agadoo"), listed("not an id", "Prince", "Kiss", 1986)), 2026)
+        assertEquals("tablet:0123456789", SongList.find(SongList.index(entries), null, "Black Lace", "Agadoo")!!.listId)
+        assertNull(SongList.find(SongList.index(entries), null, "Prince", "Kiss")!!.listId)
+    }
+
+    @Test
+    fun `two songs that share only the main artist keep their own ids`() {
+        val rows = listOf(listed("queen", "Queen", "Under Pressure"), listed("both", "Queen & David Bowie", "Under Pressure"))
+        for (order in listOf(rows, rows.reversed())) {
+            val index = SongList.index(SongList.entries(order, 2026))
+            assertEquals("both", SongList.find(index, "both", null, null)!!.listId)
+            assertEquals("both", SongList.find(index, null, "Queen & David Bowie", "Under Pressure")!!.listId)
+        }
     }
 }

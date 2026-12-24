@@ -1,6 +1,7 @@
 package io.github.greeeny101.musicplayer.youtube
 
 import io.github.greeeny101.musicplayer.library.SongMatch
+import io.github.greeeny101.musicplayer.mix.Everything
 import io.github.greeeny101.musicplayer.model.Track
 import java.util.concurrent.ConcurrentHashMap
 
@@ -12,28 +13,34 @@ import java.util.concurrent.ConcurrentHashMap
  * "TheKillersVEVO", or just "Mr. Brightside" posted by "The Killers - Topic". So the artist is taken from
  * "Artist - Title" when the title has one (either way round), and otherwise from the channel's name.
  * Live and remix videos match the studio song on purpose: staff are asked, so they can still choose YouTube.
+ *
+ * From step 9b the companion's tablet copies carry the song list's id, which for most songs is the id of their video:
+ * the very same video is found by that, whatever it's called.
  */
 class TabletMatch(library: List<Track>) {
 
-    /** Song keys (see [SongMatch.keys]) -> songs on the tablet; songs shown first come first. */
-    private val byKey: Map<String, List<Track>> = buildMap<String, MutableList<Track>> {
-        library.filter { !it.isYouTube && it.uri != null }.sortedBy { it.hidden }.forEach { track ->
-            SongMatch.keys(track.artist, track.title).forEach { getOrPut(it) { mutableListOf() } += track }
+    /** Song keys (see [Everything.keys]) -> the song on the tablet; songs shown win, then the companion's copies. */
+    private val byKey: Map<String, Track> = buildMap {
+        library.filter { !it.isYouTube && it.uri != null }.sortedWith(compareBy({ it.hidden }, { !it.hasIdInFile })).forEach { track ->
+            Everything.keys(track).forEach { putIfAbsent(it, track) }
         }
     }
 
     /** The tablet's copy of [video]'s song, or null. */
     fun find(video: Track): Track? {
         if (!video.isYouTube) return null
-        return guesses(video.title, video.artist).firstNotNullOfOrNull { (artist, title) ->
-            keys(artist, title).firstNotNullOfOrNull { byKey[it]?.firstOrNull() }
+        return video.listId?.let(::findListed) ?: guesses(video.title, video.artist).firstNotNullOfOrNull { (artist, title) ->
+            keys(artist, title).firstNotNullOfOrNull(byKey::get)
         }
     }
+
+    /** The tablet's copy of the song the owner's song list knows as [listId]. */
+    fun findListed(listId: String): Track? = byKey[SongMatch.idKey(listId)]
 
     /** The tablet's copy of a song known by its artist and title (a UK number one); either side of "A / B" counts. */
     fun findSong(artist: String, title: String): Track? {
         val titles = (listOf(title) + title.split(" / ").map { it.trim() }.filter { it.isNotEmpty() }).distinct()
-        return titles.firstNotNullOfOrNull { t -> keys(artist, t).firstNotNullOfOrNull { byKey[it]?.firstOrNull() } }
+        return titles.firstNotNullOfOrNull { t -> keys(artist, t).firstNotNullOfOrNull(byKey::get) }
     }
 
     companion object {

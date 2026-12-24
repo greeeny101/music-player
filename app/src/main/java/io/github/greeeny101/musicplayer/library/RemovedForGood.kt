@@ -1,5 +1,6 @@
 package io.github.greeeny101.musicplayer.library
 
+import io.github.greeeny101.musicplayer.data.SongListEntry
 import io.github.greeeny101.musicplayer.mix.Everything
 import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.model.UNKNOWN_ARTIST
@@ -16,21 +17,37 @@ import java.util.concurrent.ConcurrentHashMap
  * or a playlist, and asking for one asks first. The list stays on this tablet: it's never sent to the companion
  * or to another tablet.
  *
- * A song is on the list when it's the very song that was removed (its id), or the same song by artist and title
- * with version words ignored ([SongMatch]), so every copy and version of it goes, ones added later included. A
- * YouTube video's title and channel are read as [TabletMatch] reads them. Songs with no artist match by id only:
- * two "Track 1"s with no artist aren't the same song.
+ * A song is on the list when it's the very song that was removed (its id), or the same song: **the song list's id
+ * decides when both have one** (step 9b, the user's rule of 2026-12-24); when either has none, artist and title do, with
+ * version words ignored ([SongMatch]), so every copy and version of it goes, ones added later included. A YouTube
+ * video's title and channel are read as [TabletMatch] reads them. Songs with no artist match by id only: two "Track 1"s
+ * with no artist aren't the same song.
  *
  * Never changed once made; [io.github.greeeny101.musicplayer.data.RemovedSongs] keeps the current one.
  */
 class RemovedForGood(val entries: List<Entry> = emptyList()) {
 
-    /** One removed song, named as it was when it was removed. [songId]: the tablet song or video it was. */
-    data class Entry(val id: Long, val artist: String, val title: String, val removedAt: Long, val songId: String? = null) {
-
-        internal val keys: Set<String> by lazy {
+    /**
+     * One removed song, named as it was when it was removed. [songId]: the tablet song or video it was; [listId]: which
+     * song of the owner's song list it is, if any.
+     */
+    data class Entry(
+        val id: Long,
+        val artist: String,
+        val title: String,
+        val removedAt: Long,
+        val songId: String? = null,
+        val listId: String? = null,
+    ) {
+        internal val names: Set<String> by lazy {
             val names = names(artist, title)
             if (songId?.startsWith("yt:") == true) names + videoKeys(artist, title) else names
+        }
+
+        /** The entry knowing which song of the owner's [songList] it is ([SongList.index]), if it's in there. */
+        fun matchedTo(songList: Map<String, SongListEntry>): Entry {
+            val ids = listOfNotNull(listId, videoListId(songId)).map(SongMatch::idKey)
+            return copy(listId = (ids + names).firstNotNullOfOrNull(songList::get)?.listId ?: listId)
         }
 
         /** "23 Dec", or "23 Dec 2026" once it's another year. */
@@ -41,29 +58,38 @@ class RemovedForGood(val entries: List<Entry> = emptyList()) {
     }
 
     private val byId = entries.filter { it.songId != null }.associateBy { it.songId!! }
-    private val byKey: Map<String, List<Entry>> =
-        entries.flatMap { entry -> entry.keys.map { it to entry } }.groupBy({ it.first }, { it.second })
+    private val byListId: Map<String?, List<Entry>> = entries.filter { it.listId != null }.groupBy { it.listId }
+    private val byName: Map<String, List<Entry>> =
+        entries.flatMap { entry -> entry.names.map { it to entry } }.groupBy({ it.first }, { it.second })
 
     val isEmpty: Boolean get() = entries.isEmpty()
 
     fun matches(track: Track): Boolean =
-        !isEmpty && (track.id in byId || names(track).any { it in byKey } || (track.isYouTube && videoKeys(track.artist, track.title).any { it in byKey }))
+        !isEmpty && (track.id in byId || track.listId in byListId || names(track).any { named(it, track) } ||
+            (track.isYouTube && videoKeys(track.artist, track.title).any { named(it, track) }))
+
+    /** Whether an entry called [name] is [track]: names don't count when both have the song list's id, which differ then. */
+    private fun named(name: String, track: Track): Boolean = byName[name]?.any { it.mayBeByName(track) } == true
+
+    private fun Entry.mayBeByName(track: Track): Boolean = listId == null || track.knownListId == null
 
     /** What [track] is on the list as; empty if it isn't on it. */
     fun entriesFor(track: Track): List<Entry> {
         if (isEmpty) return emptyList()
-        val keys = if (track.isYouTube) names(track) + videoKeys(track.artist, track.title) else names(track)
-        return (listOfNotNull(byId[track.id]) + keys.flatMap { byKey[it].orEmpty() }).distinct()
+        val names = if (track.isYouTube) names(track) + videoKeys(track.artist, track.title) else names(track)
+        val byNames = names.flatMap { byName[it].orEmpty() }.filter { it.mayBeByName(track) }
+        return (listOfNotNull(byId[track.id]) + byListId[track.listId].orEmpty() + byNames).distinct()
     }
 
     /** Those of [tracks] that aren't on the list yet, each song once (two copies of a song are one entry). */
     fun notListed(tracks: List<Track>): List<Track> {
-        val seen = HashSet<String>()
+        val seen = HashMap<String, MutableSet<String?>>() // the ids of the songs taken so far, by name and by id
         return tracks.distinctBy { it.id }.filter { track ->
             if (matches(track)) return@filter false
-            val keys = names(track)
-            val new = keys.none { it in seen }
-            seen += keys
+            val id = track.knownListId
+            val keys = listOfNotNull(id?.let(SongMatch::idKey)) + names(track)
+            val new = keys.none { key -> seen[key]?.any { it == null || id == null || it == id } == true }
+            keys.forEach { seen.getOrPut(it) { mutableSetOf() } += id }
             new
         }
     }
@@ -82,7 +108,15 @@ class RemovedForGood(val entries: List<Entry> = emptyList()) {
         }
 
         private fun names(track: Track): List<String> =
-            if (track.artist == UNKNOWN_ARTIST) emptyList() else Everything.keys(track)
+            if (track.artist == UNKNOWN_ARTIST) emptyList() else Everything.names(track)
+
+        /** The id the song list would give a removed video ("yt:<id>", or "yt:<id>@<start>-<end>" for a part). */
+        private fun videoListId(songId: String?): String? {
+            val video = songId?.takeIf { it.startsWith("yt:") }?.removePrefix("yt:") ?: return null
+            return video.take(VIDEO_ID_LENGTH) + video.drop(VIDEO_ID_LENGTH).substringBefore('-')
+        }
+
+        private const val VIDEO_ID_LENGTH = 11
 
         private fun names(artist: String, title: String): Set<String> =
             if (artist == UNKNOWN_ARTIST) emptySet() else SongMatch.keys(artist, title).toSet()

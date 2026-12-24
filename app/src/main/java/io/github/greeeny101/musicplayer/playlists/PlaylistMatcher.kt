@@ -1,13 +1,14 @@
 package io.github.greeeny101.musicplayer.playlists
 
 import io.github.greeeny101.musicplayer.library.SongMatch
+import io.github.greeeny101.musicplayer.mix.Everything
 import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.model.YouTubeVideo
 
 /**
  * Where each song of an imported playlist file plays from (step 6c), in this order:
  * 1. a song on the tablet: by where the file was (the end of its path), then by file name (if only one song
- *    has it), then by artist and title;
+ *    has it), then by the song list's id for it (step 9b), then by artist and title;
  * 2. a YouTube link in the file itself;
  * 3. the owner's song list's video for that song;
  * 4. otherwise it's kept as a song to find on YouTube ("find:"), searched for at its turn.
@@ -16,8 +17,17 @@ import io.github.greeeny101.musicplayer.model.YouTubeVideo
  */
 class PlaylistMatcher(library: List<Track>, private val songList: Map<String, ListSong>) {
 
-    /** What the owner's song list knows about a song, by [SongMatch] key: its video plays that title, not "(Live …)". */
-    data class ListSong(val year: Int?, val video: YouTubeVideo?, val title: String? = null, val artist: String? = null)
+    /**
+     * What the owner's song list knows about a song, by [SongMatch] key or id key: its video plays that title, not
+     * "(Live …)". [listId] is its id in the list, which its tablet copy carries.
+     */
+    data class ListSong(
+        val year: Int?,
+        val video: YouTubeVideo?,
+        val title: String? = null,
+        val artist: String? = null,
+        val listId: String? = null,
+    )
 
     data class Result(
         val entries: List<PlaylistEntries.Entry>,
@@ -36,9 +46,9 @@ class PlaylistMatcher(library: List<Track>, private val songList: Map<String, Li
     /** Tablet songs by file name, lower case. */
     private val byFileName: Map<String, List<Track>> = songs.filter { it.fileName.isNotEmpty() }.groupBy { it.fileName.lowercase() }
 
-    /** Tablet songs by artist and title; songs shown first win. */
+    /** Tablet songs by the song list's id, and by artist and title; songs shown win, then the companion's copies. */
     private val byKey: Map<String, Track> = buildMap {
-        songs.sortedBy { it.hidden }.forEach { t -> SongMatch.keys(t.artist, t.title).forEach { putIfAbsent(it, t) } }
+        songs.sortedWith(compareBy({ it.hidden }, { !it.hasIdInFile })).forEach { t -> Everything.keys(t).forEach { putIfAbsent(it, t) } }
     }
 
     fun match(imported: List<PlaylistFiles.Song>): Result {
@@ -73,10 +83,12 @@ class PlaylistMatcher(library: List<Track>, private val songList: Map<String, Li
             add(song.artist to song.title)
             if (song.eitherWay && song.artist != null) add(song.title to song.artist)
         }
-        val listSong = ways.firstNotNullOfOrNull { (a, t) -> SongMatch.keys(a, t).firstNotNullOfOrNull(songList::get) }
+        val listSong = song.video?.let { songList[SongMatch.idKey(it.listId)] }
+            ?: ways.firstNotNullOfOrNull { (a, t) -> SongMatch.keys(a, t).firstNotNullOfOrNull(songList::get) }
         val year = song.year ?: listSong?.year
 
         val tablet = song.path?.let(::byPath)
+            ?: listSong?.listId?.let { byKey[SongMatch.idKey(it)] }
             ?: ways.firstNotNullOfOrNull { (a, t) -> SongMatch.keys(a, t).firstNotNullOfOrNull(byKey::get) }
         if (tablet != null) {
             // The tablet's own artist and title, so a copy put back later is found by them.

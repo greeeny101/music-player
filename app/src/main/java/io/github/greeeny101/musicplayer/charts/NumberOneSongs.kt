@@ -88,7 +88,7 @@ class NumberOneSongs(
 
     suspend fun source(n: NumberOne): Source {
         tabletMatch().findSong(n.artist, n.title)?.let { return Source.Tablet(it) }
-        songListVideo(n)?.let { return Source.SongList(it) }
+        songListed(n)?.let { return it }
         searched[n.weekEnding]?.let { return Source.Searched(it) }
         return when {
             youTubeKey().isNullOrBlank() -> Source.Unavailable("Not on the tablet or in the song list, and searching YouTube needs a key")
@@ -136,12 +136,14 @@ class NumberOneSongs(
         }
     }
 
-    private suspend fun songListVideo(n: NumberOne): Track? {
+    /** [n] in the owner's song list: its tablet copy, which may write the names differently, else the list's video. */
+    private suspend fun songListed(n: NumberOne): Source? {
         val titles = (listOf(n.title) + n.title.split(" / ").map { it.trim() }).distinct()
         for (title in titles) {
             val entry = library.songListEntry(n.artist, title) ?: continue
+            entry.listId?.let(tabletMatch()::findListed)?.let { return Source.Tablet(it) }
             val id = entry.videoId ?: continue
-            return youTubeTrack(YouTubeVideo(id, entry.videoStart ?: 0, entry.videoEnd), title, n.artist)
+            return Source.SongList(youTubeTrack(YouTubeVideo(id, entry.videoStart ?: 0, entry.videoEnd), title, n.artist))
         }
         return null
     }

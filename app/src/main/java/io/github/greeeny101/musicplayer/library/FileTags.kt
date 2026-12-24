@@ -6,7 +6,8 @@ import java.io.InputStream
 import java.io.PushbackInputStream
 
 /**
- * Reads the year straight from a FLAC, Ogg Vorbis or Opus file's own tags. Plain Kotlin, so it can be tested.
+ * Reads what Android's media list doesn't give from a music file's own tags: the year of a FLAC, Ogg Vorbis or Opus
+ * file ([year]), and the song list's id in an MP3 ([songListId], step 9b). Plain Kotlin, so it can be tested.
  *
  * Android's media list only takes these files' year from a `YEAR` tag, but most taggers write `DATE`
  * (found 2026-12-22 for FLAC, the same evening for Ogg and Opus: `DATE`, a full date and `ORIGINALDATE`
@@ -35,6 +36,12 @@ object FileTags {
 
     private const val VORBIS_COMMENT = 4
 
+    /** File endings that can hold a song list id: the companion's tablet copies are all MP3s. */
+    val SONG_ID_EXTENSIONS = setOf("mp3")
+
+    /** The ID3 "TXXX" frame in which the companion writes a song's id from the song list into its tablet copies. */
+    private const val SONG_ID_FRAME = "MUSICPLAYER_SONG_ID"
+
     /** The earliest year in [input]'s tags, or null if it isn't one of these files or has no year. Never throws on bad files. */
     fun year(input: InputStream): Int? = try {
         tags(input)
@@ -54,8 +61,7 @@ object FileTags {
         // Some FLAC files start with an ID3 tag; skip it.
         if (head[0] == 'I'.code.toByte() && head[1] == 'D'.code.toByte() && head[2] == '3'.code.toByte()) {
             val rest = readExactly(stream, 6) ?: return null
-            val size = (rest[2].toInt() and 0x7f shl 21) or (rest[3].toInt() and 0x7f shl 14) or
-                (rest[4].toInt() and 0x7f shl 7) or (rest[5].toInt() and 0x7f)
+            val size = synchsafe(rest, 2)
             val footer = if (rest[1].toInt() and 0x10 != 0) 10 else 0
             if (!skipExactly(stream, (size + footer).toLong())) return null
             head = readExactly(stream, 4) ?: return null
@@ -228,6 +234,70 @@ object FileTags {
             return s
         }
     }
+
+    /**
+     * The song list's id of the song in an MP3 made by the companion ("djV11Xbc914", "vbK7SmzjK8g@229",
+     * "amazon:B001KV8G2S", "tablet:0123456789"), or null if the file has none. Never throws on bad files.
+     *
+     * ID3v2.3 or 2.4: a 10-byte header, then frames of (name, size, flags, data) up to the tag's size or the zeros
+     * that pad it. Only short "TXXX" frames are read; everything else (covers above all) is skipped unread.
+     */
+    fun songListId(input: InputStream): String? = try {
+        id3UserText(input, SONG_ID_FRAME)?.trim()?.takeIf { id -> id.isNotEmpty() && id.none { it.isWhitespace() } }
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun id3UserText(input: InputStream, name: String): String? {
+        val head = readExactly(input, 10) ?: return null
+        val version = head[3].toInt()
+        if (String(head, 0, 3, Charsets.ISO_8859_1) != "ID3" || version !in 3..4) return null
+        var left = synchsafe(head, 6)
+        if (head[5].toInt() and 0x40 != 0) { // an extended header; 2.4 counts its own 4 size bytes, 2.3 doesn't
+            val size = readExactly(input, 4) ?: return null
+            val more = if (version == 4) synchsafe(size, 0) - 4 else bigEndian(size, 0)
+            if (more < 0 || !skipExactly(input, more.toLong())) return null
+            left -= 4 + more
+        }
+        while (left > 10) {
+            val frame = readExactly(input, 10) ?: return null
+            if (frame[0].toInt() == 0) return null // padding: no more frames
+            val size = if (version == 4) synchsafe(frame, 4) else bigEndian(frame, 4)
+            left -= 10
+            if (size < 0 || size > left) return null
+            left -= size
+            if (size in 1..MAX_TAG && String(frame, 0, 4, Charsets.ISO_8859_1) == "TXXX") {
+                val (description, value) = userText(readExactly(input, size) ?: return null) ?: continue
+                if (description == name) return value
+            } else if (!skipExactly(input, size.toLong())) {
+                return null
+            }
+        }
+        return null
+    }
+
+    /** A TXXX frame's data: one byte for the encoding, then the description and the value with a zero between them. */
+    private fun userText(data: ByteArray): Pair<String, String>? {
+        val charset = when (data[0].toInt()) {
+            0 -> Charsets.ISO_8859_1
+            1 -> Charsets.UTF_16
+            2 -> Charsets.UTF_16BE
+            3 -> Charsets.UTF_8
+            else -> return null
+        }
+        // In UTF-16 the value starts with a byte order mark of its own.
+        val parts = String(data, 1, data.size - 1, charset).split('\u0000').map { it.removePrefix("\uFEFF") }
+        return if (parts.size >= 2) parts[0] to parts[1] else null
+    }
+
+    /** ID3's sizes: 4 bytes of 7 bits each. */
+    private fun synchsafe(b: ByteArray, at: Int): Int =
+        (b[at].toInt() and 0x7f shl 21) or (b[at + 1].toInt() and 0x7f shl 14) or
+            (b[at + 2].toInt() and 0x7f shl 7) or (b[at + 3].toInt() and 0x7f)
+
+    private fun bigEndian(b: ByteArray, at: Int): Int =
+        (b[at].toInt() and 0xff shl 24) or (b[at + 1].toInt() and 0xff shl 16) or
+            (b[at + 2].toInt() and 0xff shl 8) or (b[at + 3].toInt() and 0xff)
 
     private fun readExactly(input: InputStream, n: Int): ByteArray? {
         val bytes = ByteArray(n)

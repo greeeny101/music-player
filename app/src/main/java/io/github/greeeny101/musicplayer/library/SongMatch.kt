@@ -23,6 +23,12 @@ object SongMatch {
     }
 
     /**
+     * The key for a song's id in the owner's song list (step 9b), used beside [keys] and tried first: it's exact, where
+     * names can be written differently. It has a colon, which [keys] never do, so the two can share a map.
+     */
+    fun idKey(listId: String): String = "id:$listId"
+
+    /**
      * Artist and title for a file with no artist tag, from names like "006. Bananarama - Venus".
      * Only " - " with spaces counts, because many names have a hyphen in them (a-ha, Jay-Z).
      */

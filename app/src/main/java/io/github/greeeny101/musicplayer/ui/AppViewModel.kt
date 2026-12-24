@@ -896,6 +896,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 container.playlists.replaceSongList(r.playlist)
                 val filled = container.playlists.fillYearsFromSongList()
+                container.removedSongs.matchToSongList()
                 "Song list imported: ${r.listSongs} songs, and it's in Playlists. " +
                     "${songs(r.matched)} on this tablet are in it" +
                     (if (r.decadeChanged > 0) ", ${songs(r.decadeChanged)} moved to another decade." else ".") +

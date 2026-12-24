@@ -99,4 +99,23 @@ class PlaylistMatcherTest {
         assertEquals("yt:toto1234567", entry.songId)
         assertEquals("Toto" to "Africa", entry.artist to entry.title)
     }
+
+    @Test
+    fun `an imported song finds the tablet's copy by the song list's id for it`() {
+        val copy = song("pink", "Pink", "Get The Party Started").copy(listId = "amazon:B1", hasIdInFile = true)
+        val africa = song("africa", "TOTO", "Africa 1982").copy(listId = "toto1234567", hasIdInFile = true)
+        val list = mapOf(
+            SongMatch.keys("P!nk", "Get the Party Started").first() to PlaylistMatcher.ListSong(2001, null, listId = "amazon:B1"),
+            SongMatch.idKey("toto1234567") to PlaylistMatcher.ListSong(1982, YouTubeVideo("toto1234567"), listId = "toto1234567"),
+        )
+        val r = PlaylistMatcher(listOf(copy, africa), list).match(
+            listOf(
+                Song("Get the Party Started", "P!nk"),
+                // A link to the list's video, under any name.
+                Song("some video", null, video = YouTubeVideo("toto1234567")),
+            ),
+        )
+        assertEquals(listOf("pink", "africa"), r.entries.map { it.songId })
+        assertEquals(2, r.onTablet)
+    }
 }

@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
 import io.github.greeeny101.musicplayer.library.RemovedForGood
 import io.github.greeeny101.musicplayer.model.Track
 import kotlinx.coroutines.CoroutineScope
@@ -18,8 +19,8 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * A song removed for good (database 11, 2026-12-24), named as it was when it was removed. Matched by artist and
- * title, and by [songId] ("123" for a tablet song, "yt:…" for a video): see [RemovedForGood]. The song id the
- * companion writes into its copies is added with step 9b.
+ * title, by [songId] ("123" for a tablet song, "yt:…" for a video), and by [listId], the owner's song list's id for it
+ * (database 12): see [RemovedForGood].
  */
 @Entity(tableName = "removed_songs")
 data class RemovedSongEntity(
@@ -28,7 +29,10 @@ data class RemovedSongEntity(
     val title: String,
     val removedAt: Long,
     val songId: String?,
-)
+    val listId: String? = null,
+) {
+    fun toEntry() = RemovedForGood.Entry(id, artist, title, removedAt, songId, listId)
+}
 
 @Dao
 interface RemovedSongDao {
@@ -40,13 +44,26 @@ interface RemovedSongDao {
 
     @Query("DELETE FROM removed_songs WHERE id IN (:ids)")
     suspend fun delete(ids: List<Long>)
+
+    @Query("UPDATE removed_songs SET listId = :listId WHERE id = :id")
+    suspend fun setListId(id: Long, listId: String?)
+
+    /** Several in one go, so the list never shows half a change. */
+    @Transaction
+    suspend fun setListIds(entries: List<RemovedForGood.Entry>) = entries.forEach { setListId(it.id, it.listId) }
 }
 
 /**
  * The Removed for good list, saved on this tablet only. Use it from the main thread: a change shows in [list]
  * as soon as [add] or [putBack] returns, so nothing can pick a song that has just been removed.
+ *
+ * [songList] is the owner's song list ([io.github.greeeny101.musicplayer.library.SongList.index]).
  */
-class RemovedSongs(private val dao: RemovedSongDao, scope: CoroutineScope) {
+class RemovedSongs(
+    private val dao: RemovedSongDao,
+    scope: CoroutineScope,
+    private val songList: suspend () -> Map<String, SongListEntry>,
+) {
 
     private val _list = MutableStateFlow<RemovedForGood?>(null)
 
@@ -61,7 +78,7 @@ class RemovedSongs(private val dao: RemovedSongDao, scope: CoroutineScope) {
     init {
         scope.launch {
             dao.observeAll().collect { rows ->
-                val entries = rows.map { RemovedForGood.Entry(it.id, it.artist, it.title, it.removedAt, it.songId) }
+                val entries = rows.map { it.toEntry() }
                 if (_list.value?.entries != entries) _list.value = RemovedForGood(entries)
             }
         }
@@ -70,10 +87,15 @@ class RemovedSongs(private val dao: RemovedSongDao, scope: CoroutineScope) {
     /** Puts [tracks] on the list; returns the entries made (none for songs already on it). */
     suspend fun add(tracks: List<Track>): List<RemovedForGood.Entry> = changing.withLock {
         val at = System.currentTimeMillis()
-        val rows = now.notListed(tracks).map { RemovedSongEntity(artist = it.artist, title = it.title, removedAt = at, songId = it.id) }
-        if (rows.isEmpty()) return@withLock emptyList()
+        val new = now.notListed(tracks)
+        if (new.isEmpty()) return@withLock emptyList()
+        val list = songList()
+        val rows = new.map { track ->
+            val listId = RemovedForGood.Entry(0, track.artist, track.title, at, track.id, track.knownListId).matchedTo(list).listId
+            RemovedSongEntity(artist = track.artist, title = track.title, removedAt = at, songId = track.id, listId = listId)
+        }
         val ids = rows.chunked(MAX_ROWS).flatMap { dao.insert(it) }
-        val added = rows.zip(ids) { row, id -> RemovedForGood.Entry(id, row.artist, row.title, row.removedAt, row.songId) }.reversed()
+        val added = rows.zip(ids) { row, id -> row.copy(id = id).toEntry() }.reversed()
         val known = now.entries
         _list.value = RemovedForGood(added.filterNot { it in known } + known)
         added
@@ -84,6 +106,19 @@ class RemovedSongs(private val dao: RemovedSongDao, scope: CoroutineScope) {
         val ids = entries.mapTo(HashSet()) { it.id }
         _list.value = RemovedForGood(now.entries.filterNot { it.id in ids })
         ids.chunked(MAX_ROWS).forEach { dao.delete(it) }
+    }
+
+    /**
+     * After a song list import: which of its songs the removed ones are, so one stays out even when its tablet copy
+     * writes the names differently.
+     */
+    suspend fun matchToSongList() = changing.withLock {
+        val list = songList()
+        val entries = now.entries.map { it.matchedTo(list) }
+        val changed = entries - now.entries.toSet()
+        if (changed.isEmpty()) return@withLock
+        _list.value = RemovedForGood(entries)
+        dao.setListIds(changed)
     }
 
     private companion object {

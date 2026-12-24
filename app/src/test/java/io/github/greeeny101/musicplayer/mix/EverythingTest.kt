@@ -148,4 +148,30 @@ class EverythingTest {
         assertEquals(listOf("1", "2"), ids(Everything.build(library, listOf(songList), today = 1223, removed = gone("a-ha", "Take on Me (Live)"))))
         assertEquals(listOf("1"), ids(Everything.build(library, emptyList(), today = 1223, removed = gone("Kajagoogoo", "Too Shy"))))
     }
+
+    // ---- the song list's ids (step 9b): the companion's copy writes the names another way
+
+    private val companionCopy = tablet("9", "AHA", "Take On Me 7inch").copy(listId = "djV11Xbc914", hasIdInFile = true)
+    private val compilationCopy = tablet("8", "a-ha", "Take On Me").copy(listId = "djV11Xbc914")
+
+    @Test
+    fun `other copies of a song in the list aren't added again, by id`() {
+        val list = playlist("list", tabletIds = listOf("9"), songList = true)
+        assertEquals(listOf("9", "1", "2"), ids(Everything.build(library + companionCopy + compilationCopy, listOf(list), today = 1223)))
+    }
+
+    @Test
+    fun `a kept-out song stays out by id, whichever copy or video the playlist has`() {
+        val list = playlist("list", tabletIds = listOf("9"), songList = true)
+        val christmas = playlist("xmas", videos = listOf(video("djV11Xbc914", "Some Channel", "ta-ke on me lyrics")), keptOut = true)
+        val pool = Everything.build(library + companionCopy + compilationCopy, listOf(list, christmas), today = 1101)
+        assertEquals(listOf("1", "2"), ids(pool))
+    }
+
+    @Test
+    fun `a song removed for good is left out by id`() {
+        val list = playlist("list", tabletIds = listOf("9"), songList = true)
+        val gone = RemovedForGood(listOf(RemovedForGood.Entry(1, "a-ha", "Take On Me", removedAt = 0, listId = "djV11Xbc914")))
+        assertEquals(listOf("1", "2"), ids(Everything.build(library + companionCopy, listOf(list), today = 1223, removed = gone)))
+    }
 }

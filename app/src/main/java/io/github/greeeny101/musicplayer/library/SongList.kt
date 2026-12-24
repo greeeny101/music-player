@@ -12,8 +12,8 @@ import java.io.Reader
  * e.g. playlist.json: song info for the tablet's songs ([entries]), and from step 6b a playlist ([playlistEntries]).
  *
  * Accepted shapes: `{"songs": [ … ]}` or a plain `[ … ]`, each song with `artist`, `song` (or `title`),
- * and optionally `year`, `cover_art`, `youtube` and `genre` (one of [Genres.LIST], set by the combiner from
- * 2026-12-22). Anything else in the file is ignored.
+ * and optionally `id` (the song's own, also written into its tablet copy: step 9b), `year`, `cover_art`, `youtube` and
+ * `genre` (one of [Genres.LIST], set by the combiner from 2026-12-22). Anything else in the file is ignored.
  */
 object SongList {
 
@@ -30,6 +30,8 @@ object SongList {
         val kind: String? = null,
         /** One of [Genres.LIST], or null. */
         val genre: String? = null,
+        /** The song's id in the list: "<video id>", "<video id>@<start second>", "amazon:…" or "tablet:…". */
+        val id: String? = null,
     )
 
     /** Reads the file a song at a time, so a large list doesn't need much memory. */
@@ -66,6 +68,7 @@ object SongList {
             var video: Triple<String?, Int?, Int?> = Triple(null, null, null)
             var kind: String? = null
             var genre: String? = null
+            var id: String? = null
             json.beginObject()
             while (json.hasNext()) {
                 val name = json.nextName()
@@ -81,11 +84,12 @@ object SongList {
                     "youtube" -> video = readVideo(json)
                     "type" -> kind = json.stringOrSkip()
                     "genre" -> genre = json.stringOrSkip()
+                    "id" -> id = json.stringOrSkip()
                     else -> json.skipValue()
                 }
             }
             json.endObject()
-            rows += Row(artist, title, year, cover, video.first, video.second, video.third, kind, genre)
+            rows += Row(artist, title, year, cover, video.first, video.second, video.third, kind, genre, id)
         }
         json.endArray()
     }
@@ -129,7 +133,8 @@ object SongList {
 
     /**
      * One entry per song key. When the list has a song more than once, the earliest year wins
-     * (the later ones are usually re-releases), and its cover is used if it has one; the first genre given is kept.
+     * (the later ones are usually re-releases), and its cover is used if it has one; the first genre given is kept,
+     * and so is every id.
      */
     fun entries(rows: List<Row>, thisYear: Int): List<SongListEntry> {
         val best = HashMap<String, SongListEntry>()
@@ -137,7 +142,8 @@ object SongList {
             val year = row.year?.takeIf { it in 1900..thisYear }
             val cover = row.coverUrl?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
             val genre = row.genre?.trim()?.ifEmpty { null }
-            if (year == null && cover == null && row.videoId == null && genre == null) continue
+            val id = row.id?.takeIf { id -> id.isNotEmpty() && id.none { it.isWhitespace() } }
+            if (year == null && cover == null && row.videoId == null && genre == null && id == null) continue
             for (key in SongMatch.keys(row.artist, row.title)) {
                 val old = best[key]
                 val entry = when {
@@ -145,6 +151,7 @@ object SongList {
                     year != null && (old.year == null || year < old.year) -> old.copy(year = year, coverUrl = cover ?: old.coverUrl)
                     else -> old.copy(coverUrl = old.coverUrl ?: cover)
                 }.let { if (it.genre == null && genre != null) it.copy(genre = genre) else it }
+                    .let { if (id != null) it.copy(listIds = listOfNotNull(it.listIds, id).joinToString(" ")) else it }
                 best[key] = withVideo(entry, row)
             }
         }
@@ -209,7 +216,17 @@ object SongList {
         return byKey.values.toList()
     }
 
-    /** The list's entry for a song, by full artist first, then main artist. */
-    fun find(index: Map<String, SongListEntry>, artist: String?, title: String?): SongListEntry? =
-        SongMatch.keys(artist, title).firstNotNullOfOrNull(index::get)
+    /** The saved list for looking songs up in with [find]: by artist and title, and by each id. */
+    fun index(entries: List<SongListEntry>): Map<String, SongListEntry> {
+        val index = HashMap<String, SongListEntry>()
+        for (entry in entries) index[entry.key] = entry
+        // First as the id a song is known by, then as another id of a song listed twice.
+        for (entry in entries) entry.listId?.let { index.putIfAbsent(SongMatch.idKey(it), entry) }
+        for (entry in entries) entry.listIds?.split(' ')?.forEach { index.putIfAbsent(SongMatch.idKey(it), entry) }
+        return index
+    }
+
+    /** The list's entry for a song: by [listId] (a tablet copy's, or a video's), then by full artist, then main artist. */
+    fun find(index: Map<String, SongListEntry>, listId: String?, artist: String?, title: String?): SongListEntry? =
+        listId?.let { index[SongMatch.idKey(it)] } ?: SongMatch.keys(artist, title).firstNotNullOfOrNull(index::get)
 }
