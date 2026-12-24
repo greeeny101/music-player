@@ -181,6 +181,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // Sound
     val eqBands: List<Float> get() = qs.eqBands
 
+    /** Set while a fader moves, ahead of the saved setting catching up. */
+    private var allSongsEqChanged by mutableStateOf<List<Float>?>(null)
+
+    /** The All-songs EQ: under every tablet song's own EQ. Changing it needs the owner PIN. */
+    val allSongsEq: List<Float> get() = allSongsEqChanged ?: saved?.allSongsEq ?: SoundControl.FLAT
+
+    /** For the dot on the deck's EQ button. */
+    val allSongsEqOn: Boolean get() = allSongsEq.any { it != 0f }
+
+    /** The EQ dialog shows the All-songs EQ (only while unlocked) instead of this song's. */
+    var editingAllSongsEq by mutableStateOf(false)
+        private set
+
+    /** The faders the EQ dialog shows: this song's own, or the All-songs EQ. */
+    val shownEq: List<Float> get() = if (editingAllSongsEq) allSongsEq else eqBands
+
     /** The song playing has a remembered sound, and it's what's playing now (the SAVED SOUND tag). */
     val usingRememberedSound: Boolean
         get() = current?.track?.savedSound?.let { it == SavedSound(songTrimDb, eqBands) } ?: false
@@ -320,6 +336,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 positionSec = (queue.positionMs() / 1000).toInt()
                 if (isUnlocked && System.currentTimeMillis() > unlockedUntil) {
                     isUnlocked = false
+                    editingAllSongsEq = false
                     if (screen == Screen.SETTINGS) screen = Screen.NOW_PLAYING
                 }
                 delay(500)
@@ -418,6 +435,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun lockNow() {
         unlockedUntil = 0
         isUnlocked = false
+        editingAllSongsEq = false
         if (screen == Screen.SETTINGS) screen = Screen.NOW_PLAYING
         message = "Locked"
     }
@@ -615,12 +633,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setTrim(db: Int) = queue.setTrim(db)
 
-    fun setEqBand(index: Int, db: Float) {
-        val snapped = ((db * 2).roundToInt() / 2f).coerceIn(-Equalizer.MAX_DB, Equalizer.MAX_DB)
-        if (snapped != eqBands[index]) queue.setEqBand(index, snapped)
+    /** The EQ dialog's This song / All songs switch: All songs asks for the owner PIN first. */
+    fun chooseEqSide(allSongs: Boolean) {
+        if (!allSongs) editingAllSongsEq = false
+        else requirePin("Change the EQ for all songs") { editingAllSongsEq = true }
     }
 
-    fun applyEqPreset(values: List<Float>) = queue.setEq(values)
+    /** A fader on the side the EQ dialog shows. */
+    fun setEqBand(index: Int, db: Float) {
+        val snapped = ((db * 2).roundToInt() / 2f).coerceIn(-Equalizer.MAX_DB, Equalizer.MAX_DB)
+        if (editingAllSongsEq) {
+            if (snapped != allSongsEq[index]) changeAllSongsEq(allSongsEq.toMutableList().also { it[index] = snapped })
+        } else if (snapped != eqBands[index]) {
+            queue.setEqBand(index, snapped)
+        }
+    }
+
+    /** A quick preset, on the side the EQ dialog shows. */
+    fun applyEqPreset(values: List<Float>) = if (editingAllSongsEq) changeAllSongsEq(values) else queue.setEq(values)
+
+    /** Heard at once (the sound chain reads it for every song), then saved. Only while unlocked. */
+    private fun changeAllSongsEq(bands: List<Float>) {
+        if (!isUnlocked) {
+            editingAllSongsEq = false
+            return
+        }
+        allSongsEqChanged = bands
+        container.sound.globalEq = bands
+        viewModelScope.launch { container.settings.setAllSongsEq(bands) }
+    }
 
     /** Next time this song plays, it starts with this volume and EQ. Anyone can do it (decided 2026-12-19). */
     fun rememberSoundForSong() {

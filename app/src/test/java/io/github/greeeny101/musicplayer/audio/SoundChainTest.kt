@@ -55,6 +55,18 @@ class SoundChainTest {
     }
 
     @Test
+    fun `the All songs EQ is part of the chain, under the song's own`() {
+        val global = SoundControl.FLAT.toMutableList().apply { this[5] = -6f } // 1 kHz
+        val own = SoundControl.FLAT.toMutableList().apply { this[5] = 2f }
+        val sound = song(lufs = null, eq = own)
+        val chain = SoundChain(rate, 2).apply { start(sound, target, -1f, global) }
+        val signal = sine(1.0, -30.0, rate)
+        val before = rmsDb(signal, from = signal.size / 2)
+        val frames = chain.process(signal, signal.size / 2, sound, target, -1f, global)
+        assertEquals(-4.0, rmsDb(signal, from = signal.size / 2, to = frames * 2) - before, 0.1)
+    }
+
+    @Test
     fun `boosting a loud song still stays under the ceiling`() {
         val sound = song(lufs = -30f, trimDb = 6f, eq = List(10) { 12f })
         val chain = SoundChain(rate, 2).apply { start(sound, target, -1f) }

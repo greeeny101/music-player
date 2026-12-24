@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import io.github.greeeny101.musicplayer.audio.Equalizer
 import io.github.greeeny101.musicplayer.audio.Limiter
 import io.github.greeeny101.musicplayer.audio.SoundControl
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +39,8 @@ data class SavedSettings(
     val librarySort: String? = null,
     /** Number one on a date: also the weeks either side (Settings, off at first; decided 2026-12-23). */
     val numberOneNeighbours: Boolean = false,
+    /** The All-songs EQ, in dB per band, under every tablet song's own EQ (owner PIN; decided 2026-12-23). */
+    val allSongsEq: List<Float> = SoundControl.FLAT,
 ) {
     /** True while 0000 still unlocks, including when the owner sets 0000 again. */
     val pinIsDefault: Boolean get() = pinMatches(DEFAULT_PIN)
@@ -63,6 +66,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
     private val youTubeKeyKey = stringPreferencesKey("youtube_key")
     private val librarySortKey = stringPreferencesKey("library_sort")
     private val numberOneNeighboursKey = booleanPreferencesKey("number_one_neighbours")
+    private val allSongsEqKey = stringPreferencesKey("all_songs_eq")
 
     /** Null until loaded from storage, so a changed PIN is never mistaken for the starting one. */
     val settings: StateFlow<SavedSettings?> = context.settingsDataStore.data
@@ -77,6 +81,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
                 youTubeKey = prefs[youTubeKeyKey],
                 librarySort = prefs[librarySortKey],
                 numberOneNeighbours = prefs[numberOneNeighboursKey] ?: false,
+                allSongsEq = readEq(prefs[allSongsEqKey]),
             )
         }
         .stateIn(scope, SharingStarted.Eagerly, null)
@@ -99,6 +104,18 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
 
     suspend fun setNumberOneNeighbours(on: Boolean) {
         context.settingsDataStore.edit { it[numberOneNeighboursKey] = on }
+    }
+
+    /** Saved as the 10 values in dB, "0,0,2.5,…". */
+    suspend fun setAllSongsEq(bands: List<Float>) {
+        context.settingsDataStore.edit {
+            if (bands.all { b -> b == 0f }) it.remove(allSongsEqKey) else it[allSongsEqKey] = bands.joinToString(",")
+        }
+    }
+
+    private fun readEq(text: String?): List<Float> {
+        val bands = text?.split(",")?.map { it.trim().toFloatOrNull() ?: return SoundControl.FLAT } ?: return SoundControl.FLAT
+        return if (bands.size == SoundControl.FLAT.size) bands.map { it.coerceIn(-Equalizer.MAX_DB, Equalizer.MAX_DB) } else SoundControl.FLAT
     }
 
     suspend fun setLibrarySort(sort: String) {

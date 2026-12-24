@@ -31,6 +31,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class MusicPlayerApplication : Application() {
@@ -102,6 +103,8 @@ class AppContainer(app: Application) {
     )
 
     init {
+        // Only once: from then on the EQ dialog sets it while a fader moves, so a slower save never puts it back.
+        scope.launch { sound.globalEq = settings.settings.filterNotNull().first().allSongsEq }
         scope.launch {
             settings.settings.filterNotNull().collect {
                 sound.targetLufs = it.loudnessTargetLufs

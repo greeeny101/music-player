@@ -748,6 +748,13 @@ Source:     ☐ City songs  [⊘ KEPT OUT]
 - The phone page redraws Up Next only when it changed, so a choice isn't swapped under the finger by the 5-second refresh, and the "more below" fade is off while a song's choices are open (it dimmed the Remove button).
 - The Settings switch is its own panel, *Number one on a date*, in the right-hand column.
 
+### As built: step 2 (2026-12-24, tried on the virtual tablet)
+
+- **The This song / All songs switch sits in the dialog's title row**, so the dialog is no taller. It has no tick (the tick's room cut the labels short); the filled half shows the side. *All songs* shows a 🔒 until the PIN is in, and a dot while it isn't flat.
+- **The dialog always opens on This song.** Tapping *All songs* asks for the PIN (cancel stays on This song); when the 5 minutes run out, or on Lock, it goes back to This song.
+- **This song says when the All songs EQ is on** ("The All songs EQ is on as well: this song's EQ adds to it"); its faders still show only the song's own EQ.
+- **Changes are heard as the fader moves and saved straight away**; *Flat* removes the setting. After a restart the saved All-songs EQ is back before the first song plays (the `SoundProcessor` log lists it for each song).
+
 ## Parked, for later phases
 
 Noted while starting phase 5 (moved here from the phase 5 handoff note, 2026-12-20):

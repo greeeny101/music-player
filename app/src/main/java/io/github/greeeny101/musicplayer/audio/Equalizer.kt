@@ -26,8 +26,14 @@ class Equalizer(private val sampleRate: Int, private val channels: Int) {
      * The bands' new settings in dB. With [immediately] false (while music plays), each band moves at
      * most [STEP_DB] per call to [process], so dragging a fader doesn't click.
      */
-    fun setBands(db: List<Float>, immediately: Boolean) {
-        for (b in 0 until BANDS) target[b] = db.getOrElse(b) { 0f }.coerceIn(-MAX_DB, MAX_DB)
+    fun setBands(db: List<Float>, immediately: Boolean) = setBands(db, NONE, immediately)
+
+    /**
+     * The All-songs EQ ([global]) with a song's own EQ ([song]) on top: they add up band by band, and the
+     * sum is held within ±[MAX_DB] (decided 2026-12-23).
+     */
+    fun setBands(global: List<Float>, song: List<Float>, immediately: Boolean) {
+        for (b in 0 until BANDS) target[b] = sum(global, song, b)
         if (immediately) {
             for (b in 0 until BANDS) apply(b, target[b])
         }
@@ -112,5 +118,10 @@ class Equalizer(private val sampleRate: Int, private val channels: Int) {
         /** About one octave wide, like a hardware graphic EQ. */
         const val Q = 1.41
         const val STEP_DB = 0.5f
+        private val NONE: List<Float> = List(BANDS) { 0f }
+
+        /** One band of the All-songs EQ plus a song's own, held within ±[MAX_DB]. */
+        fun sum(global: List<Float>, song: List<Float>, band: Int): Float =
+            (global.getOrElse(band) { 0f } + song.getOrElse(band) { 0f }).coerceIn(-MAX_DB, MAX_DB)
     }
 }

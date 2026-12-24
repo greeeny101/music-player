@@ -57,6 +57,7 @@ The right-hand side shows the next songs.
 - **This song − / +** changes just the song that's playing. The next song goes back to normal.
 - **EQ** adjusts bass and treble for this song.
 - **Remember for this song** keeps your change for every time that song plays.
+- **EQ › All songs** (needs your PIN) shapes every song from the tablet, for example a little more bass for the bar's speakers. A song's own EQ is added on top. While it's on, a small dot shows on the **EQ** button. Tap **Flat** to turn it off. YouTube songs aren't changed.
 
 The app evens out loud and quiet songs by itself, so you shouldn't need these often.
 

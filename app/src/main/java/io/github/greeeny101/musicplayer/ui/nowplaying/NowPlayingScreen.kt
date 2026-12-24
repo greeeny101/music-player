@@ -188,10 +188,18 @@ private fun DeckPanel(vm: AppViewModel, onOpenSound: () -> Unit) {
             Spacer(Modifier.weight(1f))
             ThisSongTrim(trimDb = vm.songTrimDb, maxDb = vm.maxTrimDb, onNudge = vm::nudgeTrim)
             Spacer(Modifier.width(12.dp))
+            // A dot while the All songs EQ isn't flat, so it's never left on by mistake.
             FilledTonalButton(onClick = onOpenSound, modifier = Modifier.height(52.dp)) {
                 Icon(Icons.Filled.Equalizer, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("EQ")
+                if (vm.allSongsEqOn) {
+                    Spacer(Modifier.width(6.dp))
+                    Badge(
+                        containerColor = colors.primary,
+                        modifier = Modifier.semantics { contentDescription = "All songs EQ on" },
+                    )
+                }
             }
             Spacer(Modifier.width(16.dp))
             LimiterIndicator(active = !isYouTube, working = vm.limiterWorking)

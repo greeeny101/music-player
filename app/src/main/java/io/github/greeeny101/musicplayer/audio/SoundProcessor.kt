@@ -19,7 +19,7 @@ import kotlin.math.roundToInt
  * current one is still being heard. At each song boundary the player restarts ("flushes") its audio
  * processors and says which playlist item the audio that follows belongs to; the item's media id is its
  * Up Next key, which picks that song's settings from [SoundControl]. So a song's own volume and EQ start
- * exactly where its audio starts.
+ * exactly where its audio starts. The All-songs EQ applies to every song, under the song's own.
  */
 @UnstableApi
 class SoundProcessor(private val control: SoundControl) : BaseAudioProcessor() {
@@ -49,7 +49,8 @@ class SoundProcessor(private val control: SoundControl) : BaseAudioProcessor() {
         Log.d(
             TAG,
             "Audio now belongs to song $key: auto-level ${SoundControl.levelDb(sound?.lufs, control.targetLufs)} dB, " +
-                "this song ${sound?.trimDb ?: 0f} dB, EQ ${sound?.eq?.takeIf { it != SoundControl.FLAT } ?: "flat"}",
+                "this song ${sound?.trimDb ?: 0f} dB, EQ ${sound?.eq?.takeIf { it != SoundControl.FLAT } ?: "flat"}, " +
+                "all songs EQ ${control.globalEq.takeIf { it != SoundControl.FLAT } ?: "flat"}",
         )
     }
 
@@ -58,7 +59,7 @@ class SoundProcessor(private val control: SoundControl) : BaseAudioProcessor() {
         val current = chain?.takeIf { chainFormat == format } ?: SoundChain(format.sampleRate, format.channelCount)
         chain = current
         chainFormat = format
-        current.start(control.soundFor(key), control.targetLufs, control.ceilingDb)
+        current.start(control.soundFor(key), control.targetLufs, control.ceilingDb, control.globalEq)
         tailPending = false
         return current
     }
@@ -84,7 +85,7 @@ class SoundProcessor(private val control: SoundControl) : BaseAudioProcessor() {
             for (i in 0 until count) samples[i] = shorts.get(i) / 32768f
         }
         inputBuffer.position(inputBuffer.position() + count * bytesPerSample)
-        val frames = chain.process(samples, count / channels, control.soundFor(key), control.targetLufs, control.ceilingDb)
+        val frames = chain.process(samples, count / channels, control.soundFor(key), control.targetLufs, control.ceilingDb, control.globalEq)
         write(frames * channels)
         reportLimiter(chain)
     }

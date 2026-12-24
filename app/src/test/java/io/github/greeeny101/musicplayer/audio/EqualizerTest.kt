@@ -61,6 +61,32 @@ class EqualizerTest {
     }
 
     @Test
+    fun `the All songs EQ and a song's own add up band by band`() {
+        val global = bands(5 to 4f, 2 to -3f) // 1 kHz up, 125 Hz down
+        val song = bands(5 to 2f, 2 to 3f)
+        val eq = Equalizer(rate, 2).apply { setBands(global, song, immediately = true) }
+        assertEquals(6.0, eq.responseDb(1000.0), 0.01)
+        assertEquals(6.0, measuredDb(eq, 1000.0), 0.1)
+        assertEquals(0.0, eq.responseDb(125.0), 0.1) // −3 and +3 cancel out
+    }
+
+    @Test
+    fun `the two EQs together are held within 12 dB`() {
+        assertEquals(12f, Equalizer.sum(bands(5 to 9f), bands(5 to 8f), 5))
+        assertEquals(-12f, Equalizer.sum(bands(5 to -12f), bands(5 to -6f), 5))
+        val eq = Equalizer(rate, 2).apply { setBands(bands(5 to 9f), bands(5 to 8f), immediately = true) }
+        assertEquals(12.0, eq.responseDb(1000.0), 0.01)
+    }
+
+    @Test
+    fun `a flat All songs EQ leaves a song's own as it was`() {
+        val song = bands(5 to 6f)
+        val alone = Equalizer(rate, 2).apply { setBands(song, immediately = true) }
+        val withFlat = Equalizer(rate, 2).apply { setBands(SoundControl.FLAT, song, immediately = true) }
+        assertEquals(alone.responseDb(1000.0), withFlat.responseDb(1000.0), 1e-9)
+    }
+
+    @Test
     fun `a band above what the file can hold is left alone`() {
         val eq = Equalizer(22_050, 2).apply { setBands(bands(9 to 12f), immediately = true) } // 16 kHz
         val signal = sine(0.5, -6.0, 22_050, frequency = 440.0)

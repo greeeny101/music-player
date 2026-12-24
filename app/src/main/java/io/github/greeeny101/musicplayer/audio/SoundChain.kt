@@ -23,21 +23,31 @@ class SoundChain(private val sampleRate: Int, private val channels: Int) {
     /** How many frames the limiter holds back; [drain] lets them out. */
     val delayFrames: Int get() = limiter.delayFrames
 
-    /** A new song (or a jump within one): settings apply at once and the filters start afresh. */
-    fun start(sound: SoundControl.SongSound?, targetLufs: Float, ceilingDb: Float) {
+    /**
+     * A new song (or a jump within one): settings apply at once and the filters start afresh. [globalEq] is
+     * the All-songs EQ; the song's own EQ adds to it.
+     */
+    fun start(sound: SoundControl.SongSound?, targetLufs: Float, ceilingDb: Float, globalEq: List<Float> = SoundControl.FLAT) {
         levelGain = dbToGain(SoundControl.levelDb(sound?.lufs, targetLufs))
         trimGain = dbToGain(sound?.trimDb ?: 0f)
-        eq.setBands(sound?.eq ?: SoundControl.FLAT, immediately = true)
+        eq.setBands(globalEq, sound?.eq ?: SoundControl.FLAT, immediately = true)
         eq.reset()
         limiter.ceilingDb = ceilingDb
         limiter.reset()
     }
 
     /** Processes [frames] interleaved frames in place; returns how many frames are ready (see [Limiter.process]). */
-    fun process(samples: FloatArray, frames: Int, sound: SoundControl.SongSound?, targetLufs: Float, ceilingDb: Float): Int {
+    fun process(
+        samples: FloatArray,
+        frames: Int,
+        sound: SoundControl.SongSound?,
+        targetLufs: Float,
+        ceilingDb: Float,
+        globalEq: List<Float> = SoundControl.FLAT,
+    ): Int {
         val levelTarget = dbToGain(SoundControl.levelDb(sound?.lufs, targetLufs))
         val trimTarget = dbToGain(sound?.trimDb ?: 0f)
-        eq.setBands(sound?.eq ?: SoundControl.FLAT, immediately = false)
+        eq.setBands(globalEq, sound?.eq ?: SoundControl.FLAT, immediately = false)
         limiter.ceilingDb = ceilingDb
 
         var i = 0

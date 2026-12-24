@@ -14,6 +14,9 @@ class SoundControl {
     @Volatile var targetLufs: Float = DEFAULT_TARGET_LUFS
     @Volatile var ceilingDb: Float = Limiter.DEFAULT_CEILING_DB
 
+    /** The All-songs EQ (the EQ dialog's All songs side, owner PIN), under every tablet song's own EQ. YouTube songs don't get it. */
+    @Volatile var globalEq: List<Float> = FLAT
+
     /** The song playing and the next one, by key. */
     @Volatile var songs: Map<String, SongSound> = emptyMap()
 
