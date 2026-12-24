@@ -52,7 +52,11 @@ fun NumberOnesDialog(vm: AppViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             DateBox(vm)
             Text(
-                "Type a date, such as a birthday, to see that week's UK number one and the ones either side.",
+                if (vm.settings.numberOneNeighbours) {
+                    "Type a date, such as a birthday, to see that week's UK number one and the ones either side."
+                } else {
+                    "Type a date, such as a birthday, to see that week's UK number one."
+                },
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),

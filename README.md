@@ -46,6 +46,7 @@ If the internet goes down, **"⚠ No internet: tablet songs only"** shows under 
 
 ### Up Next
 The right-hand side shows the next songs.
+- **Tap a song** to see its choices: **Play now** (it plays straight away; the songs above it stay in the list) or **Play next**. Tap it again to close them.
 - **✕** takes a song off the list.
 - **Drag the ≡ handle** to move a song up or down.
 - **R** marks a request.
@@ -84,7 +85,7 @@ Go to **YouTube**, type the song name and tap **Search**, or paste a YouTube lin
 ![YouTube: search, paste a link, or replay a recent request](docs/images/youtube.png)
 
 ### Number one on a date
-Someone's birthday? On the **YouTube** screen, tap **Number 1s** and type a date. It shows the UK number one that week, and the weeks either side.
+Someone's birthday? On the **YouTube** screen, tap **Number 1s** and type a date. It shows the UK number one that week. To see the weeks either side as well, turn on **Settings › Number one on a date › Also show the weeks either side** (on the tablet and the phone page).
 
 ---
 
@@ -96,7 +97,7 @@ Staff can add requests and skip songs from their own phone, with nothing to inst
 2. Scan it with the phone's camera. The phone must be on the **bar's Wi-Fi**.
 3. The page opens. Save it to the phone's home screen to find it again easily.
 
-From the phone you can search, paste YouTube links, pick songs from the tablet, use Back / Play-Pause / Skip, and move songs up in Up Next.
+From the phone you can search, paste YouTube links, pick songs from the tablet, and use Back / Play-Pause / Skip. In Up Next, **⤒** moves a song to the top, and **tapping a song** shows **Play now**, **Next** and **Remove**.
 
 Playlists can be brought in from the phone too, in the **Add a song or a playlist** box: paste a YouTube playlist link and tap **Import to the tablet**, or tap **Import a playlist file…** and choose a playlist file saved on the phone. The phone asks the same questions as the tablet and shows the same summary, and the tablet shows a short message so whoever is there knows a new playlist arrived. The playlist is only saved: play it from the tablet.
 
@@ -147,7 +148,7 @@ In **Library**, tick the songs, then **Set decade / genre**. **Fix song info** (
 - The **Source** column shows where each song plays from: a little **tablet** for the tablet's own copy, a red **YT** for YouTube, a **globe with a magnifying glass** for a song the app will look for on YouTube at its turn (**Not found yet**), and **?** for a song YouTube doesn't have.
 - In an open playlist, tick songs to **Play now**, **Play next** or **Add to queue**, like in the Library. With several ticked, Play now plays the first and puts the rest next.
 - In an open playlist, tap a heading (Title, Artist, Year, Genre, Source, Time) to sort the list, and again to reverse it. This only changes what you see: **Play** still plays the playlist's own order. Tap **#** to go back to that order (you can only drag songs in it).
-- **⋮ › Keep out of Everything** (needs the PIN) is for Christmas or football playlists: their songs only play when you choose that playlist, or between dates you set (for example 1–31 December).
+- **⋮ › Keep out of Everything** (needs the PIN) is for Christmas or football playlists: their songs only play when you choose that playlist, or between dates you set (for example 1–31 December). A red **⊘ KEPT OUT** label beside the playlist's name shows it's kept out (with **JOINS 1 DEC** if it has dates); between its dates it says **IN EVERYTHING UNTIL 31 DEC**. The label also shows in the opened playlist and in Now Playing's **Source** list.
 
 ### Bring in a playlist from another app
 1. Save the playlist as a file and put it in the tablet's **Download** folder (with a USB cable, or by email or Google Drive). Or import it straight from a phone (see **Using your phone as a remote**).

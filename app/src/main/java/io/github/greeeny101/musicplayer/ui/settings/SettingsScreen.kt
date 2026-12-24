@@ -5,6 +5,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
@@ -101,6 +102,16 @@ fun SettingsScreen(vm: AppViewModel) {
                     Text("Dark theme", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     Switch(checked = vm.darkTheme, onCheckedChange = vm::changeTheme)
                 }
+            }
+            SettingsPanel("Number one on a date", Icons.Filled.EmojiEvents) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Also show the weeks either side", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = s.numberOneNeighbours,
+                        onCheckedChange = { vm.updateSettings(s.copy(numberOneNeighbours = it)) },
+                    )
+                }
+                Hint("Off: only that week's number one. On: the ones just before and after too. On the tablet and the phone page.")
             }
             SettingsPanel("Owner PIN", Icons.Filled.Lock) {
                 Text(

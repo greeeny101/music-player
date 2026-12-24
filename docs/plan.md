@@ -740,6 +740,14 @@ Source:     ☐ City songs  [⊘ KEPT OUT]
 5. **6e** (no database change): `play-services-auth` (latest at build time); a `youtube/GoogleAccount` class around `AuthorizationClient` with the read-only YouTube scope. The token stays in memory only, is asked for silently before each use, and is never logged or shown. `YouTubeApi` sends it with playlist reads when signed in, plus `playlists.list` (mine) and the Liked videos playlist from `channels.list` (mine), all from the 10,000 units, never searches. Settings › YouTube account (PIN): Sign in, Sign out, "Signed in as…", and "Google sign-in isn't set up for this app yet" when Google answers that no Android client matches (the fallback). The import dialog lists his playlists when signed in. The daily check reads Private playlists with a silent token.
    - **One-time setup in the owner's Google Cloud project** (with the owner or his login; about 15 minutes, steps given at the time): the OAuth consent screen (app name MusicPlayer, read-only YouTube scope), **published** so sign-ins don't run out every 7 days (Google then shows "unverified app" once, and he taps Continue; check this during setup); Android OAuth clients for `io.github.greeeny101.musicplayer` with **the release key's SHA-1** (read from the APK with `apksigner verify --print-certs`, no password needed) and **the debug key's** (for the virtual tablet). The user signs into the virtual tablet with their own Google account (Claude never sees the password) and makes a 3–4 song Private playlist to test with.
 
+### As built: step 1 (2026-12-24, tried on the virtual tablet)
+
+- **Remove for good isn't in the choices yet**: it comes with step 3. Until then the tablet shows *Play now · Play next*, the phone *Play now · Next* above *Remove*.
+- **The first song in Up Next has no Play next / Next** (it's next already), as the phone's ⤒ already worked.
+- **In the Source dialog the kept-out tag sits under the playlist's name**: beside it, the narrow dialog cut "Combined Playlist" to "Co…".
+- The phone page redraws Up Next only when it changed, so a choice isn't swapped under the finger by the 5-second refresh, and the "more below" fade is off while a song's choices are open (it dimmed the Remove button).
+- The Settings switch is its own panel, *Number one on a date*, in the right-hand column.
+
 ## Parked, for later phases
 
 Noted while starting phase 5 (moved here from the phase 5 handoff note, 2026-12-20):

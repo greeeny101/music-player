@@ -70,6 +70,8 @@ data class SettingsState(
     val limiterCeilingDb: Float = -1f,
     val noRepeatHours: Int = SavedSettings.DEFAULT_NO_REPEAT_HOURS,
     val deviceName: String = "Bar tablet 1",
+    /** Number one on a date also shows the weeks either side (decided 2026-12-23: off at first). */
+    val numberOneNeighbours: Boolean = false,
 )
 
 /** What the Phone link dialog shows: [address] without the code, [link] (for the QR code) with it. */
@@ -257,6 +259,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             noRepeatHours = saved?.noRepeatHours ?: SavedSettings.DEFAULT_NO_REPEAT_HOURS,
             loudnessTargetLufs = saved?.loudnessTargetLufs ?: SoundControl.DEFAULT_TARGET_LUFS,
             limiterCeilingDb = saved?.limiterCeilingDb ?: Limiter.DEFAULT_CEILING_DB,
+            numberOneNeighbours = saved?.numberOneNeighbours ?: false,
         )
     var transfer by mutableStateOf<TransferProgress?>(null)
         private set
@@ -443,6 +446,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A song dragged to a new place in Up Next; false if it had already left Up Next. */
     fun moveInUpNext(key: Long, toIndex: Int): Boolean = queue.move(key, toIndex)
+
+    /** A song tapped in Up Next › Play now: it plays, and the songs above it stay in Up Next. */
+    fun playFromUpNext(key: Long) {
+        val title = upNext.find { it.key == key }?.track?.title
+        message = if (title != null && queue.playFromUpNext(key)) "Playing $title now" else "That song isn't in Up Next any more"
+    }
+
+    /** Up Next › Play next: the song moves to the top (and becomes a request, as when it's dragged). */
+    fun playNextFromUpNext(key: Long) {
+        val title = upNext.find { it.key == key }?.track?.title
+        message = if (title != null && queue.move(key, 0)) "$title will play next" else "That song isn't in Up Next any more"
+    }
 
     fun reshuffle() {
         val playing = source
@@ -1293,6 +1308,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 container.settings.setLoudnessTarget(newSettings.loudnessTargetLufs)
             }
             if (newSettings.limiterCeilingDb != old.limiterCeilingDb) container.settings.setLimiterCeiling(newSettings.limiterCeilingDb)
+            if (newSettings.numberOneNeighbours != old.numberOneNeighbours) {
+                container.settings.setNumberOneNeighbours(newSettings.numberOneNeighbours)
+            }
         }
         madeUpSettings = newSettings
     }

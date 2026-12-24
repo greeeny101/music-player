@@ -188,6 +188,28 @@ class PhoneRequests(
         result
     }
 
+    /** A song tapped in a phone's Up Next (decided 2026-12-23): Play now or Remove. */
+    suspend fun upNext(key: Long, action: UpNextAction): Added = withContext(Dispatchers.Main.immediate) {
+        val item = queue.state.value.upNext.find { it.key == key }
+            ?: return@withContext Added(false, "That song isn't in Up Next any more")
+        val title = item.track.title
+        val result = when (action) {
+            UpNextAction.PLAY_NOW ->
+                if (queue.playFromUpNext(key)) Added(true, "Playing $title now") else Added(false, "That song isn't in Up Next any more")
+            UpNextAction.REMOVE -> {
+                queue.remove(key)
+                Added(true, "$title taken out of Up Next")
+            }
+        }
+        if (result.ok) {
+            queue.announce("From a phone: ${result.text}")
+            Log.i(TAG, "Up Next ${action.name} from a phone")
+        }
+        result
+    }
+
+    enum class UpNextAction { PLAY_NOW, REMOVE }
+
     suspend fun numberOnes(date: LocalDate): NumberOneSongs.Lookup = numberOnes.lookup(date)
 
     /** Adds the number one that reached the top in the week ending [week] (a search happens here if needed). */

@@ -101,6 +101,14 @@
   li .song { flex: 1 1 auto; }
   li button.top { flex: none; min-height: 44px; width: 44px; padding: 0; display: grid; place-items: center; }
   li button.top svg { width: 22px; height: 22px; fill: currentColor; }
+  /* A tapped song's choices, on their own line under it. */
+  li { flex-wrap: wrap; }
+  li .song { cursor: pointer; flex-basis: 0; }
+  li.open { background: var(--card2); border-radius: 12px; border-top-color: transparent; margin: 0 -8px; padding: 8px; }
+  li.open + li { border-top-color: transparent; }
+  li .choices { flex: 1 0 100%; padding-left: 32px; }
+  li .choices .row { margin-top: 8px; }
+  li .choices button { flex: 1 1 0; min-height: 44px; padding: 8px 12px; }
   #banner { display: none; background: #3A1518; color: #FFD7D7; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
   #toast {
     position: fixed; left: 14px; right: 14px; bottom: max(18px, env(safe-area-inset-bottom)); max-width: 520px; margin: 0 auto;
@@ -175,7 +183,7 @@
       <input id="date" type="date" min="1952-11-14" aria-label="Date">
       <button id="findNo1" class="primary" style="flex:0 0 auto">Find</button>
     </div>
-    <div class="hint">The UK number one that week, with the ones just before and after: for a birthday, an anniversary…</div>
+    <div class="hint">The UK number one that week: for a birthday, an anniversary…</div>
     <div id="no1"></div>
   </section>
 </main>
@@ -256,13 +264,14 @@ async function refresh() {
     now.replaceChildren(data.now
       ? el("div", {}, el("div", { class: "title" }, ...tags(data.now), data.now.title), el("div", { class: "sub" }, data.now.artist))
       : el("div", { class: "sub" }, "Nothing playing"));
-    $("next").replaceChildren(...data.next.map((item, i) =>
-      el("li", {}, el("span", { class: "n" }, String(i + 1)),
-        el("div", { class: "song" }, el("div", {}, ...tags(item), item.title), el("div", { class: "sub" }, item.artist)),
-        // The first song is next already.
-        i === 0 ? null : el("button", { class: "top", "aria-label": "Play " + item.title + " next", title: "Play next",
-          onclick: (e) => moveToTop(item, e.currentTarget) }, topIcon()))));
-    if (!data.next.length) $("next").append(el("li", {}, el("div", { class: "sub" }, "Nothing yet")));
+    // Only redrawn when it changed, so a choice isn't swapped for a new button under the finger.
+    const signature = JSON.stringify(data.next);
+    if (signature !== nextSignature) {
+      nextSignature = signature;
+      nextShown = data.next;
+      if (openKey !== null && !nextShown.some((item) => item.key === openKey)) openKey = null;
+      showNext();
+    }
     const count = data.next.length + data.more;
     $("nextCount").textContent = count === 1 ? "1 song" : count ? count + " songs" : "";
     $("more").hidden = !data.more;
@@ -271,6 +280,64 @@ async function refresh() {
   } catch (e) {
     failed(e);
   }
+}
+
+// Tapping a song in Up Next shows its choices under it (decided 2026-12-23): one song at a time, kept open
+// across the 5-second refreshes, closed by a choice or another tap.
+let nextShown = [];
+let nextSignature = null;
+let openKey = null;
+
+function showNext() {
+  $("next").replaceChildren(...nextShown.map((item, i) => {
+    const open = item.key === openKey;
+    const li = el("li", { class: open ? "open" : "" },
+      el("span", { class: "n" }, String(i + 1)),
+      el("div", { class: "song", role: "button", tabindex: "0", "aria-expanded": String(open),
+        "aria-label": item.title + ", " + item.artist + (open ? ": hide the choices" : ": show the choices"),
+        onclick: () => toggleOpen(item.key), onkeydown: (e) => { if (e.key === "Enter") toggleOpen(item.key); } },
+        el("div", {}, ...tags(item), item.title), el("div", { class: "sub" }, item.artist)),
+      // The first song is next already.
+      i === 0 ? null : el("button", { class: "top", "aria-label": "Play " + item.title + " next", title: "Play next",
+        onclick: (e) => moveToTop(item, e.currentTarget) }, topIcon()));
+    if (open) li.append(upNextChoices(item, i));
+    return li;
+  }));
+  if (!nextShown.length) $("next").append(el("li", {}, el("div", { class: "sub" }, "Nothing yet")));
+}
+
+function toggleOpen(key) {
+  openKey = openKey === key ? null : key;
+  showNext();
+  fadeNext();
+  const li = $("next").querySelector("li.open");
+  if (li) li.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+/** Play now and Next on the first line, Remove below. */
+function upNextChoices(item, i) {
+  return el("div", { class: "choices" },
+    el("div", { class: "row" },
+      el("button", { class: "primary", onclick: (e) => upNextAction(item, "playnow", e.currentTarget) }, "Play now"),
+      // The first song is next already.
+      i === 0 ? null : el("button", { onclick: (e) => { openKey = null; moveToTop(item, e.currentTarget); } }, "Next")),
+    el("div", { class: "row" },
+      el("button", { onclick: (e) => upNextAction(item, "remove", e.currentTarget) }, "Remove")));
+}
+
+async function upNextAction(item, action, button) {
+  button.disabled = true;
+  try {
+    const { data } = await api("/api/upnext", { key: item.key, action });
+    banner("");
+    toast(data.text);
+    openKey = null;
+    await refresh();
+    if (data.ok && action === "playnow") $("nextBox").scrollTop = 0;
+  } catch (e) {
+    failed(e);
+  }
+  button.disabled = false;
 }
 
 /** ⤒: an arrow up to a line. */
@@ -302,7 +369,8 @@ async function moveToTop(item, button) {
 
 function fadeNext() {
   const box = $("nextBox");
-  box.classList.toggle("moreBelow", box.scrollTop + box.clientHeight < box.scrollHeight - 4);
+  // Not while a song's choices are open: they'd be faded when the song is near the bottom.
+  box.classList.toggle("moreBelow", openKey === null && box.scrollTop + box.clientHeight < box.scrollHeight - 4);
 }
 $("nextBox").addEventListener("scroll", fadeNext, { passive: true });
 

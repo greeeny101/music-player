@@ -374,6 +374,16 @@ class QueueController(
         refill()
     }
 
+    /**
+     * A song tapped in Up Next › Play now (decided 2026-12-23): that one plays, as a request, and the songs
+     * above it stay in Up Next. False if it isn't in Up Next any more (it may have started meanwhile).
+     */
+    fun playFromUpNext(key: Long): Boolean {
+        if (!move(key, 0)) return false
+        advance(play = true)
+        return true
+    }
+
     enum class Reshuffled { DONE, NOW_SHUFFLED, ALL_REQUESTS }
 
     /**

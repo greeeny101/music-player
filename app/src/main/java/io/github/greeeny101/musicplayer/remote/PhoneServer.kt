@@ -144,6 +144,18 @@ class PhoneServer(
             val key = body.optLong("key", -1L).takeIf { it >= 0 } ?: return@post call.badRequest()
             call.sendAdded(requests.moveToTop(key))
         }
+        // A song tapped in Up Next: Play now or Remove (Next is /api/move).
+        post("/api/upnext") {
+            if (!allowed(call)) return@post call.refuse()
+            val body = call.jsonBody() ?: return@post call.badRequest()
+            val key = body.optLong("key", -1L).takeIf { it >= 0 } ?: return@post call.badRequest()
+            val action = when (body.optString("action")) {
+                "playnow" -> PhoneRequests.UpNextAction.PLAY_NOW
+                "remove" -> PhoneRequests.UpNextAction.REMOVE
+                else -> return@post call.badRequest()
+            }
+            call.sendAdded(requests.upNext(key, action))
+        }
         get("/api/songs") {
             if (!allowed(call)) return@get call.refuse()
             val found = requests.songs(call.request.queryParameters["q"].orEmpty().take(MAX_QUERY))

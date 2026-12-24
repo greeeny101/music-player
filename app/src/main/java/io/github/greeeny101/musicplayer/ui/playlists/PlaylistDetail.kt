@@ -91,13 +91,17 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             IconButton(onClick = vm::closePlaylist) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to playlists") }
             Column(Modifier.weight(1f)) {
-                Text(
-                    playlist.name,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        playlist.name,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    KeptOutTag(playlist)
+                }
                 Text(
                     playlistSubtitle(playlist),
                     style = MaterialTheme.typography.bodyMedium,

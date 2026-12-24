@@ -80,7 +80,13 @@ class AppContainer(app: Application) {
     val loudness = LoudnessScanner(app, library, scope, library.songs, queue.state)
     /** Every UK number one, and where each would play from (step 5d). */
     val numberOnes = UkNumberOnes(app, http, scope)
-    val numberOneSongs = NumberOneSongs(numberOnes, library.songs, library, youTubeSearch) { settings.settings.value?.youTubeKey }
+    val numberOneSongs = NumberOneSongs(
+        numberOnes,
+        library.songs,
+        library,
+        youTubeSearch,
+        neighbours = { settings.settings.value?.numberOneNeighbours == true },
+    ) { settings.settings.value?.youTubeKey }
     /** YouTube playlists imported as tablet copies, and their daily check (step 6d). */
     val youTubePlaylists = YouTubePlaylistImport(youTubeApi, playlists, database, scope) { settings.settings.value?.youTubeKey }
     val phoneLink = PhoneLink(app)

@@ -36,6 +36,8 @@ data class SavedSettings(
     val youTubeKey: String? = null,
     /** How the Library's songs are sorted, as LibrarySort.encode() wrote it; null means by title. */
     val librarySort: String? = null,
+    /** Number one on a date: also the weeks either side (Settings, off at first; decided 2026-12-23). */
+    val numberOneNeighbours: Boolean = false,
 ) {
     /** True while 0000 still unlocks, including when the owner sets 0000 again. */
     val pinIsDefault: Boolean get() = pinMatches(DEFAULT_PIN)
@@ -60,6 +62,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
     private val limiterCeilingKey = floatPreferencesKey("limiter_ceiling_db")
     private val youTubeKeyKey = stringPreferencesKey("youtube_key")
     private val librarySortKey = stringPreferencesKey("library_sort")
+    private val numberOneNeighboursKey = booleanPreferencesKey("number_one_neighbours")
 
     /** Null until loaded from storage, so a changed PIN is never mistaken for the starting one. */
     val settings: StateFlow<SavedSettings?> = context.settingsDataStore.data
@@ -73,6 +76,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
                 limiterCeilingDb = prefs[limiterCeilingKey] ?: Limiter.DEFAULT_CEILING_DB,
                 youTubeKey = prefs[youTubeKeyKey],
                 librarySort = prefs[librarySortKey],
+                numberOneNeighbours = prefs[numberOneNeighboursKey] ?: false,
             )
         }
         .stateIn(scope, SharingStarted.Eagerly, null)
@@ -91,6 +95,10 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
 
     suspend fun setLimiterCeiling(db: Float) {
         context.settingsDataStore.edit { it[limiterCeilingKey] = db.coerceIn(-3f, 0f) }
+    }
+
+    suspend fun setNumberOneNeighbours(on: Boolean) {
+        context.settingsDataStore.edit { it[numberOneNeighboursKey] = on }
     }
 
     suspend fun setLibrarySort(sort: String) {

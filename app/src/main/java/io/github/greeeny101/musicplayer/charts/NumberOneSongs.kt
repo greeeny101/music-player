@@ -23,6 +23,8 @@ class NumberOneSongs(
     private val songs: StateFlow<List<Track>?>,
     private val library: LibraryRepository,
     private val search: YouTubeSearch,
+    /** Settings' "Also show the weeks either side" (off at first: only that week shows; decided 2026-12-23). */
+    private val neighbours: () -> Boolean,
     private val youTubeKey: () -> String?,
 ) {
     /** Where a number one would play from. */
@@ -57,7 +59,8 @@ class NumberOneSongs(
         if (list.isEmpty()) return Lookup(date, Status.NO_LIST)
         if (date.isAfter(LocalDate.now())) return Lookup(date, Status.IN_FUTURE)
         val around = NumberOnes.around(list, date) ?: return Lookup(date, Status.BEFORE_CHARTS)
-        val rows = listOfNotNull(around.before, around.that, around.after).map { Row(it, it == around.that, source(it)) }
+        val shown = if (neighbours()) listOfNotNull(around.before, around.that, around.after) else listOf(around.that)
+        val rows = shown.map { Row(it, it == around.that, source(it)) }
         return Lookup(date, Status.FOUND, rows)
     }
 

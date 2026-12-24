@@ -29,6 +29,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import android.content.ClipboardManager
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -217,8 +220,11 @@ private fun PlaylistRow(
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    // A long name gives way, so the tags still show.
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (isSource) Tag("PLAYING", colors.primaryContainer, colors.onPrimaryContainer)
+                KeptOutTag(playlist)
             }
             Text(
                 playlistSubtitle(playlist),
@@ -276,19 +282,49 @@ internal fun playlistSubtitle(playlist: Playlist): String {
     if (playlist.isSongList) parts += "your song list"
     if (playlist.fromYouTube) parts += if (playlist.youTubeGone) "no longer on YouTube" else "a YouTube playlist"
     if (playlist.receivedFrom != null) parts += "received from ${playlist.receivedFrom} on ${playlist.receivedOn}"
-    if (playlist.keptOut) parts += keptOutText(playlist)
+    // Kept out of Everything shows as its own tag beside the name (decided 2026-12-23), not here.
     return parts.joinToString(" · ")
 }
 
-private fun keptOutText(playlist: Playlist): String {
+/** What a kept-out playlist's tag says: [tag] on screen, [spoken] for TalkBack; null if it's in Everything. */
+internal data class KeptOutLabel(val tag: String, val spoken: String, val inDates: Boolean)
+
+internal fun keptOutLabel(playlist: Playlist, today: LocalDate = LocalDate.now()): KeptOutLabel? {
+    if (!playlist.keptOut) return null
     val from = playlist.joinFrom
     val to = playlist.joinTo
-    if (from == null || to == null) return "kept out of Everything"
-    val dates = "${PlaylistRules.dayLabel(from)} to ${PlaylistRules.dayLabel(to)}"
-    return if (PlaylistRules.inDates(from, to, PlaylistRules.dayOf(LocalDate.now()))) {
-        "in Everything until ${PlaylistRules.dayLabel(to)}"
+    if (from == null || to == null) return KeptOutLabel("KEPT OUT", "Kept out of Everything", inDates = false)
+    val start = PlaylistRules.dayLabel(from)
+    val end = PlaylistRules.dayLabel(to)
+    return if (PlaylistRules.inDates(from, to, PlaylistRules.dayOf(today))) {
+        KeptOutLabel("IN EVERYTHING UNTIL ${end.uppercase()}", "In Everything until $end, then kept out again", inDates = true)
     } else {
-        "kept out of Everything, joins it $dates"
+        KeptOutLabel("KEPT OUT · JOINS ${start.uppercase()}", "Kept out of Everything, joins it $start to $end", inDates = false)
+    }
+}
+
+/**
+ * The coloured tag that says a playlist is kept out of Everything (decided 2026-12-23: the grey words under
+ * its name were easy to miss). On the Playlists row, the opened playlist's heading and the Source dialog.
+ */
+@Composable
+internal fun KeptOutTag(playlist: Playlist, modifier: Modifier = Modifier) {
+    val label = keptOutLabel(playlist) ?: return
+    val colors = MaterialTheme.colorScheme
+    val container = if (label.inDates) colors.secondaryContainer else colors.errorContainer
+    val content = if (label.inDates) colors.onSecondaryContainer else colors.onErrorContainer
+    Surface(
+        modifier = modifier.clearAndSetSemantics { contentDescription = label.spoken },
+        shape = RoundedCornerShape(6.dp),
+        color = container,
+    ) {
+        Row(Modifier.padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!label.inDates) {
+                Icon(Icons.Filled.Block, contentDescription = null, tint = content, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(label.tag, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = content, maxLines = 1)
+        }
     }
 }
 

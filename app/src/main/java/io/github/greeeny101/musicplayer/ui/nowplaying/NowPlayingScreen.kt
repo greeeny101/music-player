@@ -3,6 +3,8 @@ package io.github.greeeny101.musicplayer.ui.nowplaying
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -67,6 +70,7 @@ import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.components.ArtworkTile
 import io.github.greeeny101.musicplayer.ui.components.DialogPlacement
 import io.github.greeeny101.musicplayer.ui.components.DropdownButton
+import io.github.greeeny101.musicplayer.ui.playlists.KeptOutTag
 import io.github.greeeny101.musicplayer.ui.components.Panel
 import io.github.greeeny101.musicplayer.ui.components.PanelDialog
 import io.github.greeeny101.musicplayer.ui.components.ReorderState
@@ -683,12 +687,41 @@ private fun UpNextPanel(vm: AppViewModel, modifier: Modifier) {
             }
         }
         val shown = dragOrder ?: vm.upNext
+
+        // Tapping a song shows its choices under it (decided 2026-12-23): one row open at a time, closed by a
+        // choice, another tap, or a drag.
+        var openKey by remember { mutableStateOf<Long?>(null) }
+        LaunchedEffect(reorder.draggingKey) { if (reorder.draggingKey != null) openKey = null }
+        LaunchedEffect(openKey) {
+            val key = openKey ?: return@LaunchedEffect
+            withFrameNanos { }
+            val info = listState.layoutInfo
+            val row = info.visibleItemsInfo.firstOrNull { it.key == key } ?: return@LaunchedEffect
+            val hidden = row.offset + row.size - info.viewportEndOffset
+            if (hidden > 0) listState.animateScrollBy(hidden.toFloat())
+        }
+
         LazyColumn(Modifier.weight(1f), state = listState) {
             itemsIndexed(shown, key = { _, item -> item.key }) { index, item ->
                 val dragging = reorder.isDragging(item.key)
                 UpNextRow(
                     number = index + 1,
                     item = item,
+                    open = openKey == item.key,
+                    onToggle = { openKey = if (openKey == item.key) null else item.key },
+                    onPlayNow = {
+                        openKey = null
+                        vm.playFromUpNext(item.key)
+                    },
+                    // The first song is next already.
+                    onPlayNext = if (index == 0) {
+                        null
+                    } else {
+                        {
+                            openKey = null
+                            vm.playNextFromUpNext(item.key)
+                        }
+                    },
                     onRemove = { vm.removeFromUpNext(item.key) },
                     onMoveToTop = { vm.moveInUpNext(item.key, 0) },
                     reorder = reorder,
@@ -767,6 +800,7 @@ private fun SourceDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                     selected = vm.isSourcePlaylist(playlist.id),
                     isCheckbox = true,
                     onClick = { vm.toggleSourcePlaylist(playlist.id) },
+                    tag = { KeptOutTag(playlist, Modifier.padding(top = 2.dp, bottom = 4.dp)) },
                 )
             }
         }
@@ -785,6 +819,7 @@ private fun SourceRow(
     isCheckbox: Boolean,
     onClick: () -> Unit,
     note: String? = null,
+    tag: @Composable () -> Unit = {},
 ) {
     val rowModifier = if (isCheckbox) {
         Modifier.toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() })
@@ -810,6 +845,8 @@ private fun SourceRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            // Under the name: beside it, the dialog's width squeezed the name to "Co…".
+            tag()
             if (note != null) {
                 Text(
                     note,
@@ -832,6 +869,10 @@ private fun SourceRow(
 private fun UpNextRow(
     number: Int,
     item: QueueItem,
+    open: Boolean,
+    onToggle: () -> Unit,
+    onPlayNow: () -> Unit,
+    onPlayNext: (() -> Unit)?,
     onRemove: () -> Unit,
     onMoveToTop: () -> Unit,
     reorder: ReorderState,
@@ -841,66 +882,105 @@ private fun UpNextRow(
     val track = item.track
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(10.dp)
-    Row(
+    Column(
         modifier
             .fillMaxWidth()
-            .height(56.dp)
-            .then(if (lifted) Modifier.shadow(8.dp, shape).background(colors.surfaceContainerHighest, shape) else Modifier)
+            .then(
+                when {
+                    lifted -> Modifier.shadow(8.dp, shape).background(colors.surfaceContainerHighest, shape)
+                    open -> Modifier.background(colors.surfaceContainerHigh, shape)
+                    else -> Modifier
+                },
+            )
             // For TalkBack, which can't drag: the same as the phone's move-to-top.
             .semantics { customActions = listOf(CustomAccessibilityAction("Play next") { onMoveToTop(); true }) },
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            "$number",
-            style = MaterialTheme.typography.titleMedium,
-            color = colors.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.width(32.dp),
-        )
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                // "R" rather than "REQUEST", so more of the title fits (the deck above still says REQUEST).
-                if (item.isRequest) {
-                    Tag(
-                        "R",
-                        colors.primary,
-                        colors.onPrimary,
-                        Modifier.semantics { contentDescription = "Request" },
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(56.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // The number and the words open the choices; the grip and ✕ keep their own jobs.
+            Row(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clickable(onClickLabel = if (open) "Hide the choices" else "Show choices for ${track.title}", onClick = onToggle),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "$number",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.width(32.dp),
+                )
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        // "R" rather than "REQUEST", so more of the title fits (the deck above still says REQUEST).
+                        if (item.isRequest) {
+                            Tag(
+                                "R",
+                                colors.primary,
+                                colors.onPrimary,
+                                Modifier.semantics { contentDescription = "Request" },
+                            )
+                        }
+                        if (track.isYouTube) Tag("YT", colors.tertiary, colors.onTertiary)
+                        Text(
+                            track.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        if (track.isYouTube) track.artist else "${track.artist} · ${shortYear(track)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (track.isYouTube) Tag("YT", colors.tertiary, colors.onTertiary)
-                Text(
-                    track.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            }
+            // Hold the grip and drag the song up or down (decided 2026-12-21).
+            Box(
+                Modifier
+                    .dragHandle(reorder, item.key)
+                    .size(48.dp)
+                    .semantics { contentDescription = "Drag to move ${track.title}" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.DragHandle,
+                    contentDescription = null,
+                    tint = if (lifted) colors.primary else colors.onSurfaceVariant,
                 )
             }
-            Text(
-                if (track.isYouTube) track.artist else "${track.artist} · ${shortYear(track)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            IconButton(onClick = onRemove) {
+                Icon(Icons.Filled.Close, contentDescription = "Remove ${track.title} from up next")
+            }
         }
-        // Hold the grip and drag the song up or down (decided 2026-12-21).
-        Box(
-            Modifier
-                .dragHandle(reorder, item.key)
-                .size(48.dp)
-                .semantics { contentDescription = "Drag to move ${track.title}" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Filled.DragHandle,
-                contentDescription = null,
-                tint = if (lifted) colors.primary else colors.onSurfaceVariant,
-            )
-        }
-        IconButton(onClick = onRemove) {
-            Icon(Icons.Filled.Close, contentDescription = "Remove ${track.title} from up next")
+        if (open) {
+            Row(
+                Modifier.padding(start = 32.dp, end = 8.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(onClick = onPlayNow, contentPadding = PaddingValues(horizontal = 14.dp)) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Play now", maxLines = 1)
+                }
+                if (onPlayNext != null) {
+                    OutlinedButton(onClick = onPlayNext, contentPadding = PaddingValues(horizontal = 14.dp)) {
+                        Icon(Icons.Filled.VerticalAlignTop, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Play next", maxLines = 1)
+                    }
+                }
+            }
         }
     }
 }
