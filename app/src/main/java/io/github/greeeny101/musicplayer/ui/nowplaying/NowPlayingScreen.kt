@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -80,6 +81,7 @@ import io.github.greeeny101.musicplayer.ui.components.VerticalFader
 import io.github.greeeny101.musicplayer.ui.components.VideoSlotBox
 import io.github.greeeny101.musicplayer.ui.components.dragHandle
 import io.github.greeeny101.musicplayer.ui.components.rememberReorderState
+import io.github.greeeny101.musicplayer.ui.library.RemoveForGoodItem
 import io.github.greeeny101.musicplayer.playback.QueueController
 import kotlin.math.roundToInt
 
@@ -147,33 +149,38 @@ private fun DeckPanel(vm: AppViewModel, onOpenSound: () -> Unit) {
                 coverUrl = track?.coverUrl,
             )
             Column(Modifier.weight(1f)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (item?.isRequest == true) Tag("REQUEST", colors.primaryContainer, colors.onPrimaryContainer)
-                    if (isYouTube) Tag("YOUTUBE", colors.tertiary, colors.onTertiary)
-                    if (vm.usingRememberedSound) Tag("SAVED SOUND", colors.secondaryContainer, colors.onSecondaryContainer)
+                Row {
+                    Column(Modifier.weight(1f)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (item?.isRequest == true) Tag("REQUEST", colors.primaryContainer, colors.onPrimaryContainer)
+                            if (isYouTube) Tag("YOUTUBE", colors.tertiary, colors.onTertiary)
+                            if (vm.usingRememberedSound) Tag("SAVED SOUND", colors.secondaryContainer, colors.onSecondaryContainer)
+                        }
+                        Text(
+                            text = track?.title ?: when {
+                                vm.loading -> "Loading your music…"
+                                vm.library.isEmpty() -> "No songs on this tablet yet"
+                                else -> "Nothing playing"
+                            },
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            modifier = Modifier.slowScroll(),
+                        )
+                        Text(
+                            text = track?.let(::trackSubtitle) ?: when {
+                                vm.loading -> "Carrying on from where it left off"
+                                vm.library.isEmpty() -> "Copy music into the tablet's Music folder, then tap Rescan in the Library"
+                                else -> "Press play to start the mix"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = Modifier.slowScroll(),
+                        )
+                    }
+                    if (track != null) DeckMenu(track, onRemoveForGood = { vm.removeForGood(listOf(it)) })
                 }
-                Text(
-                    text = track?.title ?: when {
-                        vm.loading -> "Loading your music…"
-                        vm.library.isEmpty() -> "No songs on this tablet yet"
-                        else -> "Nothing playing"
-                    },
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    modifier = Modifier.slowScroll(),
-                )
-                Text(
-                    text = track?.let(::trackSubtitle) ?: when {
-                        vm.loading -> "Carrying on from where it left off"
-                        vm.library.isEmpty() -> "Copy music into the tablet's Music folder, then tap Rescan in the Library"
-                        else -> "Press play to start the mix"
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    modifier = Modifier.slowScroll(),
-                )
                 ProgressRow(position = vm.positionSec, duration = vm.currentDurationSec, onSeek = vm::seek)
             }
         }
@@ -203,6 +210,22 @@ private fun DeckPanel(vm: AppViewModel, onOpenSound: () -> Unit) {
             }
             Spacer(Modifier.width(16.dp))
             LimiterIndicator(active = !isYouTube, working = vm.limiterWorking)
+        }
+    }
+}
+
+/** ⋮ on the song playing: Remove for good takes two taps, so it isn't pressed by accident (decided 2026-12-23). */
+@Composable
+private fun DeckMenu(playing: Track, onRemoveForGood: (Track) -> Unit) {
+    // The song the menu was opened for: the next one may start while it's open.
+    var openFor by remember { mutableStateOf<Track?>(null) }
+    Box {
+        IconButton(onClick = { openFor = playing }) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${playing.title}") }
+        DropdownMenu(expanded = openFor != null, onDismissRequest = { openFor = null }) {
+            RemoveForGoodItem {
+                openFor?.let(onRemoveForGood)
+                openFor = null
+            }
         }
     }
 }
@@ -730,6 +753,10 @@ private fun UpNextPanel(vm: AppViewModel, modifier: Modifier) {
                             vm.playNextFromUpNext(item.key)
                         }
                     },
+                    onRemoveForGood = {
+                        openKey = null
+                        vm.removeForGood(listOf(item.track))
+                    },
                     onRemove = { vm.removeFromUpNext(item.key) },
                     onMoveToTop = { vm.moveInUpNext(item.key, 0) },
                     reorder = reorder,
@@ -881,6 +908,7 @@ private fun UpNextRow(
     onToggle: () -> Unit,
     onPlayNow: () -> Unit,
     onPlayNext: (() -> Unit)?,
+    onRemoveForGood: () -> Unit,
     onRemove: () -> Unit,
     onMoveToTop: () -> Unit,
     reorder: ReorderState,
@@ -972,7 +1000,8 @@ private fun UpNextRow(
             }
         }
         if (open) {
-            Row(
+            // On two lines at the tablet's text size.
+            FlowRow(
                 Modifier.padding(start = 32.dp, end = 8.dp, bottom = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -987,6 +1016,15 @@ private fun UpNextRow(
                         Spacer(Modifier.width(6.dp))
                         Text("Play next", maxLines = 1)
                     }
+                }
+                TextButton(
+                    onClick = onRemoveForGood,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
+                    contentPadding = PaddingValues(horizontal = 14.dp),
+                ) {
+                    Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Remove for good", maxLines = 1)
                 }
             }
         }

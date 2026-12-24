@@ -1,5 +1,6 @@
 package io.github.greeeny101.musicplayer.mix
 
+import io.github.greeeny101.musicplayer.library.RemovedForGood
 import io.github.greeeny101.musicplayer.model.Playlist
 import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.model.TrackSource
@@ -136,5 +137,15 @@ class EverythingTest {
     fun `the song list is never kept out`() {
         val list = playlist("list", tabletIds = listOf("1"), videos = listOf(takeOnMe), songList = true, keptOut = true)
         assertEquals(listOf("1", takeOnMe.id, "2"), ids(Everything.build(library, listOf(list), today = 1223)))
+    }
+
+    @Test
+    fun `songs removed for good are left out, from the tablet and from YouTube`() {
+        val songList = playlist("list", tabletIds = listOf("1"), videos = listOf(takeOnMe), songList = true)
+        fun gone(artist: String, title: String) = RemovedForGood(listOf(RemovedForGood.Entry(1, artist, title, removedAt = 0)))
+
+        assertEquals(listOf("yt:djV11Xbc914", "2"), ids(Everything.build(library, listOf(songList), today = 1223, removed = gone("Bananarama", "Venus"))))
+        assertEquals(listOf("1", "2"), ids(Everything.build(library, listOf(songList), today = 1223, removed = gone("a-ha", "Take on Me (Live)"))))
+        assertEquals(listOf("1"), ids(Everything.build(library, emptyList(), today = 1223, removed = gone("Kajagoogoo", "Too Shy"))))
     }
 }

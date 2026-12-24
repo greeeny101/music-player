@@ -49,8 +49,8 @@ fun FixInfoScreen(vm: AppViewModel) {
         if (uri != null) vm.importSongList(uri)
     }
 
-    val missing = vm.library.filter { it.needsInfo }
-    val foundOnline = vm.library.filter { it.foundOnlineToCheck }.sortedBy { it.artist }
+    val missing = vm.listedSongs.filter { it.needsInfo }
+    val foundOnline = vm.listedSongs.filter { it.foundOnlineToCheck }.sortedBy { it.artist }
     val groups = missing.groupBy { groupName(groupBy, it) }.toList().sortedByDescending { it.second.size }
     val genres = genreChoices()
     val colors = MaterialTheme.colorScheme

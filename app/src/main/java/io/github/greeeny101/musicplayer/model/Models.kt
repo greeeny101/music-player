@@ -32,6 +32,9 @@ enum class Decade(val label: String) {
 
 enum class TrackSource { LOCAL, YOUTUBE }
 
+/** Shown for tablet songs whose file names no artist; two such songs are never the same song by name. */
+const val UNKNOWN_ARTIST = "Unknown artist"
+
 data class Track(
     val id: String,
     val title: String,

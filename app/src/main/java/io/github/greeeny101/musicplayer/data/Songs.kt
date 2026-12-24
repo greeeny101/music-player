@@ -19,6 +19,7 @@ import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.EQ_BAND_LABELS
 import io.github.greeeny101.musicplayer.model.SavedSound
 import io.github.greeeny101.musicplayer.model.Track
+import io.github.greeeny101.musicplayer.model.UNKNOWN_ARTIST
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -116,7 +117,7 @@ fun SongEntity.toTrack(): Track {
     return Track(
         id = id.toString(),
         title = title,
-        artist = artist ?: "Unknown artist",
+        artist = artist ?: UNKNOWN_ARTIST,
         album = album,
         // A year from another decade than the one staff chose would only confuse ("70s" but "1986").
         year = chosen.year?.takeIf { override == null || Decade.of(it) == override },
@@ -194,6 +195,10 @@ abstract class SongDao {
     @Query("UPDATE playlist_songs SET songId = :newId WHERE songId = :oldId")
     abstract suspend fun movePlaylistEntries(oldId: String, newId: String)
 
+    /** The same for a song on the Removed for good list. */
+    @Query("UPDATE removed_songs SET songId = :newId WHERE songId = :oldId")
+    abstract suspend fun moveRemovedEntries(oldId: String, newId: String)
+
     @Query("UPDATE songs SET playCount = playCount + 1, lastPlayedAt = :at WHERE id = :id")
     abstract suspend fun recordPlay(id: Long, at: Long)
 
@@ -215,7 +220,10 @@ abstract class SongDao {
     open suspend fun applyScan(changed: List<SongEntity>, gone: List<Long>, moved: Map<Long, Long> = emptyMap()) {
         changed.chunked(500).forEach { upsert(it) }
         gone.chunked(500).forEach { delete(it) }
-        moved.forEach { (old, new) -> movePlaylistEntries(old.toString(), new.toString()) }
+        moved.forEach { (old, new) ->
+            movePlaylistEntries(old.toString(), new.toString())
+            moveRemovedEntries(old.toString(), new.toString())
+        }
     }
 
     @Transaction
@@ -231,8 +239,9 @@ abstract class SongDao {
         PlaylistSongEntity::class,
         PresetEntity::class,
         SongListEntry::class,
+        RemovedSongEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5),
@@ -246,6 +255,8 @@ abstract class SongDao {
         AutoMigration(from = 8, to = 9),
         // 10 (2026-12-22): the song list's genres (song_list.genre, songs.listGenre).
         AutoMigration(from = 9, to = 10),
+        // 11 (2026-12-24): songs removed for good (removed_songs).
+        AutoMigration(from = 10, to = 11),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -253,4 +264,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun playlists(): PlaylistDao
     abstract fun presets(): PresetDao
     abstract fun songList(): SongListDao
+    abstract fun removed(): RemovedSongDao
 }

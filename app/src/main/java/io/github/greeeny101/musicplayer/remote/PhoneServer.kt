@@ -124,7 +124,7 @@ class PhoneServer(
             if (!allowed(call)) return@post call.refuse()
             val body = call.jsonBody() ?: return@post call.badRequest()
             val action = action(body.optString("action")) ?: return@post call.badRequest()
-            call.sendAdded(requests.add(body.optString("link"), action, useTabletCopy = body.optBoolean("tabletCopy")))
+            call.sendAdded(requests.add(body.optString("link"), action, useTabletCopy = body.optBoolean("tabletCopy"), listed(body)))
         }
         // Step 5e: the Now Playing buttons, tablet songs and YouTube search.
         post("/api/control") {
@@ -156,6 +156,19 @@ class PhoneServer(
             }
             call.sendAdded(requests.upNext(key, action))
         }
+        // Remove for good (the song playing, or one in Up Next), and its Undo.
+        post("/api/removeforgood") {
+            if (!allowed(call)) return@post call.refuse()
+            val body = call.jsonBody() ?: return@post call.badRequest()
+            val key = body.optLong("key", -1L).takeIf { it >= 0 } ?: return@post call.badRequest()
+            call.sendAdded(requests.removeForGood(key))
+        }
+        post("/api/undo") {
+            if (!allowed(call)) return@post call.refuse()
+            val body = call.jsonBody() ?: return@post call.badRequest()
+            val token = body.optLong("token", -1L).takeIf { it >= 0 } ?: return@post call.badRequest()
+            call.sendAdded(requests.undoRemoval(token))
+        }
         get("/api/songs") {
             if (!allowed(call)) return@get call.refuse()
             val found = requests.songs(call.request.queryParameters["q"].orEmpty().take(MAX_QUERY))
@@ -170,7 +183,7 @@ class PhoneServer(
             val body = call.jsonBody() ?: return@post call.badRequest()
             val action = action(body.optString("action")) ?: return@post call.badRequest()
             val id = body.optString("id").takeIf { it.isNotEmpty() } ?: return@post call.badRequest()
-            call.sendAdded(requests.addSong(id, action))
+            call.sendAdded(requests.addSong(id, action, listed(body)))
         }
         post("/api/search") {
             if (!allowed(call)) return@post call.refuse()
@@ -204,7 +217,7 @@ class PhoneServer(
             val body = call.jsonBody() ?: return@post call.badRequest()
             val action = action(body.optString("action")) ?: return@post call.badRequest()
             val week = runCatching { LocalDate.parse(body.optString("week")) }.getOrNull() ?: return@post call.badRequest()
-            call.sendAdded(requests.addNumberOne(week, action))
+            call.sendAdded(requests.addNumberOne(week, action, listed(body)))
         }
         // Step 6f: importing a YouTube playlist or a playlist file, with the tablet's steps.
         post("/api/import/link") {
@@ -329,6 +342,13 @@ class PhoneServer(
         else -> null
     }
 
+    /** The answer to "removed for good: play it anyway?", or not asked yet. */
+    private fun listed(body: JSONObject) = when (body.optString("removed")) {
+        "once" -> PhoneRequests.Listed.PLAY_ONCE
+        "putback" -> PhoneRequests.Listed.PUT_BACK
+        else -> PhoneRequests.Listed.ASK
+    }
+
     private fun lookupJson(l: NumberOneSongs.Lookup): JSONObject {
         val rows = l.rows.map { row ->
             val n = row.number
@@ -355,7 +375,14 @@ class PhoneServer(
 
     private suspend fun ApplicationCall.sendAdded(added: PhoneRequests.Added) {
         val reply = JSONObject().put("ok", added.ok).put("text", added.text)
-        send(reply.toString(), JSON, if (added.ok) HttpStatusCode.OK else HttpStatusCode.UnprocessableEntity)
+        added.undo?.let { reply.put("undo", it) }
+        if (added.askFirst) reply.put("removed", true)
+        val status = when {
+            added.ok -> HttpStatusCode.OK
+            added.askFirst -> HttpStatusCode.Conflict
+            else -> HttpStatusCode.UnprocessableEntity
+        }
+        send(reply.toString(), JSON, status)
     }
 
     private fun trackJson(t: Track) = JSONObject().put("title", t.title).put("artist", t.artist)
@@ -365,6 +392,7 @@ class PhoneServer(
         .put("title", t.title)
         .put("artist", t.artist)
         .put("seconds", t.durationSec)
+        .put("removed", requests.isRemoved(t))
 
     private fun page(name: String): String = synchronized(pages) {
         pages.getOrPut(name) { context.assets.open("phone/$name").bufferedReader().use { it.readText() } }

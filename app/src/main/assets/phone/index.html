@@ -109,13 +109,28 @@
   li .choices { flex: 1 0 100%; padding-left: 32px; }
   li .choices .row { margin-top: 8px; }
   li .choices button { flex: 1 1 0; min-height: 44px; padding: 8px 12px; }
+  li .choices button.danger { flex: 0 0 auto; }
+  button.danger { color: var(--error); border-color: #6B2F33; }
+  /* The song playing, and ⋮ for its choice. */
+  .playing { display: flex; gap: 10px; align-items: flex-start; }
+  .playing > div { flex: 1; min-width: 0; }
+  .playing button { flex: none; width: 44px; min-height: 44px; padding: 0; display: grid; place-items: center; }
+  .playing svg { width: 22px; height: 22px; fill: currentColor; }
+  /* The question about a song removed for good. */
+  #ask { position: fixed; inset: 0; background: rgba(0, 0, 0, .6); display: flex; align-items: flex-end; justify-content: center; padding: 14px 14px max(18px, env(safe-area-inset-bottom)); z-index: 2; }
+  #ask .card { width: 100%; max-width: 520px; margin: 0; background: var(--card2); }
+  #ask .row button { flex: 1 0 100%; }
   #banner { display: none; background: #3A1518; color: #FFD7D7; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
   #toast {
     position: fixed; left: 14px; right: 14px; bottom: max(18px, env(safe-area-inset-bottom)); max-width: 520px; margin: 0 auto;
     background: #E6E8EE; color: #111318; border-radius: 12px; padding: 14px; font-weight: 600;
     opacity: 0; transform: translateY(12px); transition: opacity .2s, transform .2s; pointer-events: none;
+    display: flex; align-items: center; gap: 12px; z-index: 3;
   }
   #toast.show { opacity: 1; transform: none; }
+  #toast span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  #toast button { flex: none; min-height: 40px; padding: 6px 14px; color: #111318; border-color: #111318; }
+  #toast.show button { pointer-events: auto; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -188,6 +203,7 @@
   </section>
 </main>
 <div id="toast" role="status"></div>
+<div id="ask" role="dialog" aria-modal="true" aria-label="Removed for good" hidden></div>
 
 <script>
 "use strict";
@@ -235,12 +251,76 @@ function failed(e) {
 }
 
 let toastTimer;
-function toast(text) {
+/** A message at the bottom; with [undo] (songs just removed for good) an Undo button, for 10 seconds. */
+function toast(text, undo) {
   const t = $("toast");
-  t.textContent = text;
+  t.replaceChildren(el("span", {}, text));
+  if (undo) t.append(el("button", { onclick: (e) => undoRemoval(undo, e.currentTarget) }, "Undo"));
   t.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove("show"), 3500);
+  toastTimer = setTimeout(hideToast, undo ? 10000 : 3500);
+}
+
+function hideToast() {
+  const t = $("toast");
+  t.classList.remove("show");
+  for (const b of t.querySelectorAll("button")) b.disabled = true;
+}
+
+// ------------------------------------------------------------ removed for good (decided 2026-12-23)
+
+/** Takes a song out for good, with no question first: Undo follows. One that's playing is skipped. */
+async function removeForGood(item, button) {
+  button.disabled = true;
+  try {
+    const { data } = await api("/api/removeforgood", { key: item.key });
+    banner("");
+    toast(data.text, data.undo);
+    openKey = null;
+    nowOpenKey = null;
+    await refresh();
+  } catch (e) {
+    failed(e);
+  }
+  button.disabled = false;
+}
+
+async function undoRemoval(token, button) {
+  button.disabled = true;
+  try {
+    const { data } = await api("/api/undo", { token });
+    banner("");
+    toast(data.text);
+    refresh();
+  } catch (e) {
+    failed(e);
+    button.disabled = false;
+  }
+}
+
+/** Asks the tablet for a song. One that was removed for good is asked about first; null if staff cancel. */
+async function request(path, body) {
+  const { data } = await api(path, body);
+  if (!data.removed) return data;
+  const answer = await askRemoved(data.text);
+  return answer ? (await api(path, { ...body, removed: answer })).data : null;
+}
+
+/** "Removed for good on 23 Dec": "once" (play it anyway), "putback" or null. */
+function askRemoved(text) {
+  return new Promise((resolve) => {
+    const box = $("ask");
+    const answer = (a) => { box.hidden = true; box.replaceChildren(); resolve(a); };
+    box.replaceChildren(el("div", { class: "card" },
+      el("div", { class: "label" }, "REMOVED FOR GOOD"),
+      el("div", { class: "title" }, text),
+      el("div", { class: "hint" }, "Play it once anyway, and it stays removed. Put it back, and it can come up by itself again."),
+      el("div", { class: "row" },
+        el("button", { class: "primary", onclick: () => answer("once") }, "Play once anyway"),
+        el("button", { onclick: () => answer("putback") }, "Put back"),
+        el("button", { onclick: () => answer(null) }, "Cancel"))));
+    box.hidden = false;
+  });
 }
 
 function time(s) {
@@ -258,13 +338,16 @@ async function refresh() {
   try {
     const { data } = await api("/api/now");
     banner("");
-    const now = $("now");
     $("nowLabel").textContent = data.now ? (data.playing ? "PLAYING NOW" : "PAUSED") : "PLAYING NOW";
     showPlaying(data.playing);
-    now.replaceChildren(data.now
-      ? el("div", {}, el("div", { class: "title" }, ...tags(data.now), data.now.title), el("div", { class: "sub" }, data.now.artist))
-      : el("div", { class: "sub" }, "Nothing playing"));
     // Only redrawn when it changed, so a choice isn't swapped for a new button under the finger.
+    const nowSignature = JSON.stringify(data.now);
+    if (nowSignature !== nowSeen) {
+      nowSeen = nowSignature;
+      nowItem = data.now;
+      if (!nowItem || nowItem.key !== nowOpenKey) nowOpenKey = null;
+      showNow();
+    }
     const signature = JSON.stringify(data.next);
     if (signature !== nextSignature) {
       nextSignature = signature;
@@ -280,6 +363,27 @@ async function refresh() {
   } catch (e) {
     failed(e);
   }
+}
+
+// The song playing: ⋮ shows Remove for good under it (two taps, so it isn't pressed by accident).
+let nowItem = null;
+let nowSeen = null;
+let nowOpenKey = null;
+
+function showNow() {
+  const item = nowItem;
+  if (!item) { $("now").replaceChildren(el("div", { class: "sub" }, "Nothing playing")); return; }
+  const open = item.key === nowOpenKey;
+  const parts = [el("div", { class: "playing" },
+    el("div", {}, el("div", { class: "title" }, ...tags(item), item.title), el("div", { class: "sub" }, item.artist)),
+    el("button", { "aria-label": "More for " + item.title, "aria-expanded": String(open),
+      onclick: () => { nowOpenKey = open ? null : item.key; showNow(); } },
+      icon("M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z")))];
+  if (open) {
+    parts.push(el("div", { class: "row" },
+      el("button", { class: "danger", onclick: (e) => removeForGood(item, e.currentTarget) }, "Remove for good")));
+  }
+  $("now").replaceChildren(...parts);
 }
 
 // Tapping a song in Up Next shows its choices under it (decided 2026-12-23): one song at a time, kept open
@@ -314,7 +418,7 @@ function toggleOpen(key) {
   if (li) li.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
-/** Play now and Next on the first line, Remove below. */
+/** Play now and Next on the first line, Remove and Remove for good below. */
 function upNextChoices(item, i) {
   return el("div", { class: "choices" },
     el("div", { class: "row" },
@@ -322,7 +426,8 @@ function upNextChoices(item, i) {
       // The first song is next already.
       i === 0 ? null : el("button", { onclick: (e) => { openKey = null; moveToTop(item, e.currentTarget); } }, "Next")),
     el("div", { class: "row" },
-      el("button", { onclick: (e) => upNextAction(item, "remove", e.currentTarget) }, "Remove")));
+      el("button", { onclick: (e) => upNextAction(item, "remove", e.currentTarget) }, "Remove"),
+      el("button", { class: "danger", onclick: (e) => removeForGood(item, e.currentTarget) }, "Remove for good")));
 }
 
 async function upNextAction(item, action, button) {
@@ -342,12 +447,16 @@ async function upNextAction(item, action, button) {
 
 /** ⤒: an arrow up to a line. */
 function topIcon() {
+  return icon("M5 4h14v2H5zm7 4l-6 6h4v6h4v-6h4z");
+}
+
+function icon(d) {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("aria-hidden", "true");
   const path = document.createElementNS(ns, "path");
-  path.setAttribute("d", "M5 4h14v2H5zm7 4l-6 6h4v6h4v-6h4z");
+  path.setAttribute("d", d);
   svg.append(path);
   return svg;
 }
@@ -480,7 +589,7 @@ function songRow(s) {
   const status = el("div", { class: "hint" });
   return el("div", { class: "item" },
     el("div", { class: "title" }, s.title),
-    el("div", { class: "sub" }, [s.artist, time(s.seconds)].filter(Boolean).join(" · ")),
+    el("div", { class: "sub" }, [s.artist, time(s.seconds), s.removed ? "removed for good" : ""].filter(Boolean).join(" · ")),
     actionButtons((action, row) => send("/api/song", { id: s.id, action }, row, status)),
     status);
 }
@@ -502,10 +611,12 @@ async function send(path, body, row, status) {
   status.textContent = "";
   let ok = false;
   try {
-    const { data } = await api(path, body);
-    ok = data.ok;
+    const data = await request(path, body);
+    ok = !!data && data.ok;
     banner("");
-    if (ok) {
+    if (!data) {
+      // Cancelled: nothing to say.
+    } else if (ok) {
       toast(data.text);
       status.replaceChildren(el("span", { class: "done" }, "✓ " + data.text));
     } else {
@@ -665,8 +776,10 @@ async function add(action, tabletCopy) {
   if (!text) return;
   for (const b of $("result").querySelectorAll("button")) b.disabled = true;
   try {
-    const { data } = await api("/api/add", { link: text, action, tabletCopy });
-    if (data.ok) {
+    const data = await request("/api/add", { link: text, action, tabletCopy });
+    if (!data) {
+      showChecked();
+    } else if (data.ok) {
       toast(data.text);
       $("find").value = "";
       boxChanged();
@@ -860,10 +973,11 @@ async function addNumberOne(r, action, button, status) {
   for (const b of buttons) b.disabled = true;
   status.textContent = r.source === "search" ? "Searching YouTube…" : "";
   try {
-    const { data } = await api("/api/numberone", { week: r.week, action });
+    const data = await request("/api/numberone", { week: r.week, action });
     status.textContent = "";
-    if (data.ok) toast(data.text); else status.replaceChildren(el("span", { class: "problem" }, data.text));
-    if (data.ok && r.source === "search") r.source = "searched"; // the tablet remembers what it found
+    if (data && data.ok) toast(data.text);
+    else if (data) status.replaceChildren(el("span", { class: "problem" }, data.text));
+    if (data && data.ok && r.source === "search") r.source = "searched"; // the tablet remembers what it found
     refresh();
   } catch (e) {
     status.textContent = "";

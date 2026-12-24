@@ -1,5 +1,6 @@
 package io.github.greeeny101.musicplayer.mix
 
+import io.github.greeeny101.musicplayer.library.RemovedForGood
 import io.github.greeeny101.musicplayer.library.SongMatch
 import io.github.greeeny101.musicplayer.model.Playlist
 import io.github.greeeny101.musicplayer.model.Track
@@ -14,7 +15,9 @@ import java.util.concurrent.ConcurrentHashMap
  *   the same song as one in the list, by artist and title, is that song already, not another one;
  * - minus the songs of **kept-out playlists** (Christmas, football teams), except between their dates. A song is
  *   kept out when its id is in such a playlist, or when it's the same song by artist and title, so a song list
- *   video of a kept-out song stays out even when the playlist has another upload, or the tablet's copy.
+ *   video of a kept-out song stays out even when the playlist has another upload, or the tablet's copy;
+ * - minus songs **removed for good** on this tablet ([RemovedForGood], decided 2026-12-23), whatever playlist or
+ *   newer song list they're in.
  *
  * Without a song list it's every song on the tablet, as before phase 9. Hidden songs, skipped genres and the
  * faders are the mix's business ([MixEngine.weight]).
@@ -28,6 +31,7 @@ object Everything {
         library: List<Track>,
         playlists: List<Playlist>,
         today: Int,
+        removed: RemovedForGood = RemovedForGood(),
         keysOf: (Track) -> List<String> = ::keys,
     ): Pool {
         val byId = library.associateBy { it.id }
@@ -46,6 +50,8 @@ object Everything {
             if (track.id in candidates || keysOf(track).any { it in listKeys }) continue
             candidates[track.id] = track
         }
+
+        if (!removed.isEmpty) candidates.values.removeAll(removed::matches)
 
         // The song list itself can't be kept out (its menu doesn't offer it).
         val keptOutLists = playlists.filter { it.keptOut && !it.isSongList && !PlaylistRules.inDates(it.joinFrom, it.joinTo, today) }

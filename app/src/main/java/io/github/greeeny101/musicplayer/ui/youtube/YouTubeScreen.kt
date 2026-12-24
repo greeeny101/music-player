@@ -138,7 +138,7 @@ fun YouTubeScreen(vm: AppViewModel) {
                     link != null -> Column {
                         // A video inside a playlist: play the video, or import the playlist (decided 2026-12-21).
                         if (list != null && YouTubeLinks.cannotImport(list) == null) PlaylistBanner(vm, list, withVideo = true)
-                        LinkCard(link, vm.linkCheck, choose)
+                        LinkCard(vm, link, vm.linkCheck, choose)
                     }
                     list != null -> PlaylistBanner(vm, list, withVideo = false)
                     else -> Lists(vm, choose)
@@ -178,21 +178,21 @@ private fun Lists(vm: AppViewModel, choose: (Track, RequestAction) -> Unit) {
         if (tablet.isNotEmpty()) {
             item(key = "tablet") { ListHeader(Icons.Filled.Tablet, "On this tablet") }
             items(tablet, key = { "t" + it.id }) { track ->
-                SongRow(track, tabletSubtitle(track), choose)
+                SongRow(track, tabletSubtitle(track) + removedNote(vm, track), choose)
                 HorizontalDivider()
             }
         }
         if (results.isNotEmpty()) {
             item(key = "results") { ListHeader(Icons.Filled.OndemandVideo, "On YouTube") }
             items(results, key = { "r" + it.id }) { track ->
-                SongRow(track, "${track.artist} · ${formatDuration(track.durationSec)}", choose)
+                SongRow(track, "${track.artist} · ${formatDuration(track.durationSec)}" + removedNote(vm, track), choose)
                 HorizontalDivider()
             }
         } else if (recent.isNotEmpty()) {
             item(key = "recent") { ListHeader(Icons.Filled.History, "Recent YouTube requests") }
             items(recent, key = { "y" + it.id }) { track ->
                 val length = track.durationSec.takeIf { it > 0 }?.let { " · ${formatDuration(it)}" }.orEmpty()
-                SongRow(track, track.artist + length, choose)
+                SongRow(track, track.artist + length + removedNote(vm, track), choose)
                 HorizontalDivider()
             }
         }
@@ -227,6 +227,9 @@ private fun ListHeader(icon: ImageVector, text: String) {
         SectionLabel(text)
     }
 }
+
+/** Choosing a song that was removed for good asks first, so its row says so. */
+private fun removedNote(vm: AppViewModel, track: Track): String = if (vm.isRemoved(track)) " · removed for good" else ""
 
 /** "The Killers · 2004 · 3:42", and whether the mix skips it. */
 private fun tabletSubtitle(track: Track): String =
@@ -338,7 +341,7 @@ private fun PlaylistBanner(vm: AppViewModel, listId: String, withVideo: Boolean)
 
 /** The pasted link: checking, ready to play, or why it can't play here. */
 @Composable
-private fun LinkCard(video: YouTubeVideo, check: LinkCheck?, choose: (Track, RequestAction) -> Unit) {
+private fun LinkCard(vm: AppViewModel, video: YouTubeVideo, check: LinkCheck?, choose: (Track, RequestAction) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val uriHandler = LocalUriHandler.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -348,7 +351,7 @@ private fun LinkCard(video: YouTubeVideo, check: LinkCheck?, choose: (Track, Req
                 CircularProgressIndicator(Modifier.size(24.dp))
                 Text("Checking the link…", style = MaterialTheme.typography.titleMedium)
             }
-            is LinkCheck.Playable -> SongRow(check.track, check.track.artist, choose)
+            is LinkCheck.Playable -> SongRow(check.track, check.track.artist + removedNote(vm, check.track), choose)
             is LinkCheck.Unchecked -> SongRow(check.track, "Couldn't check it (no internet?). It's checked again when it plays.", choose)
             is LinkCheck.NotEmbeddable -> Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Thumbnail(video, "")

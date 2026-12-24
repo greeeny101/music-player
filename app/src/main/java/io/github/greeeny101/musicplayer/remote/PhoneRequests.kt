@@ -2,10 +2,13 @@ package io.github.greeeny101.musicplayer.remote
 
 import android.util.Log
 import io.github.greeeny101.musicplayer.charts.NumberOneSongs
+import io.github.greeeny101.musicplayer.data.RemovedSongs
+import io.github.greeeny101.musicplayer.library.RemovedForGood
 import io.github.greeeny101.musicplayer.model.QueueItem
 import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.model.YouTubeVideo
 import io.github.greeeny101.musicplayer.playback.QueueController
+import io.github.greeeny101.musicplayer.playback.RemoveForGood
 import io.github.greeeny101.musicplayer.playback.RequestAction
 import io.github.greeeny101.musicplayer.playback.Requests
 import io.github.greeeny101.musicplayer.youtube.RecentRequests
@@ -26,7 +29,8 @@ import java.util.Date
  * What the phone link page can do: check a pasted link, find tablet songs and search YouTube, add a song
  * (or the tablet's copy of a video's song) to the music, Back / Play-Pause / Skip, and say what's playing.
  * It works like the tablet: the same link check, the same search (the tablet's key and its 100 a day), the
- * same "Already on this tablet" choice, the same Up Next rules ([Requests]) and the same transport buttons.
+ * same "Already on this tablet" choice, the same Up Next rules ([Requests]) and the same transport buttons. A song
+ * can be removed for good and put back with Undo, and asking for one that was removed asks first ([Listed]).
  */
 class PhoneRequests(
     private val queue: QueueController,
@@ -35,6 +39,8 @@ class PhoneRequests(
     private val recent: RecentRequests,
     private val numberOnes: NumberOneSongs,
     private val search: YouTubeSearch,
+    private val removedSongs: RemovedSongs,
+    private val removeForGood: RemoveForGood,
     private val youTubeKey: () -> String?,
 ) {
     enum class Status { PLAYABLE, UNCHECKED, NOT_EMBEDDABLE, NOT_FOUND, PLAYLIST, NOT_A_LINK }
@@ -52,7 +58,14 @@ class PhoneRequests(
         val listProblem: String? = null,
     )
 
-    data class Added(val ok: Boolean, val text: String)
+    /**
+     * What happened. [undo]: songs were removed for good, and this token puts them back. [askFirst]: nothing was
+     * done, because the song was removed for good; [text] says so, and the phone asks what to do ([Listed]).
+     */
+    data class Added(val ok: Boolean, val text: String, val undo: Long? = null, val askFirst: Boolean = false)
+
+    /** What to do when the song asked for was removed for good: ask first, or the answer to that. */
+    enum class Listed { ASK, PLAY_ONCE, PUT_BACK }
 
     data class Now(val current: QueueItem?, val playing: Boolean, val upNext: List<QueueItem>, val upNextCount: Int)
 
@@ -96,12 +109,15 @@ class PhoneRequests(
     }
 
     /** Adds the link's video, or with [useTabletCopy] the tablet's copy of its song. */
-    suspend fun add(text: String, action: RequestAction, useTabletCopy: Boolean): Added {
+    suspend fun add(text: String, action: RequestAction, useTabletCopy: Boolean, listed: Listed): Added {
         val checked = check(text)
         val video = checked.track ?: return Added(false, problem(checked.status))
         val chosen = checked.tabletCopy?.takeIf { useTabletCopy } ?: withKnownLength(video)
-        return put(chosen, action)
+        return put(chosen, action, listed)
     }
+
+    /** Whether [track] was removed for good (its row says so). */
+    fun isRemoved(track: Track): Boolean = removedSongs.now.matches(track)
 
     /** Tablet songs matching [typed], as on the YouTube screen (no search used). */
     fun songs(typed: String): Songs {
@@ -111,9 +127,9 @@ class PhoneRequests(
     }
 
     /** Adds the tablet song with this id. */
-    suspend fun addSong(id: String, action: RequestAction): Added {
+    suspend fun addSong(id: String, action: RequestAction, listed: Listed): Added {
         val song = songs.value?.find { it.id == id } ?: return Added(false, "That song isn't on the tablet any more")
-        return put(song, action)
+        return put(song, action, listed)
     }
 
     /** Searches YouTube for [query] with the tablet's key: one of the day's 100, shared with the tablet. */
@@ -210,21 +226,45 @@ class PhoneRequests(
 
     enum class UpNextAction { PLAY_NOW, REMOVE }
 
+    /** Remove for good, on the song playing or one in Up Next. The tablet's message has an Undo button too. */
+    suspend fun removeForGood(key: Long): Added = withContext(Dispatchers.Main.immediate) {
+        val item = queue.item(key) ?: return@withContext Added(false, "That song isn't playing or in Up Next any more")
+        val done = removeForGood.remove(listOf(item.track))
+        queue.announce("From a phone: ${done.text}", undo = done.token)
+        Log.i(TAG, "Removed for good from a phone")
+        Added(true, done.text, undo = done.token)
+    }
+
+    suspend fun undoRemoval(token: Long): Added = withContext(Dispatchers.Main.immediate) {
+        val said = removeForGood.undo(token)
+        queue.announce("From a phone: $said")
+        Added(true, said)
+    }
+
     suspend fun numberOnes(date: LocalDate): NumberOneSongs.Lookup = numberOnes.lookup(date)
 
     /** Adds the number one that reached the top in the week ending [week] (a search happens here if needed). */
-    suspend fun addNumberOne(week: LocalDate, action: RequestAction): Added {
+    suspend fun addNumberOne(week: LocalDate, action: RequestAction, listed: Listed): Added {
         val number = numberOnes.byWeek(week) ?: return Added(false, "That number one wasn't found")
+        // Asked before a search is spent on it.
+        if (listed == Listed.ASK) askFirst(numberOnes.named(number))?.let { return it }
         return when (val found = numberOnes.track(number)) {
-            is NumberOneSongs.Found.Song -> put(withKnownLength(found.track), action)
+            is NumberOneSongs.Found.Song -> put(withKnownLength(found.track), action, listed)
             is NumberOneSongs.Found.Problem -> Added(false, found.text)
         }
     }
 
-    private suspend fun put(chosen: Track, action: RequestAction): Added {
+    /** The question about [track], if it was removed for good. */
+    private fun askFirst(track: Track): Added? =
+        removedSongs.now.entriesFor(track).takeIf { it.isNotEmpty() }?.let { Added(false, RemovedForGood.describe(it), askFirst = true) }
+
+    private suspend fun put(chosen: Track, action: RequestAction, listed: Listed): Added {
+        if (listed == Listed.ASK) askFirst(chosen)?.let { return it }
         val said = withContext(Dispatchers.Main.immediate) {
+            val entries = if (listed == Listed.PUT_BACK) removedSongs.now.entriesFor(chosen) else emptyList()
+            if (entries.isNotEmpty()) removedSongs.putBack(entries)
             val wasPlaying = queue.state.value.playing
-            when (action) {
+            val text = when (action) {
                 RequestAction.PLAY_NOW -> {
                     val alreadyOn = wasPlaying && queue.state.value.current?.track?.id == chosen.id
                     queue.playNow(listOf(chosen))
@@ -235,8 +275,8 @@ class PhoneRequests(
                     Requests.describe(listOf(chosen.title), queue.queue(listOf(chosen), next), next, wasPlaying)
                 }
             }
+            (if (entries.isEmpty()) text else "Put back. $text").also { queue.announce("From a phone: $it") }
         }
-        withContext(Dispatchers.Main.immediate) { queue.announce("From a phone: $said") }
         Log.i(TAG, "Added from a phone (${action.name}, ${if (chosen.isYouTube) "YouTube" else "tablet song"})")
         return Added(true, said)
     }

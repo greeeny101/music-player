@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistRemove
 import androidx.compose.material.icons.filled.QuestionMark
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.TabletAndroid
@@ -35,7 +36,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -62,12 +65,14 @@ import io.github.greeeny101.musicplayer.ui.components.Tag
 import io.github.greeeny101.musicplayer.ui.components.Panel
 import io.github.greeeny101.musicplayer.ui.components.dragHandle
 import io.github.greeeny101.musicplayer.ui.components.rememberReorderState
+import io.github.greeeny101.musicplayer.ui.library.RemoveForGoodItem
 
 /**
  * One playlist, filling the Playlists screen (decided 2026-12-21): its songs in order, with Play, Shuffle and
  * Add songs. Songs can be dragged by ≡, ticked, played or queued, and taken out. A folder playlist's songs come
  * from its folder, and the song list changes only by importing it again, so those can't be changed here.
- * Songs not on the tablet play from YouTube (the "Source" column's icons). Long playlists get a search box.
+ * Songs not on the tablet play from YouTube (the "Source" column's icons). Songs removed for good stay in their
+ * places, greyed with ⊘, and never play. Long playlists get a search box.
  */
 @Composable
 fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
@@ -80,7 +85,9 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
     var query by remember(playlist.id) { mutableStateOf("") }
     // Sorting only changes the view; each playlist opens in its own order (decided 2026-12-21).
     var sort by remember(playlist.id) { mutableStateOf(PlaylistSort()) }
-    val shown = remember(songs, query, sort, playlist) { sort.sort(filterSongs(songs, query)) { fromRank(it, playlist) } }
+    val shown = remember(songs, query, sort, playlist, vm.removedRows) {
+        sort.sort(filterSongs(songs, query)) { fromRank(it, playlist, removed = vm.isRemoved(it)) }
+    }
 
     Column(
         Modifier
@@ -396,16 +403,22 @@ private fun SongList(
                     }
                     Checkbox(checked = song.id in selected, onCheckedChange = { onToggle(song.id) })
                     Cell("${place?.get(song.id) ?: (index + 1)}", Modifier.width(56.dp), muted = true)
-                    Cell(song.title, Modifier.weight(TITLE_WEIGHT), bold = true)
-                    Cell(song.artist, Modifier.weight(ARTIST_WEIGHT))
-                    Cell(song.year?.toString() ?: song.decade.takeIf { it != Decade.UNKNOWN }?.label ?: "—", Modifier.weight(YEAR_WEIGHT))
-                    Cell(song.effectiveGenre ?: "—", Modifier.weight(GENRE_WEIGHT), muted = song.effectiveGenre == null)
-                    SourceCell(song, playlist, Modifier.width(SOURCE_WIDTH))
-                    Cell(if (song.durationSec > 0) formatDuration(song.durationSec) else "—", Modifier.weight(TIME_WEIGHT))
+                    val removed = vm.isRemoved(song)
+                    val faded = if (removed) Modifier.alpha(0.5f) else Modifier
+                    Cell(song.title, Modifier.weight(TITLE_WEIGHT).then(faded), bold = true)
+                    Cell(song.artist, Modifier.weight(ARTIST_WEIGHT).then(faded))
+                    Cell(
+                        song.year?.toString() ?: song.decade.takeIf { it != Decade.UNKNOWN }?.label ?: "—",
+                        Modifier.weight(YEAR_WEIGHT).then(faded),
+                    )
+                    Cell(song.effectiveGenre ?: "—", Modifier.weight(GENRE_WEIGHT).then(faded), muted = song.effectiveGenre == null)
+                    SourceCell(song, playlist, removed, Modifier.width(SOURCE_WIDTH))
+                    Cell(if (song.durationSec > 0) formatDuration(song.durationSec) else "—", Modifier.weight(TIME_WEIGHT).then(faded))
                     SongMenu(
                         song = song,
                         editable = editable,
                         playable = song.id !in playlist.notOnYouTube,
+                        removed = removed,
                         vm = vm,
                         onChooseVideo = { vm.openChooseVideo(playlist.id, song) },
                         onRemove = { vm.removeFromPlaylist(playlist.id, setOf(song.id)) },
@@ -457,8 +470,9 @@ private fun SortHeaderCell(
     }
 }
 
-/** The "Source" order when sorting by it: Tablet, YouTube, Not found yet, Not on YouTube. */
-private fun fromRank(song: Track, playlist: Playlist): Int = when {
+/** The "Source" order when sorting by it: Tablet, YouTube, Not found yet, Not on YouTube, Removed for good. */
+private fun fromRank(song: Track, playlist: Playlist, removed: Boolean): Int = when {
+    removed -> 4
     !song.isYouTube -> 0
     song.id in playlist.notOnYouTube -> 3
     song.toFind -> 2
@@ -481,13 +495,15 @@ private fun Cell(text: String, modifier: Modifier, bold: Boolean = false, muted:
 /**
  * Where a song plays from, as an icon (2026-12-22; it was a word, "Plays from"): a small tablet for the tablet's own copy, the
  * red YT tag (as in Up Next) for YouTube, a web search for a song still to be looked for at its turn (step 6c)
- * and "?" for one that isn't on YouTube. The words stay for screen readers.
+ * and "?" for one that isn't on YouTube. ⊘ is a song removed for good, which never plays. The words stay for
+ * screen readers.
  */
 @Composable
-private fun SourceCell(song: Track, playlist: Playlist, modifier: Modifier) {
+private fun SourceCell(song: Track, playlist: Playlist, removed: Boolean, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     Box(modifier, contentAlignment = Alignment.Center) {
         when {
+            removed -> SourceIcon(Icons.Filled.Block, "Removed for good: never plays", colors.error)
             !song.isYouTube -> SourceIcon(Icons.Filled.TabletAndroid, "Plays from the tablet", colors.onSurfaceVariant)
             song.id in playlist.notOnYouTube -> SourceIcon(Icons.Filled.QuestionMark, "Not on YouTube", colors.onSurfaceVariant)
             song.toFind -> SourceIcon(Icons.Filled.TravelExplore, "Not found yet: looked for on YouTube at its turn", colors.onSurfaceVariant)
@@ -506,13 +522,20 @@ private fun SongMenu(
     song: Track,
     editable: Boolean,
     playable: Boolean,
+    removed: Boolean,
     vm: AppViewModel,
     onChooseVideo: () -> Unit,
     onRemove: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
     Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${song.title}") }
+        IconButton(
+            onClick = {
+                focus.clearFocus() // as in the Library: the keyboard would leave the menu too little room
+                open = true
+            },
+        ) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${song.title}") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             if (playable) {
                 MenuItem("Play now", Icons.Filled.PlayArrow) { open = false; vm.playNow(song) }
@@ -522,6 +545,11 @@ private fun SongMenu(
             // Songs not on the tablet: pick their video from YouTube's results (1 search).
             if (editable && song.isYouTube) MenuItem("Choose video…", Icons.Filled.VideoLibrary) { open = false; onChooseVideo() }
             if (editable) MenuItem("Remove from playlist", Icons.Filled.PlaylistRemove) { open = false; onRemove() }
+            if (removed) {
+                MenuItem("Put back", Icons.Filled.Restore) { open = false; vm.putBack(song) }
+            } else {
+                RemoveForGoodItem { open = false; vm.removeForGood(listOf(song)) }
+            }
         }
     }
 }
@@ -570,9 +598,10 @@ private fun AddSongsDialog(vm: AppViewModel, playlist: Playlist, onDismiss: () -
     var query by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf(emptyList<String>()) }
     val already = remember(playlist.trackIds) { playlist.trackIds.toSet() }
-    val shown = remember(query, vm.library) {
+    val listed = vm.listedSongs
+    val shown = remember(query, listed) {
         val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        vm.library
+        listed
             .filter { song -> words.all { w -> song.title.lowercase().contains(w) || song.artist.lowercase().contains(w) } }
             .sortedBy { it.title.lowercase() }
     }

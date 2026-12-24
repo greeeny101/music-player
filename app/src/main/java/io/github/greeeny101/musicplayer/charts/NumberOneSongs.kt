@@ -87,12 +87,23 @@ class NumberOneSongs(
         Source.Search -> searchFor(n)
     }
 
+    /** The song [n] would play, named as it would be, without spending a search (to ask about a song removed for good). */
+    suspend fun named(n: NumberOne): Track = when (val s = source(n)) {
+        is Source.Tablet -> s.track
+        is Source.SongList -> s.track
+        is Source.Searched -> s.track
+        is Source.Unavailable, Source.Search -> Track(id = "", title = searchTitle(n), artist = n.artist, durationSec = 0)
+    }
+
+    /** The first side of a double A-side ("Title / Other title"). */
+    private fun searchTitle(n: NumberOne) = n.title.split(" / ").first()
+
     private suspend fun searchFor(n: NumberOne): Found {
         val key = youTubeKey()
         if (key.isNullOrBlank()) return Found.Problem("Searching YouTube needs a key")
         search.refresh()
         if (search.left.value == 0) return Found.Problem("Today's YouTube searches are used up")
-        val title = n.title.split(" / ").first()
+        val title = searchTitle(n)
         return when (val r = search.search("${n.artist} $title", key)) {
             // Shown under the chart's names rather than the video's ("Gary Numan - Cars HD", a label's channel).
             is YouTubeApi.SearchResult.Found -> r.tracks.firstOrNull()

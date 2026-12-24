@@ -84,6 +84,9 @@ class TabletMatch(library: List<Track>) {
         /** The first of [results] that is the song, or null (step 6c: then it's "Not on YouTube"). */
         fun firstMatching(results: List<Track>, artist: String?, title: String): Track? = results.firstOrNull { isSong(it, artist, title) }
 
+        /** Every [SongMatch] key [video]'s song could have, by all the [guesses] (for the Removed for good list). */
+        fun songKeys(video: Track): List<String> = guesses(video.title, video.artist).flatMap { (a, t) -> keys(a, t) }.distinct()
+
         /** (artist, title) pairs the video could be, most likely first. */
         internal fun guesses(videoTitle: String, channel: String): List<Pair<String, String>> {
             val title = tidy(videoTitle)
@@ -99,20 +102,20 @@ class TabletMatch(library: List<Track>) {
 
         /** "Mr. Brightside (Official Music Video) [4K] | The Killers" -> "Mr. Brightside | The Killers" without the tags. */
         internal fun tidy(videoTitle: String): String {
-            var t = videoTitle.replace(Regex("""\([^)]*\)|\[[^]]*]"""), " ")
+            var t = videoTitle.replace(brackets, " ")
             t = t.replace(junk, " ")
             // "Title | Artist" and "Title // Artist" read like "Title - Artist".
-            t = t.replace(Regex("""\s*(\||//)\s*"""), " - ")
+            t = t.replace(bars, " - ")
             t = t.replace('"', ' ').replace('“', ' ').replace('”', ' ')
-            return t.replace(Regex("""\s+"""), " ").trim().trim('-', '–', ' ')
+            return t.replace(spaces, " ").trim().trim('-', '–', ' ')
         }
 
         /** "TheKillersVEVO" -> "TheKillers"; "The Killers - Topic" -> "The Killers"; "ABBA Official" -> "ABBA". */
         internal fun channelArtist(channel: String): String =
             channel
-                .replace(Regex("""\s*-\s*Topic$""", RegexOption.IGNORE_CASE), "")
-                .replace(Regex("""VEVO$"""), "")
-                .replace(Regex("""\s+(official|music|tv|channel)\b.*$""", RegexOption.IGNORE_CASE), "")
+                .replace(topicChannel, "")
+                .replace(vevoChannel, "")
+                .replace(channelWords, "")
                 .trim()
 
         /**
@@ -127,6 +130,13 @@ class TabletMatch(library: List<Track>) {
             return keys.distinct()
         }
 
+        // Made once: a playlist's thousands of videos go through these when it loads.
+        private val brackets = Regex("""\([^)]*\)|\[[^]]*]""")
+        private val bars = Regex("""\s*(\||//)\s*""")
+        private val spaces = Regex("""\s+""")
+        private val topicChannel = Regex("""\s*-\s*Topic$""", RegexOption.IGNORE_CASE)
+        private val vevoChannel = Regex("""VEVO$""")
+        private val channelWords = Regex("""\s+(official|music|tv|channel)\b.*$""", RegexOption.IGNORE_CASE)
         private val junk = Regex(
             """\b(official\s+(music\s+)?(video|audio|lyric\s+video|visuali[sz]er)|lyric\s+video|lyrics?|music\s+video|""" +
                 """video\s+oficial|hd|hq|4k|1080p|720p|remaster(ed)?(\s+\d{4})?|audio)\b""",

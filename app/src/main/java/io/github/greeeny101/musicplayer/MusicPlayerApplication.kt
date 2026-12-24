@@ -11,12 +11,14 @@ import io.github.greeeny101.musicplayer.data.CoverStore
 import io.github.greeeny101.musicplayer.data.Http
 import io.github.greeeny101.musicplayer.data.PlaylistRepository
 import io.github.greeeny101.musicplayer.data.PresetRepository
+import io.github.greeeny101.musicplayer.data.RemovedSongs
 import io.github.greeeny101.musicplayer.data.SavedSettings
 import io.github.greeeny101.musicplayer.data.SessionStore
 import io.github.greeeny101.musicplayer.data.SettingsStore
 import io.github.greeeny101.musicplayer.library.LibraryRepository
 import io.github.greeeny101.musicplayer.library.OnlineLookup
 import io.github.greeeny101.musicplayer.playback.QueueController
+import io.github.greeeny101.musicplayer.playback.RemoveForGood
 import io.github.greeeny101.musicplayer.playlists.Imports
 import io.github.greeeny101.musicplayer.playlists.SongFinder
 import io.github.greeeny101.musicplayer.remote.PhoneLink
@@ -54,6 +56,8 @@ class AppContainer(app: Application) {
     val session = SessionStore(app)
     val playlists = PlaylistRepository(database, scope, library.songs)
     val presets = PresetRepository(database, scope)
+    /** Songs removed for good: this tablet's own list. */
+    val removedSongs = RemovedSongs(database.removed(), scope)
     val lookup = OnlineLookup(database, http, scope, library.songs)
     val covers = CoverStore(app, http)
     /** Shared by the queue (main thread) and the player's sound chain (audio thread). */
@@ -67,6 +71,7 @@ class AppContainer(app: Application) {
         scope = scope,
         songs = library.songs,
         playlists = playlists.playlists,
+        removed = removedSongs.list,
         firstMix = PresetRepository.STARTING.first(),
         loadSession = { session.load() },
         noRepeatHours = { settings.settings.value?.noRepeatHours ?: SavedSettings.DEFAULT_NO_REPEAT_HOURS },
@@ -78,6 +83,7 @@ class AppContainer(app: Application) {
         youTube = youTube,
         finder = SongFinder(youTubeSearch, playlists) { settings.settings.value?.youTubeKey },
     )
+    val removeForGood = RemoveForGood(removedSongs, queue)
     val loudness = LoudnessScanner(app, library, scope, library.songs, queue.state)
     /** Every UK number one, and where each would play from (step 5d). */
     val numberOnes = UkNumberOnes(app, http, scope)
@@ -97,7 +103,9 @@ class AppContainer(app: Application) {
     val phoneServer = PhoneServer(
         app,
         phoneLink,
-        PhoneRequests(queue, library.songs, youTubeApi, recentRequests, numberOneSongs, youTubeSearch) { settings.settings.value?.youTubeKey },
+        PhoneRequests(queue, library.songs, youTubeApi, recentRequests, numberOneSongs, youTubeSearch, removedSongs, removeForGood) {
+            settings.settings.value?.youTubeKey
+        },
         imports,
         scope,
     )

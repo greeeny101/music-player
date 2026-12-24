@@ -38,6 +38,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.greeeny101.musicplayer.ui.components.Tag
 import io.github.greeeny101.musicplayer.ui.fixinfo.FixInfoScreen
 import io.github.greeeny101.musicplayer.ui.library.LibraryScreen
+import io.github.greeeny101.musicplayer.ui.library.RemovedAskDialog
+import io.github.greeeny101.musicplayer.ui.library.RemovedScreen
 import io.github.greeeny101.musicplayer.ui.nowplaying.NowPlayingScreen
 import io.github.greeeny101.musicplayer.ui.pin.PinDialog
 import io.github.greeeny101.musicplayer.ui.playlists.PlaylistsScreen
@@ -52,18 +54,25 @@ fun MusicPlayerApp(vm: AppViewModel = viewModel()) {
         SystemBarsMatchTheme(vm.darkTheme)
 
         val snackbarHostState = remember { SnackbarHostState() }
-        val message = vm.message
+        val message = vm.shownMessage
         val uriHandler = LocalUriHandler.current
         LaunchedEffect(message) {
             if (message != null) {
-                val video = vm.messageVideo
+                val button = when {
+                    message.undo != null -> "Undo"
+                    message.video != null -> "Open in YouTube"
+                    else -> null
+                }
                 val result = snackbarHostState.showSnackbar(
-                    message,
-                    actionLabel = if (video != null) "Open in YouTube" else null,
-                    duration = if (video != null) SnackbarDuration.Long else SnackbarDuration.Short,
+                    message.text,
+                    actionLabel = button,
+                    // Long is 10 seconds.
+                    duration = if (button != null) SnackbarDuration.Long else SnackbarDuration.Short,
                 )
-                if (result == SnackbarResult.ActionPerformed && video != null) uriHandler.openUri(video.watchUrl)
                 vm.consumeMessage()
+                if (result == SnackbarResult.ActionPerformed) {
+                    if (message.undo != null) vm.undoRemoval(message.undo) else message.video?.let { uriHandler.openUri(it.watchUrl) }
+                }
             }
         }
         BackHandler(enabled = vm.screen != Screen.NOW_PLAYING) { vm.back() } // closes an open playlist first
@@ -130,6 +139,7 @@ fun MusicPlayerApp(vm: AppViewModel = viewModel()) {
         }
 
         ImportDialogs(vm)
+        vm.removedAsk?.let { RemovedAskDialog(it, onAnswer = vm::answerRemovedAsk, onDismiss = vm::dismissRemovedAsk) }
         vm.pinRequest?.let { request ->
             PinDialog(reason = request.reason, onSubmit = vm::submitPin, onDismiss = vm::cancelPin)
         }
@@ -142,6 +152,7 @@ private fun AppScreen(vm: AppViewModel) {
         Screen.NOW_PLAYING -> NowPlayingScreen(vm)
         Screen.LIBRARY -> LibraryScreen(vm)
         Screen.FIX_INFO -> FixInfoScreen(vm)
+        Screen.REMOVED -> RemovedScreen(vm)
         Screen.PLAYLISTS -> PlaylistsScreen(vm)
         Screen.YOUTUBE -> YouTubeScreen(vm)
         Screen.SETTINGS -> SettingsScreen(vm)
@@ -167,7 +178,7 @@ private fun TopBar(vm: AppViewModel) {
             Tag("TEST VERSION", colors.secondaryContainer, colors.onSecondaryContainer)
             Spacer(Modifier.width(20.dp))
             NavTab("Now Playing", Icons.Filled.PlayCircle, vm.screen == Screen.NOW_PLAYING) { vm.open(Screen.NOW_PLAYING) }
-            NavTab("Library", Icons.Filled.LibraryMusic, vm.screen == Screen.LIBRARY || vm.screen == Screen.FIX_INFO) {
+            NavTab("Library", Icons.Filled.LibraryMusic, vm.screen in LIBRARY_SCREENS) {
                 vm.open(Screen.LIBRARY)
             }
             NavTab("Playlists", Icons.AutoMirrored.Filled.QueueMusic, vm.screen == Screen.PLAYLISTS) { vm.open(Screen.PLAYLISTS) }
@@ -190,6 +201,9 @@ private fun TopBar(vm: AppViewModel) {
         }
     }
 }
+
+/** Fix song info and Removed for good open from the Library. */
+private val LIBRARY_SCREENS = setOf(Screen.LIBRARY, Screen.FIX_INFO, Screen.REMOVED)
 
 private val TOP_BAR_HEIGHT = 68.dp
 private val YOUTUBE_SEARCH_ROW = 92.dp

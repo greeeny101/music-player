@@ -21,6 +21,7 @@ import io.github.greeeny101.musicplayer.data.SavedSettings
 import io.github.greeeny101.musicplayer.library.Genres
 import io.github.greeeny101.musicplayer.library.LibrarySort
 import io.github.greeeny101.musicplayer.library.OnlineLookup
+import io.github.greeeny101.musicplayer.library.RemovedForGood
 import io.github.greeeny101.musicplayer.library.SongMatch
 import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.InfoChange
@@ -52,6 +53,8 @@ import io.github.greeeny101.musicplayer.youtube.YouTubeText
 import io.github.greeeny101.musicplayer.youtube.YouTubeLinks
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.roundToInt
@@ -59,7 +62,27 @@ import kotlin.math.roundToInt
 data class PinRequest(val reason: String, val onUnlocked: () -> Unit)
 
 /** A YouTube video was chosen whose song is already on the tablet: staff choose which to play. */
-data class TabletOffer(val video: Track, val tabletCopy: Track, val action: RequestAction)
+data class TabletOffer(
+    val video: Track,
+    val tabletCopy: Track,
+    val action: RequestAction,
+    /** How to say what was done, when a song removed for good was put back first. */
+    val say: (String) -> String = { it },
+)
+
+/** A message at the bottom of the screen, with "Open in YouTube" for [video] or Undo for songs just removed for good. */
+data class Message(val text: String, val video: YouTubeVideo? = null, val undo: Long? = null)
+
+/** Only songs removed for good were asked for: play this once anyway, or put them back? [text] says which and when. */
+class RemovedAsk(
+    val text: String,
+    val entries: List<RemovedForGood.Entry>,
+    /** Carries on with what was asked; it's given how to say what was done. */
+    val goOn: (say: (String) -> String) -> Unit,
+)
+
+/** A row of the Removed for good list: the tablet's copies of the song, and whether it would play from YouTube. */
+data class RemovedRow(val entry: RemovedForGood.Entry, val copies: List<Track>, val onYouTube: Boolean)
 
 /**
  * The Settings screen's values. Saved: no-repeat hours (phase 3), loudness target and limiter ceiling
@@ -135,6 +158,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var genres by mutableStateOf<List<String>>(emptyList())
         private set
     var selection by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    // Songs removed for good (decided 2026-12-23): they leave the Library's lists and never play by themselves.
+    private var removed by mutableStateOf(container.removedSongs.now)
+    private var withoutRemoved by mutableStateOf<List<Track>?>(null)
+
+    /** The songs the Library shows: all of [library] but the ones removed for good. */
+    val listedSongs: List<Track> get() = withoutRemoved ?: library
+
+    /** The Removed for good list, newest first. */
+    var removedRows by mutableStateOf<List<RemovedRow>>(emptyList())
+        private set
+
+    fun isRemoved(track: Track): Boolean = removed.matches(track)
+
+    /** "Removed for good: play it anyway?", waiting for an answer. */
+    var removedAsk by mutableStateOf<RemovedAsk?>(null)
         private set
     var pendingDelete by mutableStateOf<DeleteRequest?>(null)
         private set
@@ -282,11 +322,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val otherDevices = FakeData.otherDevices
     val receiveCode = "4821"
 
-    // One-off messages for the snackbar; [messageVideo] adds "Open in YouTube".
-    var message by mutableStateOf<String?>(null)
+    /** The one-off message for the snackbar, with its button if it has one. */
+    var shownMessage by mutableStateOf<Message?>(null)
         private set
-    var messageVideo by mutableStateOf<YouTubeVideo?>(null)
-        private set
+
+    /** A message with no button. */
+    private var message: String?
+        get() = shownMessage?.text
+        set(text) {
+            shownMessage = text?.let { Message(it) }
+        }
 
     /** Keeps the playback service running while the app is open (Android starts it when this connects). */
     private val serviceConnection = MediaController.Builder(
@@ -305,10 +350,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch {
-            queue.messages.collect {
-                message = it.text
-                messageVideo = it.video
-            }
+            queue.messages.collect { shownMessage = Message(it.text, it.video, it.undo) }
         }
         viewModelScope.launch { container.youTube.state.collect { youTubeState = it } }
         viewModelScope.launch { container.recentRequests.recent.collect { recentRequests = it } }
@@ -322,6 +364,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 libraryLoaded = songs != null
                 // The combiner's 18 (songs from the song list may only be in playlists), then any old hand-set name.
                 genres = Genres.ordered(library.mapNotNull { it.effectiveGenre })
+            }
+        }
+        viewModelScope.launch {
+            container.removedSongs.list.collect { if (it != null) removed = it }
+        }
+        // Worked out off the main thread: it looks through the whole library and every playlist's videos.
+        viewModelScope.launch {
+            combine(container.library.songs, container.removedSongs.list, container.playlists.playlists) { songs, gone, lists ->
+                if (songs == null || gone == null) null else if (gone.isEmpty) songs to emptyList() else splitRemoved(songs, gone, lists)
+            }.flowOn(Dispatchers.Default).collect { split ->
+                val (listed, rows) = split ?: return@collect
+                withoutRemoved = listed
+                removedRows = rows
+                // A phone may have removed a song that's ticked here.
+                if (selection.isNotEmpty() && rows.isNotEmpty()) {
+                    val gone = rows.flatMapTo(HashSet()) { r -> r.copies.map { it.id } }
+                    if (selection.any { it in gone }) selection = selection - gone
+                }
             }
         }
         viewModelScope.launch { container.library.scanning.collect { scanning = it } }
@@ -359,7 +419,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun back() {
         when {
             screen == Screen.PLAYLISTS && openedPlaylistId != null -> openedPlaylistId = null
-            screen == Screen.FIX_INFO -> screen = Screen.LIBRARY
+            screen == Screen.FIX_INFO || screen == Screen.REMOVED -> screen = Screen.LIBRARY
             else -> screen = Screen.NOW_PLAYING
         }
     }
@@ -387,8 +447,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun consumeMessage() {
-        message = null
-        messageVideo = null
+        shownMessage = null
     }
 
     // ---------------------------------------------------------------- permission and scanning
@@ -545,29 +604,96 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * The first song plays straight away; the others follow it, ahead of everything else in Up Next.
      * Songs already in Up Next move up rather than being added twice.
      */
-    fun playNow(tracks: List<Track>) {
+    fun playNow(tracks: List<Track>) = askIfRemoved(tracks) { songs, say -> startNow(songs, say) }
+
+    private fun startNow(tracks: List<Track>, say: (String) -> String) {
         if (tracks.isEmpty()) return
         val first = tracks.first()
         val alreadyPlaying = qs.playing && qs.current?.track?.id == first.id
         queue.playNow(tracks)
-        message = when {
-            tracks.size > 1 -> "Playing ${first.title} now, ${tracks.size - 1} more up next"
-            alreadyPlaying -> "${first.title} is already playing"
-            else -> "Playing ${first.title} now"
-        }
+        message = say(
+            when {
+                tracks.size > 1 -> "Playing ${first.title} now, ${tracks.size - 1} more up next"
+                alreadyPlaying -> "${first.title} is already playing"
+                else -> "Playing ${first.title} now"
+            },
+        )
     }
 
     fun playNext(track: Track) = queueTracks(listOf(track), next = true)
 
     fun addToQueue(track: Track) = queueTracks(listOf(track), next = false)
 
-    fun queueTracks(tracks: List<Track>, next: Boolean) {
+    fun queueTracks(tracks: List<Track>, next: Boolean) = askIfRemoved(tracks) { songs, say -> queueNow(songs, next, say) }
+
+    private fun queueNow(tracks: List<Track>, next: Boolean, say: (String) -> String) {
         if (tracks.isEmpty()) return
-        message = requestMessage(tracks, queue.queue(tracks, next), next)
+        message = say(requestMessage(tracks, queue.queue(tracks, next), next))
     }
 
     private fun requestMessage(tracks: List<Track>, r: Requests.Outcome, next: Boolean): String =
         Requests.describe(tracks.map { it.title }, r, next, qs.playing)
+
+    // ---------------------------------------------------------------- removed for good
+
+    /** Takes songs out for good, with no question first: Undo follows (decided 2026-12-23). One that's playing is skipped. */
+    fun removeForGood(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        viewModelScope.launch {
+            val done = container.removeForGood.remove(tracks)
+            selection = selection - tracks.mapTo(HashSet()) { it.id }
+            shownMessage = Message(done.text, undo = done.token)
+        }
+    }
+
+    fun undoRemoval(token: Long) {
+        viewModelScope.launch { message = container.removeForGood.undo(token) }
+    }
+
+    /** "Put back" on the Removed for good list. */
+    fun putBack(entry: RemovedForGood.Entry) {
+        viewModelScope.launch { container.removedSongs.putBack(listOf(entry)) }
+        message = "${entry.title} is back"
+    }
+
+    /** "Put back" on a song of an opened playlist: takes everything it's listed as off the list. */
+    fun putBack(track: Track) {
+        val entries = container.removedSongs.now.entriesFor(track)
+        viewModelScope.launch { container.removedSongs.putBack(entries) }
+        message = "${track.title} is back"
+    }
+
+    /**
+     * Every request comes through here. With no song removed for good among [tracks], [goOn] runs straight away.
+     * If they all are, staff are asked first; if only some are, those are left out and the message says so.
+     */
+    private fun askIfRemoved(tracks: List<Track>, goOn: (List<Track>, say: (String) -> String) -> Unit) {
+        val list = container.removedSongs.now
+        val (gone, others) = tracks.partition(list::matches)
+        when {
+            gone.isEmpty() -> goOn(tracks) { it }
+            others.isNotEmpty() -> goOn(others) { "$it. ${songs(gone.size)} removed for good left out" }
+            else -> {
+                val entries = gone.flatMap(list::entriesFor).distinct()
+                removedAsk = RemovedAsk(RemovedForGood.describe(entries), entries) { say -> goOn(tracks, say) }
+            }
+        }
+    }
+
+    /** "Play once anyway" (the song stays on the list), or with [putBack] it comes off the list first. */
+    fun answerRemovedAsk(putBack: Boolean) {
+        val ask = removedAsk ?: return
+        removedAsk = null
+        if (!putBack) return ask.goOn { it }
+        viewModelScope.launch {
+            container.removedSongs.putBack(ask.entries)
+            ask.goOn { "Put back. $it" }
+        }
+    }
+
+    fun dismissRemovedAsk() {
+        removedAsk = null
+    }
 
     // ---------------------------------------------------------------- mix
 
@@ -1131,13 +1257,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun chooseYouTube(video: Track, action: RequestAction) {
         val copy = matcher().find(video)
-        if (copy == null) request(video, action) else tabletOffer = TabletOffer(video, copy, action)
+        // Asked about a song removed for good first, once for the video and the tablet's copy together.
+        val either = copy?.takeIf(container.removedSongs.now::matches) ?: video
+        askIfRemoved(listOf(either)) { _, say ->
+            if (copy == null) requestNow(video, action, say) else tabletOffer = TabletOffer(video, copy, action, say)
+        }
     }
 
     fun answerTabletOffer(useTabletCopy: Boolean) {
         val offer = tabletOffer ?: return
         tabletOffer = null
-        request(if (useTabletCopy) offer.tabletCopy else offer.video, offer.action)
+        requestNow(if (useTabletCopy) offer.tabletCopy else offer.video, offer.action, offer.say)
     }
 
     fun dismissTabletOffer() {
@@ -1145,17 +1275,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A request from the YouTube screen. Play now goes to Now Playing; the box is cleared for the next one. */
-    fun request(chosen: Track, action: RequestAction) {
+    fun request(chosen: Track, action: RequestAction) = askIfRemoved(listOf(chosen)) { _, say -> requestNow(chosen, action, say) }
+
+    private fun requestNow(chosen: Track, action: RequestAction, say: (String) -> String) {
         // A pasted link doesn't say how long it is; it's known if it was requested before.
         val known = if (chosen.isYouTube && chosen.durationSec == 0) recentRequests.find { it.id == chosen.id }?.durationSec ?: 0 else 0
         val track = if (known > 0) chosen.copy(durationSec = known) else chosen
         when (action) {
             RequestAction.PLAY_NOW -> {
-                playNow(track)
+                startNow(listOf(track), say)
                 open(Screen.NOW_PLAYING)
             }
-            RequestAction.NEXT -> playNext(track)
-            RequestAction.QUEUE -> addToQueue(track)
+            RequestAction.NEXT -> queueNow(listOf(track), next = true, say)
+            RequestAction.QUEUE -> queueNow(listOf(track), next = false, say)
         }
         clearYouTubeQuery()
     }
@@ -1281,13 +1413,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The tablet's copy if there is one, else the song list's YouTube video, else YouTube's first search result. */
     fun playNumberOne(row: NumberOneSongs.Row, action: RequestAction) {
         if (numberOneBusy != null) return
+        viewModelScope.launch {
+            // Before a search is spent on a song removed for good.
+            askIfRemoved(listOf(container.numberOneSongs.named(row.number))) { _, say -> requestNumberOne(row, action, say) }
+        }
+    }
+
+    private fun requestNumberOne(row: NumberOneSongs.Row, action: RequestAction, say: (String) -> String) {
+        if (numberOneBusy != null) return
         val week = row.number.weekEnding
         numberOneBusy = week
         viewModelScope.launch {
             when (val found = container.numberOneSongs.track(row.number)) {
                 is NumberOneSongs.Found.Song -> {
                     if (action == RequestAction.PLAY_NOW) numberOnesShown = false
-                    request(found.track, action)
+                    requestNow(found.track, action, say)
                     numberOneNote = NumberOneNote(week, message.orEmpty(), ok = true)
                     // What the search found is remembered now, and its row says so.
                     if (row.source == NumberOneSongs.Source.Search) {
@@ -1367,6 +1507,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             transfer = null
             message = "Pretend only: sending songs comes in phase 7"
         }
+    }
+
+    /** [songs] without the ones removed for good, and the rows of the Removed for good list. */
+    private fun splitRemoved(songs: List<Track>, gone: RemovedForGood, lists: List<Playlist>): Pair<List<Track>, List<RemovedRow>> {
+        val (out, listed) = songs.partition(gone::matches)
+        val copies = HashMap<RemovedForGood.Entry, MutableList<Track>>()
+        for (song in out) for (entry in gone.entriesFor(song)) copies.getOrPut(entry) { mutableListOf() } += song
+        val onYouTube = HashSet<RemovedForGood.Entry>()
+        for (list in lists) for ((id, video) in list.videos) if (id !in list.notOnYouTube && gone.matches(video)) onYouTube += gone.entriesFor(video)
+        return listed to gone.entries.map { RemovedRow(it, copies[it].orEmpty(), it in onYouTube || it.songId?.startsWith("yt:") == true) }
     }
 
     companion object {

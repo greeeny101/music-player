@@ -7,6 +7,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import io.github.greeeny101.musicplayer.audio.SoundControl
 import io.github.greeeny101.musicplayer.data.Session
+import io.github.greeeny101.musicplayer.library.RemovedForGood
 import io.github.greeeny101.musicplayer.mix.Everything
 import io.github.greeeny101.musicplayer.mix.MixEngine
 import io.github.greeeny101.musicplayer.model.MixPreset
@@ -59,6 +60,8 @@ class QueueController(
     private val scope: CoroutineScope,
     private val songs: StateFlow<List<Track>?>,
     private val playlists: StateFlow<List<Playlist>>,
+    /** Songs removed for good, which the mix never picks; null until the list has been read. */
+    private val removed: StateFlow<RemovedForGood?>,
     firstMix: MixPreset,
     private val loadSession: suspend () -> Session?,
     /** The "don't repeat a song within" setting. */
@@ -70,8 +73,11 @@ class QueueController(
     private val finder: SongFinder? = null,
     private val engine: MixEngine = MixEngine(),
 ) {
-    /** Something staff should know about; [video] adds an "Open in YouTube" button. */
-    data class Notice(val text: String, val video: YouTubeVideo? = null)
+    /**
+     * Something staff should know about; [video] adds an "Open in YouTube" button, and [undo] an Undo button for
+     * songs just removed for good (its token, see [RemoveForGood]).
+     */
+    data class Notice(val text: String, val video: YouTubeVideo? = null, val undo: Long? = null)
 
     data class State(
         val current: QueueItem? = null,
@@ -121,8 +127,8 @@ class QueueController(
     /** Songs kept out of Everything, as last seen (to notice when that changes). */
     private var keptOut: Set<String> = emptySet()
 
-    /** Everything as last built, and what from: built again when the library, a playlist or the day changes. */
-    private var everythingFrom: Triple<List<Track>, List<Playlist>, Int>? = null
+    /** Everything as last built, and what from: built again when the library, a playlist, the removed songs or the day change. */
+    private var everythingFrom: EverythingFrom? = null
     private var everythingPool = Everything.Pool(emptyList(), emptySet())
 
     /** Waits for the internet to come back while [State.offline]. */
@@ -150,6 +156,7 @@ class QueueController(
     init {
         scope.launch {
             val saved = loadSession()
+            removed.filterNotNull().first() // or a removed song could be picked in the first moments
             restore(saved, songs.filterNotNull().first())
             keptOut = everything().keptOut
             edit { it.copy(restored = true) }
@@ -177,7 +184,7 @@ class QueueController(
                 lists.forEach { list ->
                     list.videos.values.forEach {
                         MixEngine.artistKey(it.artist)
-                        Everything.keys(it)
+                        RemovedForGood.warm(it) // Everything.keys too
                     }
                 }
             }
@@ -197,14 +204,19 @@ class QueueController(
     private fun everything(): Everything.Pool {
         val library = songs.value.orEmpty()
         val lists = playlists.value
+        val gone = removedNow()
         val today = PlaylistRules.dayOf(LocalDate.now())
         val from = everythingFrom
-        if (from == null || from.first !== library || from.second !== lists || from.third != today) {
-            everythingPool = Everything.build(library, lists, today)
-            everythingFrom = Triple(library, lists, today)
+        if (from == null || from.library !== library || from.playlists !== lists || from.removed !== gone || from.today != today) {
+            everythingPool = Everything.build(library, lists, today, gone)
+            everythingFrom = EverythingFrom(library, lists, gone, today)
         }
         return everythingPool
     }
+
+    private class EverythingFrom(val library: List<Track>, val playlists: List<Playlist>, val removed: RemovedForGood, val today: Int)
+
+    private fun removedNow(): RemovedForGood = removed.value ?: NOTHING_REMOVED
 
     /** How many songs Everything has (hidden ones aren't counted), for the Source dialog. */
     fun everythingSize(): Int = everything().songs.count { !it.hidden }
@@ -353,9 +365,9 @@ class QueueController(
         return outcome
     }
 
-    /** Shows [text] on the tablet, e.g. what a phone just asked for. */
-    fun announce(text: String) {
-        _messages.tryEmit(Notice(text))
+    /** Shows [text] on the tablet, e.g. what a phone just asked for; [undo] adds an Undo button (see [Notice]). */
+    fun announce(text: String, undo: Long? = null) {
+        _messages.tryEmit(Notice(text, undo = undo))
     }
 
     /**
@@ -382,6 +394,78 @@ class QueueController(
         if (!move(key, 0)) return false
         advance(play = true)
         return true
+    }
+
+    // ------------------------------------------------------------------ removed for good
+
+    /** What [dropRemoved] took out, so Undo can put it back: the song playing, and songs of Up Next with their places. */
+    class Dropped(val current: QueueItem?, val upNext: List<IndexedValue<QueueItem>>)
+
+    /**
+     * Songs have just been removed for good ([just]: only those, not the whole list, so a "Play once anyway"
+     * already in Up Next survives another song's removal): they leave Up Next, and if one is playing, the next
+     * song plays. Previous doesn't bring them back either.
+     */
+    fun dropRemoved(just: RemovedForGood): Dropped {
+        val s = _state.value
+        val gone = s.upNext.withIndex().filter { just.matches(it.value.track) }
+        val current = s.current?.takeIf { just.matches(it.track) }
+        if (gone.isNotEmpty()) {
+            val keys = gone.mapTo(HashSet()) { it.value.key }
+            edit { it.copy(upNext = it.upNext.filterNot { item -> item.key in keys }) }
+        }
+        followPlaylistOrder()
+        if (current != null) advance(play = s.playing) else if (gone.isNotEmpty()) refill()
+        history.removeAll { just.matches(it.track) }
+        return Dropped(current, gone)
+    }
+
+    /**
+     * Undo for [dropRemoved]: the songs go back to their places in Up Next, and the one that was playing to the
+     * top. Returns whether that one plays next.
+     */
+    fun putBackDropped(dropped: Dropped): Boolean {
+        val byId = songs.value.orEmpty().associateBy { it.id }
+        fun fresh(item: QueueItem) = if (item.track.isYouTube) item else byId[item.track.id]?.let { item.copy(track = it) }
+        val s = _state.value
+        var list = s.upNext
+        val there = (listOfNotNull(s.current) + list).mapTo(HashSet()) { it.track.id }
+        var added = 0
+        for ((place, item) in dropped.upNext) {
+            val back = fresh(item)?.takeIf { there.add(it.track.id) } ?: continue
+            list = list.toMutableList().apply { add(place.coerceAtMost(size), back) }
+            added++
+        }
+        val top = dropped.current?.let(::fresh)?.takeIf { there.add(it.track.id) }?.copy(key = nextKey++)
+        if (top != null) {
+            list = listOf(top) + list
+            added++
+        }
+        if (added == 0) return false
+        repeat(added) { list = withoutLastRandom(list) } // the random songs that filled the gaps
+        edit { it.copy(upNext = list) }
+        followPlaylistOrder()
+        syncNextSlot()
+        return top != null
+    }
+
+    /** The song with [key]: playing, in Up Next, or played a moment ago (a phone's page can be a few seconds behind). */
+    fun item(key: Long): QueueItem? {
+        val s = _state.value
+        return s.current?.takeIf { it.key == key } ?: s.upNext.find { it.key == key } ?: history.lastOrNull { it.key == key }
+    }
+
+    /**
+     * A playlist playing in order carries on after its last song in Up Next. [playlistCursor] counts places in the
+     * pool, which move when a song leaves it or comes back, so without this a song would be missed or played twice.
+     */
+    private fun followPlaylistOrder() {
+        val s = _state.value
+        val source = s.source as? PlaySource.FromPlaylists ?: return
+        if (source.shuffle) return
+        val last = s.upNext.lastOrNull { !it.isRequest } ?: s.current ?: return
+        val place = pool(source).indexOfFirst { it.id == last.track.id }
+        if (place >= 0) playlistCursor = place + 1
     }
 
     enum class Reshuffled { DONE, NOW_SHUFFLED, ALL_REQUESTS }
@@ -812,7 +896,7 @@ class QueueController(
         val current = saved.current?.let(::item)
         val upNext = saved.upNext
             .mapNotNull(::item)
-            .filterNot { !it.isRequest && it.track.hidden }
+            .filterNot { !it.isRequest && (it.track.hidden || removedNow().matches(it.track)) }
         edit {
             it.copy(
                 current = current,
@@ -946,7 +1030,7 @@ class QueueController(
 
     private fun pool(source: PlaySource): List<Track> {
         val base = when (source) {
-            // The song list plus the tablet's other songs, minus kept-out playlists' songs (phase 9).
+            // The song list plus the tablet's other songs, minus kept-out playlists' songs (phase 9) and removed ones.
             PlaySource.Everything -> everything().songs
             is PlaySource.FromPlaylists -> {
                 // Songs not on the tablet play from YouTube (step 6b); long mixes only when played by hand.
@@ -957,6 +1041,7 @@ class QueueController(
                         list.trackIds.filterNot { it in list.byHandOnly || it in list.notOnYouTube }.mapNotNull { list.track(it, byId) }
                     }
                     .distinctBy { it.id }
+                    .let { list -> removedNow().let { gone -> if (gone.isEmpty) list else list.filterNot(gone::matches) } }
             }
         }.let { list ->
             if (youTubePlayedAt.isEmpty()) list else list.map { track -> youTubePlayedAt[track.id]?.let { track.copy(lastPlayedAt = it) } ?: track }
@@ -975,6 +1060,7 @@ class QueueController(
 
     companion object {
         const val UP_NEXT_SIZE = 10
+        private val NOTHING_REMOVED = RemovedForGood()
 
         /** Songs to find are looked for once they're this near the top of Up Next. */
         private const val FIND_AHEAD = 2

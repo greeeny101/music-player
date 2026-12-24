@@ -46,7 +46,7 @@ If the internet goes down, **"⚠ No internet: tablet songs only"** shows under 
 
 ### Up Next
 The right-hand side shows the next songs.
-- **Tap a song** to see its choices: **Play now** (it plays straight away; the songs above it stay in the list) or **Play next**. Tap it again to close them.
+- **Tap a song** to see its choices: **Play now** (it plays straight away; the songs above it stay in the list), **Play next** or **Remove for good** (see "Songs you never want to hear again" below). Tap it again to close them.
 - **✕** takes a song off the list.
 - **Drag the ≡ handle** to move a song up or down.
 - **R** marks a request.
@@ -98,7 +98,7 @@ Staff can add requests and skip songs from their own phone, with nothing to inst
 2. Scan it with the phone's camera. The phone must be on the **bar's Wi-Fi**.
 3. The page opens. Save it to the phone's home screen to find it again easily.
 
-From the phone you can search, paste YouTube links, pick songs from the tablet, and use Back / Play-Pause / Skip. In Up Next, **⤒** moves a song to the top, and **tapping a song** shows **Play now**, **Next** and **Remove**.
+From the phone you can search, paste YouTube links, pick songs from the tablet, and use Back / Play-Pause / Skip. In Up Next, **⤒** moves a song to the top, and **tapping a song** shows **Play now**, **Next**, **Remove** and **Remove for good**. For the song that's playing, tap **⋮** beside its name to remove it for good.
 
 Playlists can be brought in from the phone too, in the **Add a song or a playlist** box: paste a YouTube playlist link and tap **Import to the tablet**, or tap **Import a playlist file…** and choose a playlist file saved on the phone. The phone asks the same questions as the tablet and shows the same summary, and the tablet shows a short message so whoever is there knows a new playlist arrived. The playlist is only saved: play it from the tablet.
 
@@ -132,7 +132,18 @@ In **Library**, tick the songs, then **Set decade / genre**. **Fix song info** (
 
 ### Hide or delete songs
 - **Hide from mix**: the song stays on the tablet but won't come up at random.
-- **Delete**: removes the file from the tablet (needs the PIN).
+- **Delete**: removes the file from the tablet (needs the PIN). If the song is also in your song list, it can still play from YouTube: use **Remove for good** to stop that.
+
+### Songs you never want to hear again
+**Remove for good** stops a song from ever coming up by itself: not from the tablet, not from YouTube, not in any playlist. Every version of it goes (live, remastered and so on), and it stays out when you import a newer song list. Anyone can do it, with no PIN.
+
+- **Where to find it:** tap **⋮** beside the song that's playing (the next song then starts), tap a song in **Up Next**, or use **⋮** on a song in the Library or in an open playlist. In the Library you can also tick several songs at once. It's on the phone page too.
+- **Changed your mind?** Tap **Undo** in the message that follows (it stays for about 10 seconds).
+- **Removed for good** (top right of the Library, once there's something in it) lists the songs. Tap **Put back** to let one play again. If the tablet has its own copy, **Delete copy** deletes the file (needs the PIN); the song stays on the list.
+- **If a customer asks for one**, the app tells you it was removed and when. Choose **Play once anyway** (it stays removed) or **Put back**.
+- In an open playlist, removed songs are greyed out with **⊘** and never play.
+
+The list belongs to this tablet only. It isn't sent anywhere.
 
 ---
 
@@ -146,7 +157,7 @@ In **Library**, tick the songs, then **Set decade / genre**. **Fix song info** (
 
 ![An open playlist: each song's year, style and where it plays from](docs/images/playlist.png)
 
-- The **Source** column shows where each song plays from: a little **tablet** for the tablet's own copy, a red **YT** for YouTube, a **globe with a magnifying glass** for a song the app will look for on YouTube at its turn (**Not found yet**), and **?** for a song YouTube doesn't have.
+- The **Source** column shows where each song plays from: a little **tablet** for the tablet's own copy, a red **YT** for YouTube, a **globe with a magnifying glass** for a song the app will look for on YouTube at its turn (**Not found yet**), **?** for a song YouTube doesn't have, and **⊘** for a song that's been removed for good.
 - In an open playlist, tick songs to **Play now**, **Play next** or **Add to queue**, like in the Library. With several ticked, Play now plays the first and puts the rest next.
 - In an open playlist, tap a heading (Title, Artist, Year, Genre, Source, Time) to sort the list, and again to reverse it. This only changes what you see: **Play** still plays the playlist's own order. Tap **#** to go back to that order (you can only drag songs in it).
 - **⋮ › Keep out of Everything** (needs the PIN) is for Christmas or football playlists: their songs only play when you choose that playlist, or between dates you set (for example 1–31 December). A red **⊘ KEPT OUT** label beside the playlist's name shows it's kept out (with **JOINS 1 DEC** if it has dates); between its dates it says **IN EVERYTHING UNTIL 31 DEC**. The label also shows in the opened playlist and in Now Playing's **Source** list.

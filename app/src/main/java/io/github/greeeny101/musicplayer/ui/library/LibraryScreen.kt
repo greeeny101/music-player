@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -32,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -96,11 +98,13 @@ fun LibraryScreen(vm: AppViewModel) {
     var playlistTarget by remember { mutableStateOf<Set<String>?>(null) }
 
     val sort = vm.librarySort
-    val searched = remember(vm.library, query) { vm.library.filter { matches(it, query) } }
+    val listed = vm.listedSongs
+    val searched = remember(listed, query) { listed.filter { matches(it, query) } }
     val songs = remember(searched, filter, sort) {
         sort.sort(searched.filter { t -> filter?.let { groupKey(it.tab, t).equals(it.value, ignoreCase = true) } ?: true })
     }
-    val missingCount = vm.library.count { it.needsInfo }
+    val missingCount = listed.count { it.needsInfo }
+    val removedCount = vm.removedRows.size
 
     Column(
         Modifier
@@ -144,13 +148,25 @@ fun LibraryScreen(vm: AppViewModel) {
             }
         }
 
-        filter?.let { f ->
-            InputChip(
-                selected = true,
-                onClick = { filter = null },
-                label = { Text("${f.tab.singular}: ${f.value}") },
-                trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Clear filter", modifier = Modifier.size(18.dp)) },
-            )
+        // Its own line, and only when there's something in it: the row above is full at the tablet's text size.
+        if (filter != null || removedCount > 0) {
+            Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+                filter?.let { f ->
+                    InputChip(
+                        selected = true,
+                        onClick = { filter = null },
+                        label = { Text("${f.tab.singular}: ${f.value}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Clear filter", modifier = Modifier.size(18.dp)) },
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+                Spacer(Modifier.weight(0.01f))
+                if (removedCount > 0) {
+                    TextButton(onClick = { vm.open(Screen.REMOVED) }) {
+                        LockedLabel(Icons.Filled.Block, "Removed for good ($removedCount)", locked = false)
+                    }
+                }
+            }
         }
 
         Panel(
@@ -394,8 +410,14 @@ private fun SongMenu(
     onAddToPlaylist: (Set<String>) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
     Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${song.title}") }
+        IconButton(
+            onClick = {
+                focus.clearFocus() // puts the search box's keyboard away, or the menu's last lines don't fit
+                open = true
+            },
+        ) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${song.title}") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             MenuItem("Play now", Icons.Filled.PlayArrow) { open = false; vm.playNow(song) }
             MenuItem("Play next", Icons.Filled.SkipNext) { open = false; vm.playNext(song) }
@@ -407,6 +429,7 @@ private fun SongMenu(
                 MenuItem("Hide from mix", Icons.Filled.VisibilityOff) { open = false; vm.setHidden(setOf(song.id), true) }
             }
             MenuItem("Set decade / genre…", Icons.Filled.Edit) { open = false; onEditInfo(setOf(song.id)) }
+            RemoveForGoodItem { open = false; vm.removeForGood(listOf(song)) }
         }
     }
 }
@@ -414,6 +437,18 @@ private fun SongMenu(
 @Composable
 private fun MenuItem(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     DropdownMenuItem(text = { Text(text) }, leadingIcon = { Icon(icon, contentDescription = null) }, onClick = onClick)
+}
+
+/** "Remove for good", in red, at the end of a song's menu (also on Now Playing and in opened playlists). */
+@Composable
+fun RemoveForGoodItem(onClick: () -> Unit) {
+    val red = MaterialTheme.colorScheme.error
+    DropdownMenuItem(
+        text = { Text("Remove for good") },
+        leadingIcon = { Icon(Icons.Filled.Block, contentDescription = null) },
+        onClick = onClick,
+        colors = MenuDefaults.itemColors(textColor = red, leadingIconColor = red),
+    )
 }
 
 @Composable
@@ -458,6 +493,9 @@ private fun SelectionBar(vm: AppViewModel, onEditInfo: () -> Unit, onAddToPlayli
                 }, colors = buttonColors) { LockedLabel(Icons.Filled.VisibilityOff, "Hide from mix", locked = false) }
                 TextButton(onClick = onEditInfo, colors = buttonColors) {
                     LockedLabel(Icons.Filled.Edit, "Set decade / genre", locked = false)
+                }
+                TextButton(onClick = { vm.removeForGood(chosen()) }, colors = buttonColors) {
+                    LockedLabel(Icons.Filled.Block, "Remove for good", locked = false)
                 }
                 TextButton(onClick = { vm.deleteSongs(ids) }, colors = buttonColors) {
                     LockedLabel(Icons.Filled.Delete, "Delete", locked = !vm.isUnlocked)

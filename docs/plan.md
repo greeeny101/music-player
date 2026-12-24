@@ -755,6 +755,19 @@ Source:     ☐ City songs  [⊘ KEPT OUT]
 - **This song says when the All songs EQ is on** ("The All songs EQ is on as well: this song's EQ adds to it"); its faders still show only the song's own EQ.
 - **Changes are heard as the fader moves and saved straight away**; *Flat* removes the setting. After a restart the saved All-songs EQ is back before the first song plays (the `SoundProcessor` log lists it for each song).
 
+### As built: step 3 (2026-12-24, tried on the virtual tablet and the phone page)
+
+- **On Now Playing it's in a ⋮ menu at the deck's top right**, and on the phone's Playing now card behind a ⋮ too: two taps, so a knock doesn't remove a song. The menu keeps the song it was opened for, in case the next one starts.
+- **The Library's button has its own line** under the tabs, shown only when the list isn't empty (the row above is full at the tablet's text size). The list is a screen of its own (`Screen.REMOVED`, back to the Library).
+- **Undo puts everything back**: the song's place in Up Next, or the top of Up Next if it was playing. The tablet's message about a phone's removal has Undo as well.
+- **Removing drops only that song from Up Next**, so a *Play once anyway* request stays when another song is removed. Previous doesn't bring a removed song back.
+- **Put back in the question also carries on** with what was asked ("Put back. Beat It will play next").
+- **On the tablet the question comes before "Already on this tablet"**, once for the video and the tablet's copy together; **on the phone it comes after** (the page asks which copy first, then the tablet says the song was removed). For Number 1s it comes before a search is spent.
+- **Several ticked songs, some removed:** the removed ones are left out and the message says how many. All removed: it asks.
+- **The YouTube screen and the phone still list removed songs**, marked "removed for good", so staff see why it asks. Add songs and Fix song info leave them out.
+- **Matching:** by the song's id, or by artist and title (`SongMatch` keys, version words ignored). A video's title and channel are read with `TabletMatch`'s guesses. Songs with no artist match by id only.
+- ⋮ in the Library and in opened playlists now puts the search box's keyboard away first: the menu grew by a line, and its last line was hidden after a search.
+
 ## Parked, for later phases
 
 Noted while starting phase 5 (moved here from the phase 5 handoff note, 2026-12-20):

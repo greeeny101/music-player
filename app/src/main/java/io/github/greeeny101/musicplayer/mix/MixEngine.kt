@@ -4,6 +4,7 @@ import io.github.greeeny101.musicplayer.library.SongMatch
 import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.MixSettings
 import io.github.greeeny101.musicplayer.model.Track
+import io.github.greeeny101.musicplayer.model.UNKNOWN_ARTIST
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 
@@ -72,7 +73,7 @@ class MixEngine(private val random: Random = Random.Default) {
          */
         fun artistKey(artist: String): String? =
             artistKeys.getOrPut(artist) {
-                if (artist.isBlank() || artist.equals("Unknown artist", ignoreCase = true)) "" else SongMatch.norm(SongMatch.mainArtist(artist))
+                if (artist.isBlank() || artist.equals(UNKNOWN_ARTIST, ignoreCase = true)) "" else SongMatch.norm(SongMatch.mainArtist(artist))
             }.ifEmpty { null }
 
         /**
