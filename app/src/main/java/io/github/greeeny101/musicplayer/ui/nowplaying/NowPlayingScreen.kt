@@ -1,6 +1,9 @@
 package io.github.greeeny101.musicplayer.ui.nowplaying
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -209,7 +212,7 @@ private fun DeckPanel(vm: AppViewModel, onOpenSound: () -> Unit) {
                 }
             }
             Spacer(Modifier.width(16.dp))
-            LimiterIndicator(active = !isYouTube, working = vm.limiterWorking)
+            LimiterIndicator(active = !isYouTube, working = { vm.limiterWorking })
         }
     }
 }
@@ -308,20 +311,25 @@ private fun ThisSongTrim(trimDb: Int, maxDb: Int, onNudge: (Int) -> Unit) {
     }
 }
 
-/** Always on for songs on the tablet; the light glows while the limiter is turning peaks down (decided 2026-12-19). */
+/**
+ * Always on for songs on the tablet; the light flashes green, like a computer's disk light, each time the limiter turns
+ * a peak down: on at once, then a quick fade. [working] is a function, so a flash only redraws the light.
+ */
 @Composable
-private fun LimiterIndicator(active: Boolean, working: Boolean) {
+private fun LimiterIndicator(active: Boolean, working: () -> Boolean) {
     val colors = MaterialTheme.colorScheme
-    val lit = active && working
+    val lit = active && working()
+    val change: AnimationSpec<Color> = if (lit) snap() else tween(LIMITER_FADE_MS)
     val dot by animateColorAsState(
         when {
             !active -> colors.outline
-            lit -> colors.secondary
-            else -> colors.secondary.copy(alpha = 0.45f)
+            lit -> LimiterGreen
+            else -> LimiterGreen.copy(alpha = 0.3f)
         },
+        change,
         label = "limiter light",
     )
-    val glow by animateColorAsState(if (lit) colors.secondary.copy(alpha = 0.35f) else Color.Transparent, label = "limiter glow")
+    val glow by animateColorAsState(LimiterGreen.copy(alpha = if (lit) 0.35f else 0f), change, label = "limiter glow")
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
             Box(
@@ -345,6 +353,11 @@ private fun LimiterIndicator(active: Boolean, working: Boolean) {
         )
     }
 }
+
+/** A light's green, the same in the dark and light themes. */
+private val LimiterGreen = Color(0xFF2BD94F)
+
+private const val LIMITER_FADE_MS = 120
 
 // ------------------------------------------------------------------ mixer: decade faders + master volume
 

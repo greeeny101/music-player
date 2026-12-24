@@ -346,7 +346,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             while (true) {
                 limiterWorking = container.sound.takeLimiting()
-                delay(150)
+                delay(100)
             }
         }
         viewModelScope.launch {
