@@ -184,8 +184,8 @@ class PlaylistRepository(
     }
 
     /**
-     * Makes (or replaces the songs of) the built-in "Song list" playlist from the owner's song list.
-     * Returns how many songs it has.
+     * Makes (or replaces the songs of) the built-in "Song list" playlist from the owner's song list. Staff don't see
+     * it as a playlist (decided 2026-12-24): it's where Everything gets the list's songs. Returns how many it has.
      */
     suspend fun replaceSongList(entries: List<PlaylistEntries.Entry>): Int {
         val saved = dao.allPlaylists()
@@ -264,10 +264,19 @@ class PlaylistRepository(
     /** Searched for and not found: "Not on YouTube", never searched again (unless a video is chosen by hand). */
     suspend fun markNotOnYouTube(findId: String) = dao.setKind(findId, PlaylistEntries.NOT_ON_YOUTUBE)
 
-    /** "Choose video…": the video staff picked for one song of one playlist. [shownId] is the song as shown. */
+    /**
+     * "Choose video…": the video staff picked for one song of one playlist. [shownId] is the song as shown. The same
+     * song in the song list gets it too when it had no video, or the one just replaced, so Everything plays it
+     * ([PlaylistRules.alsoChosen]): the song list itself can't be opened to fix it there (decided 2026-12-24).
+     */
     suspend fun chooseVideo(playlistId: String, shownId: String, videoId: String) {
         val key = playlistId.toLongOrNull() ?: return
-        dao.setChosenVideo(key, savedIds(playlistId, listOf(shownId)).single(), videoId)
+        val savedId = savedIds(playlistId, listOf(shownId)).single()
+        val song = dao.entries(key).find { it.songId == savedId } ?: return
+        val songList = dao.allPlaylists().find { it.builtIn == PlaylistEntity.SONG_LIST }?.id
+        dao.setChosenVideo(key, savedId, videoId)
+        if (songList == null || songList == key) return
+        PlaylistRules.alsoChosen(song, dao.entries(songList)).forEach { dao.setChosenVideo(songList, it, videoId) }
     }
 
     // ------------------------------------------------------------------ YouTube playlists (step 6d)

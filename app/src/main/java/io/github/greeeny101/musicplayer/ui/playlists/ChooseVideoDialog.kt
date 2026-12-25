@@ -43,7 +43,7 @@ fun ChooseVideoDialog(vm: AppViewModel, choose: AppViewModel.ChooseVideo) {
             choose.problem != null -> Text(choose.problem, style = MaterialTheme.typography.bodyLarge)
             else -> {
                 Text(
-                    "Tap Use this on the right video. The song plays it from then on, in this playlist.",
+                    "Tap Use this on the right video. The song plays it from then on.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

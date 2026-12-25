@@ -12,7 +12,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
@@ -42,6 +41,7 @@ import io.github.greeeny101.musicplayer.ui.components.PanelDialog
 import java.time.LocalDate
 import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.components.ArtworkTile
+import io.github.greeeny101.musicplayer.ui.components.EmptyState
 import io.github.greeeny101.musicplayer.ui.components.LockedLabel
 import io.github.greeeny101.musicplayer.ui.components.TestVersionNote
 import io.github.greeeny101.musicplayer.ui.components.Panel
@@ -110,32 +110,36 @@ fun PlaylistsScreen(vm: AppViewModel) {
                 .fillMaxWidth(),
             padding = 8.dp,
         ) {
-            LazyColumn(Modifier.fillMaxSize()) {
-                items(vm.playlists, key = { it.id }) { playlist ->
-                    PlaylistRow(
-                        playlist = playlist,
-                        isSource = vm.isSourcePlaylist(playlist.id),
-                        locked = locked,
-                        updating = playlist.id in vm.updatingFromYouTube,
-                        onUpdate = { vm.updateFromYouTube(playlist.id) },
-                        onPlay = { vm.playPlaylist(playlist.id, shuffle = false) },
-                        onShuffle = { vm.playPlaylist(playlist.id, shuffle = true) },
-                        onSend = {
-                            vm.requirePin("Send a playlist to another tablet") {
-                                transferPlaylistId = playlist.id
-                                showTransfer = true
-                            }
-                        },
-                        onMerge = {
-                            mergePlaylistId = playlist.id
-                            showMerge = true
-                        },
-                        onRename = { renaming = playlist },
-                        onOpen = { vm.openPlaylist(playlist.id) },
-                        onKeepOut = { vm.requirePin("Keep \"${playlist.name}\" out of Everything") { keepingOut = playlist } },
-                        onDelete = { vm.deletePlaylist(playlist.id) },
-                    )
-                    HorizontalDivider()
+            if (vm.playlists.isEmpty()) {
+                EmptyState(Icons.Filled.MusicNote, "No playlists yet.\nTap New, or import one.")
+            } else {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    items(vm.playlists, key = { it.id }) { playlist ->
+                        PlaylistRow(
+                            playlist = playlist,
+                            isSource = vm.isSourcePlaylist(playlist.id),
+                            locked = locked,
+                            updating = playlist.id in vm.updatingFromYouTube,
+                            onUpdate = { vm.updateFromYouTube(playlist.id) },
+                            onPlay = { vm.playPlaylist(playlist.id, shuffle = false) },
+                            onShuffle = { vm.playPlaylist(playlist.id, shuffle = true) },
+                            onSend = {
+                                vm.requirePin("Send a playlist to another tablet") {
+                                    transferPlaylistId = playlist.id
+                                    showTransfer = true
+                                }
+                            },
+                            onMerge = {
+                                mergePlaylistId = playlist.id
+                                showMerge = true
+                            },
+                            onRename = { renaming = playlist },
+                            onOpen = { vm.openPlaylist(playlist.id) },
+                            onKeepOut = { vm.requirePin("Keep \"${playlist.name}\" out of Everything") { keepingOut = playlist } },
+                            onDelete = { vm.deletePlaylist(playlist.id) },
+                        )
+                        HorizontalDivider()
+                    }
                 }
             }
         }
@@ -208,7 +212,6 @@ private fun PlaylistRow(
             modifier = Modifier.size(52.dp),
             icon = when {
                 playlist.isFolder -> Icons.Filled.Folder
-                playlist.isSongList -> Icons.Filled.LibraryMusic
                 else -> Icons.Filled.MusicNote
             },
         )
@@ -249,23 +252,20 @@ private fun PlaylistRow(
                     text = { LockedLabel(Icons.Filled.Merge, "Merge with other playlists", locked = false) },
                     onClick = { open = false; onMerge() },
                 )
-                // The song list is kept by the app: it changes only by importing the list again.
-                if (!playlist.isSongList) {
-                    DropdownMenuItem(
-                        text = {
-                            LockedLabel(Icons.Filled.Block, if (playlist.keptOut) "Kept out of Everything…" else "Keep out of Everything…", locked)
-                        },
-                        onClick = { open = false; onKeepOut() },
-                    )
-                    DropdownMenuItem(
-                        text = { LockedLabel(Icons.Filled.Edit, "Rename", locked = false) },
-                        onClick = { open = false; onRename() },
-                    )
-                    DropdownMenuItem(
-                        text = { LockedLabel(Icons.Filled.Delete, "Delete", locked) },
-                        onClick = { open = false; onDelete() },
-                    )
-                }
+                DropdownMenuItem(
+                    text = {
+                        LockedLabel(Icons.Filled.Block, if (playlist.keptOut) "Kept out of Everything…" else "Keep out of Everything…", locked)
+                    },
+                    onClick = { open = false; onKeepOut() },
+                )
+                DropdownMenuItem(
+                    text = { LockedLabel(Icons.Filled.Edit, "Rename", locked = false) },
+                    onClick = { open = false; onRename() },
+                )
+                DropdownMenuItem(
+                    text = { LockedLabel(Icons.Filled.Delete, "Delete", locked) },
+                    onClick = { open = false; onDelete() },
+                )
             }
         }
     }
@@ -279,7 +279,6 @@ internal fun playlistSubtitle(playlist: Playlist): String {
     if (playlist.toFindCount > 0) parts += "${playlist.toFindCount} not found yet"
     if (playlist.notOnYouTube.isNotEmpty()) parts += "${playlist.notOnYouTube.size} not on YouTube"
     if (playlist.isFolder) parts += "from a folder"
-    if (playlist.isSongList) parts += "your song list"
     if (playlist.fromYouTube) parts += if (playlist.youTubeGone) "no longer on YouTube" else "a YouTube playlist"
     if (playlist.receivedFrom != null) parts += "received from ${playlist.receivedFrom} on ${playlist.receivedOn}"
     // Kept out of Everything shows as its own tag beside the name (decided 2026-12-23), not here.

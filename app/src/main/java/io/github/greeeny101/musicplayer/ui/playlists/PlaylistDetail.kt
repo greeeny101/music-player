@@ -70,7 +70,7 @@ import io.github.greeeny101.musicplayer.ui.library.RemoveForGoodItem
 /**
  * One playlist, filling the Playlists screen (decided 2026-12-21): its songs in order, with Play, Shuffle and
  * Add songs. Songs can be dragged by ≡, ticked, played or queued, and taken out. A folder playlist's songs come
- * from its folder, and the song list changes only by importing it again, so those can't be changed here.
+ * from its folder, so they can't be changed here. The song list isn't opened here: it only feeds Everything.
  * Songs not on the tablet play from YouTube (the "Source" column's icons). Songs removed for good stay in their
  * places, greyed with ⊘, and never play. Long playlists get a search box.
  */
@@ -157,9 +157,6 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
         if (playlist.folder != null) {
             FolderNote(playlist.folder)
         }
-        if (playlist.isSongList) {
-            SongListNote()
-        }
         if (playlist.fromYouTube) {
             YouTubeNote(playlist, updating = playlist.id in vm.updatingFromYouTube, onUpdate = { vm.updateFromYouTube(playlist.id) })
         }
@@ -228,22 +225,6 @@ private fun filterSongs(songs: List<Track>, query: String): List<Track> {
     val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
     if (words.isEmpty()) return songs
     return songs.filter { song -> words.all { w -> song.title.lowercase().contains(w) || song.artist.lowercase().contains(w) } }
-}
-
-@Composable
-private fun SongListNote() {
-    val colors = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(12.dp), color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.LibraryMusic, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(10.dp))
-            Text(
-                "Your song list. Songs on this tablet play from here, the rest from YouTube. " +
-                    "To change it, import the list again (Fix song info › Import song info).",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-    }
 }
 
 /** "From YouTube, checked today", with Update when a change is waiting, or Check now (step 6d). */

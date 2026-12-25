@@ -1,6 +1,7 @@
 package io.github.greeeny101.musicplayer.playlists
 
 import io.github.greeeny101.musicplayer.data.PlaylistSongEntity
+import io.github.greeeny101.musicplayer.library.SongMatch
 import java.time.LocalDate
 
 /** Rules for playlists that don't need Android: kept-out dates and changing a playlist's order. */
@@ -39,6 +40,23 @@ object PlaylistRules {
                 else -> row
             }
         }
+    }
+
+    /**
+     * Staff chose a video for [song] in a playlist: which of the song list's songs ([songList], by song id) get it too.
+     * Those are the same song, when the list has no video for it (not found yet, or not on YouTube) or plays the same
+     * video that was just replaced. A song the list has another video for is left alone: that one may be fine.
+     */
+    fun alsoChosen(song: PlaylistSongEntity, songList: List<PlaylistSongEntity>): List<String> {
+        val names = SongMatch.keys(song.artist, song.title).toSet()
+        return songList.filter { row ->
+            row.songId == song.songId ||
+                if (row.videoId == null) {
+                    SongMatch.keys(row.artist, row.title).any { it in names }
+                } else {
+                    row.videoId == song.videoId && (row.startSec ?: 0) == (song.startSec ?: 0)
+                }
+        }.map { it.songId }
     }
 
     /** A day of the year as month × 100 + day: 1201 is 1 December. */

@@ -188,6 +188,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     // Playlists
+    /** The playlists staff see. The song list isn't one of them: it only feeds Everything (decided 2026-12-24). */
     var playlists by mutableStateOf<List<Playlist>>(emptyList())
         private set
 
@@ -205,7 +206,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val offline: Boolean get() = qs.offline
 
     /** Whether there's a song list, so Everything means the song list plus the tablet's other songs. */
-    val hasSongList: Boolean get() = playlists.any { it.isSongList }
+    var hasSongList by mutableStateOf(false)
+        private set
 
     /** How many songs Everything has, for the Source dialog (worked out when it opens). */
     fun everythingSize(): Int = queue.everythingSize()
@@ -386,7 +388,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch { container.library.scanning.collect { scanning = it } }
         viewModelScope.launch { container.settings.settings.collect { saved = it } }
-        viewModelScope.launch { container.playlists.playlists.collect { playlists = it } }
+        viewModelScope.launch {
+            container.playlists.playlists.collect { all ->
+                playlists = all.filterNot { it.isSongList }
+                hasSongList = playlists.size < all.size
+            }
+        }
         viewModelScope.launch { container.playlists.notices.collect { message = it } }
         viewModelScope.launch { container.presets.presets.collect { presets = it } }
         viewModelScope.launch { container.lookup.status.collect { lookupStatus = it } }
@@ -897,10 +904,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 container.playlists.replaceSongList(r.playlist)
                 val filled = container.playlists.fillYearsFromSongList()
                 container.removedSongs.matchToSongList()
-                "Song list imported: ${r.listSongs} songs, and it's in Playlists. " +
+                "Song list imported: ${r.listSongs} songs, now part of Everything. " +
                     "${songs(r.matched)} on this tablet are in it" +
                     (if (r.decadeChanged > 0) ", ${songs(r.decadeChanged)} moved to another decade." else ".") +
-                    if (filled > 0) " ${songs(filled)} in other playlists got a year." else ""
+                    if (filled > 0) " ${songs(filled)} in your playlists got a year." else ""
             } catch (e: Exception) {
                 "Couldn't read that song list (${e.message ?: "unknown problem"})"
             }
@@ -932,10 +939,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deletePlaylist(id: String) = requirePin("Delete a playlist") {
         val name = playlistName(id)
-        (source as? PlaySource.FromPlaylists)?.takeIf { id in it.playlistIds }?.let { s ->
-            val rest = s.playlistIds - id
-            chooseSource(if (rest.isEmpty()) PlaySource.Everything else s.copy(playlistIds = rest), announce = false)
-        }
+        val without = source.without(id)
+        if (without != source) chooseSource(without, announce = false)
         viewModelScope.launch { container.playlists.delete(id) }
         if (openedPlaylistId == id) openedPlaylistId = null
         message = if (playlists.find { it.id == id }?.isFolder == true) {
@@ -1156,7 +1161,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Saves [video] as the song's video in that playlist; it plays from then on. */
+    /** Saves [video] as the song's video in that playlist (and in the song list, if it's in need of one there too). */
     fun useVideo(video: Track) {
         val c = chooseVideo ?: return
         val id = video.video?.id ?: return

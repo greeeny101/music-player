@@ -126,7 +126,10 @@ data class Playlist(
     val joinTo: Int? = null,
     /** For a playlist made from a folder in Music/Playlists: the folder's name. Its songs come from the folder. */
     val folder: String? = null,
-    /** The owner's song list, kept by the app: changed only by importing the list again. */
+    /**
+     * The owner's song list, kept by the app: changed only by importing the list again. It feeds Everything and is
+     * never shown or chosen as a playlist (decided 2026-12-24): as the source it would ignore kept-out playlists.
+     */
     val isSongList: Boolean = false,
     /** The YouTube songs among [trackIds] (they aren't in the library). */
     val videos: Map<String, Track> = emptyMap(),
@@ -175,6 +178,15 @@ sealed interface PlaySource {
      * Without [shuffle] they play in order, one playlist after another.
      */
     data class FromPlaylists(val playlistIds: List<String>, val shuffle: Boolean) : PlaySource
+
+    /** This source with a playlist taken out of it; Everything when that was the only one. */
+    fun without(playlistId: String): PlaySource = when (this) {
+        Everything -> this
+        is FromPlaylists -> {
+            val rest = playlistIds - playlistId
+            if (rest.isEmpty()) Everything else copy(playlistIds = rest)
+        }
+    }
 }
 
 /**

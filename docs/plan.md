@@ -788,6 +788,17 @@ Source:     ☐ City songs  [⊘ KEPT OUT]
 - **Before 20 July 1940 nothing is offered** (the user, 2026-12-24), only "There were no charts that early. The first number one here is from 20 Jul 1940, in the US." The planned "song from that year" was built and tried, then taken out before the commit: the owner's song list has nothing before 1956, so every such date gave Elvis Presley, 1956.
 - The words are the same on the tablet and the phone (`NumberOneSongs.Lookup.text`).
 
+### As built: the song list isn't a playlist any more (2026-12-25, tried on the virtual tablet)
+
+The owner's feedback of 2026-12-24: with "Song list" as the source, kept-out playlists were ignored, so a Christmas song could play in July.
+
+- **It's gone from** the Source pop-up, the Playlists page, Merge and Send. It only feeds Everything. Staff find its songs in the Library.
+- **A tablet whose source was the song list moves to Everything** the first time the updated app opens; ticked together with other playlists, those stay. The song playing and the requests stay, the random songs in Up Next are picked again. Tried by updating from the version before with "Song list" as the source and a 3,526-song playlist kept out: nothing from that playlist was left in Up Next.
+- **Choose video… in another playlist also fixes the song in the list**, when the list has no video for it or plays the one just replaced. A song the list has another video for is left alone. Tried with one real search.
+- **The import message** says the songs are "now part of Everything" instead of "it's in Playlists".
+- **With no playlists at all** (more likely now), the Playlists page says so, and the Source pop-up shows only Everything.
+- **Not reachable any more:** the list's 3 whole-video mixes (they only ever played by hand), except by pasting their YouTube links.
+
 ## Parked, for later phases
 
 Noted while starting phase 5 (moved here from the phase 5 handoff note, 2026-12-20):

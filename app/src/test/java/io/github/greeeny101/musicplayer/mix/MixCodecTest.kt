@@ -78,4 +78,14 @@ class MixCodecTest {
         val old = MixCodec.videoFromText("gGdGFtwCNBE\t0\t\t227\tMr Brightside\tThe Killers")
         assertEquals(video.copy(year = null), old)
     }
+
+    @Test
+    fun `taking a playlist out of the source leaves the others, or Everything`() {
+        // The song list stopped being a playlist to choose (2026-12-24): a saved source with it moves on.
+        val source = MixCodec.sourceFromText("playlists:shuffle:3,7")
+        assertEquals(PlaySource.FromPlaylists(listOf("7"), shuffle = true), source.without("3"))
+        assertEquals(PlaySource.Everything, MixCodec.sourceFromText("playlists:inorder:3").without("3"))
+        assertEquals(source, source.without("5"))
+        assertEquals(PlaySource.Everything, PlaySource.Everything.without("3"))
+    }
 }

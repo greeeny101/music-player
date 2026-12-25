@@ -160,6 +160,7 @@ class QueueController(
             restore(saved, songs.filterNotNull().first())
             keptOut = everything().keptOut
             edit { it.copy(restored = true) }
+            leaveSongList()
             songs.collect { if (it != null) onLibraryChanged(it) }
         }
         // A playlist being played may have gained or lost songs. Random songs that have just been kept out of
@@ -167,6 +168,7 @@ class QueueController(
         scope.launch {
             playlists.collect {
                 if (!restored) return@collect
+                leaveSongList()
                 val now = everything().keptOut
                 val added = now - keptOut
                 keptOut = now
@@ -492,6 +494,18 @@ class QueueController(
         val changed = mix != _state.value.mix
         edit { it.copy(mix = mix, presetName = presetName, presetEdited = edited) }
         if (changed) refill(regenerate = true)
+    }
+
+    /**
+     * The song list was a playlist to choose until 2026-12-24, and a source that's a playlist plays kept-out songs
+     * too (a Christmas song in July). A tablet that saved it as its source moves to Everything, or to the other
+     * playlists ticked with it, with new random songs in Up Next; the song playing and requests stay.
+     */
+    private fun leaveSongList() {
+        val songList = playlists.value.find { it.isSongList } ?: return
+        val source = _state.value.source
+        val without = source.without(songList.id)
+        if (without != source) setSource(without)
     }
 
     fun setSource(source: PlaySource) {

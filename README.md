@@ -39,7 +39,7 @@ Set the sliders how you like them, then tap the **💾 save icon** beside the mi
 
 ### Play from everything, or from playlists
 **Source** (top of the right-hand side) chooses where the music comes from:
-- **Everything**: the song list (each song from the tablet if it's there, otherwise from YouTube), plus every other song on the tablet. Songs in playlists kept out of Everything (Christmas, football) stay out. Before the song list is imported, it's all the songs on the tablet.
+- **Everything**: the song list (each song from the tablet if it's there, otherwise from YouTube), plus every other song on the tablet. Songs in playlists kept out of Everything (Christmas, football) stay out. Before the song list is imported, it's all the songs on the tablet. The song list isn't in your playlists: to find one of its songs, look in the **Library**.
 - **Playlists**: tick one or more playlists.
 
 If the internet goes down, **"⚠ No internet: tablet songs only"** shows under **UP NEXT**: the music carries on with songs from the tablet, and YouTube requests wait at the top of Up Next. The tablet checks every 5 minutes and goes back to normal by itself.
@@ -167,7 +167,7 @@ The list belongs to this tablet only. It isn't sent anywhere.
    - **VLC**: save the playlist (.m3u or .xspf).
    - **Amazon Music, Spotify and others**: use the free **Tune My Music** website to save it as a CSV file.
    - Or a plain text file (.txt) with one song a line, like `Toto - Africa`.
-   - Your **song list** (`playlist.json`) isn't a playlist file: import it in **Library › Fix song info › Import song info**, and it appears in Playlists as **Song list** by itself.
+   - Your **song list** (`playlist.json`) isn't a playlist file: import it in **Library › Fix song info › Import song info**, and its songs become part of **Everything**.
 2. In **Playlists**, tap **Import playlist file** and choose the file. If it holds several playlists, pick one.
 3. If a playlist with that name is already on the tablet, choose **Replace** (new songs, same name and settings) or **Keep both**.
 
@@ -175,7 +175,7 @@ The app then says where the songs will play from: the tablet's own copy if it ha
 
 Each song's year (for the decade sliders) also comes from your song list. When you import a newer song list (**Library › Fix song info › Import song info**), songs in your playlists that had no year get one. Songs still without a year play under the **No year** slider. Importing a list or playlist again keeps the videos the app already found, so they aren't searched for again.
 
-Songs with neither are marked **Not found yet** (the globe in the Source column). The app looks each one up on YouTube once, just before its turn, and keeps the video it finds. To leave searches for staff, it uses at most 60 a day for the first 3 days after an import, then 20 a day. A song YouTube doesn't have is marked **Not on YouTube** (**?**) and is skipped. If the app picked the wrong video, or found none, tap **⋮** on the song and choose **Choose video…** to pick the right one from YouTube's results.
+Songs with neither are marked **Not found yet** (the globe in the Source column). The app looks each one up on YouTube once, just before its turn, and keeps the video it finds. To leave searches for staff, it uses at most 60 a day for the first 3 days after an import, then 20 a day. A song YouTube doesn't have is marked **Not on YouTube** (**?**) and is skipped. If the app picked the wrong video, or found none, tap **⋮** on the song and choose **Choose video…** to pick the right one from YouTube's results. If the song is also in your song list with the same wrong video, or none, it's put right there too.
 
 ### Bring in a YouTube playlist
 1. On YouTube, open the playlist and use **Share › Copy link**. The playlist must be **Public** or **Unlisted** (a Private one can't be read yet: set it to Unlisted).

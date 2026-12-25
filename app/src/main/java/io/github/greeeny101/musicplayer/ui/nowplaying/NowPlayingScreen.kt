@@ -834,22 +834,24 @@ private fun SourceDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                     onDismiss()
                 },
             )
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Text(
-                "Or tick one or more playlists. Up Next changes straight away.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 4.dp),
-            )
-            vm.playlists.forEach { playlist ->
-                SourceRow(
-                    name = playlist.name,
-                    count = playlist.trackIds.size,
-                    selected = vm.isSourcePlaylist(playlist.id),
-                    isCheckbox = true,
-                    onClick = { vm.toggleSourcePlaylist(playlist.id) },
-                    tag = { KeptOutTag(playlist, Modifier.padding(top = 2.dp, bottom = 4.dp)) },
+            if (vm.playlists.isNotEmpty()) {
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Text(
+                    "Or tick one or more playlists. Up Next changes straight away.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 4.dp),
                 )
+                vm.playlists.forEach { playlist ->
+                    SourceRow(
+                        name = playlist.name,
+                        count = playlist.trackIds.size,
+                        selected = vm.isSourcePlaylist(playlist.id),
+                        isCheckbox = true,
+                        onClick = { vm.toggleSourcePlaylist(playlist.id) },
+                        tag = { KeptOutTag(playlist, Modifier.padding(top = 2.dp, bottom = 4.dp)) },
+                    )
+                }
             }
         }
         Row {

@@ -52,6 +52,29 @@ class PlaylistRulesTest {
     }
 
     @Test
+    fun `a video chosen in a playlist also goes to the same song in the song list, unless the list has another one`() {
+        val songList = listOf(
+            PlaylistSongEntity(9, 0, "find:toto|africa", title = "Africa", artist = "Toto"),
+            PlaylistSongEntity(9, 1, "find:abba|sos", title = "SOS (Remastered)", artist = "ABBA", kind = PlaylistEntries.NOT_ON_YOUTUBE),
+            PlaylistSongEntity(9, 2, "yt:bad", title = "Venus", artist = "Bananarama", videoId = "bad"),
+            PlaylistSongEntity(9, 3, "yt:good", title = "Maria", artist = "Blondie", videoId = "good"),
+            PlaylistSongEntity(9, 4, "yt:long@90", title = "Fame", artist = "Irene Cara", videoId = "long", startSec = 90),
+        )
+        fun chosen(song: PlaylistSongEntity) = PlaylistRules.alsoChosen(song, songList)
+
+        // The same song to find, by its id or only by its names; "Not on YouTube" counts as having no video.
+        assertEquals(listOf("find:toto|africa"), chosen(PlaylistSongEntity(1, 0, "find:toto|africa", title = "Africa", artist = "Toto")))
+        assertEquals(listOf("find:abba|sos"), chosen(PlaylistSongEntity(1, 0, "yt:x", title = "SOS", artist = "Abba", videoId = "x")))
+        // The list plays the very video that was replaced.
+        assertEquals(listOf("yt:bad"), chosen(PlaylistSongEntity(1, 0, "yt:bad", title = "Venus (Official Video)", artist = "Bananarama", videoId = "bad")))
+        // The list has another video for the song, or plays another part of the same one.
+        assertEquals(emptyList<String>(), chosen(PlaylistSongEntity(1, 0, "yt:other", title = "Maria", artist = "Blondie", videoId = "other")))
+        assertEquals(emptyList<String>(), chosen(PlaylistSongEntity(1, 0, "yt:long@30", title = "Flashdance", artist = "Irene Cara", videoId = "long", startSec = 30)))
+        // A song with no names only matches by its id or video, not every song with none.
+        assertEquals(emptyList<String>(), chosen(PlaylistSongEntity(1, 0, "yt:y", videoId = "y")))
+    }
+
+    @Test
     fun `filling years reports no change when nothing matched`() {
         val entries = listOf(PlaylistSongEntity(1, 0, "find:c", title = "Unknown Song", artist = "Nobody"))
         assertNull(PlaylistRules.fillYears(entries) { _, _ -> null })
