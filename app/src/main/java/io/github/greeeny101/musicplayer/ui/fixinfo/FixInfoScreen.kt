@@ -91,7 +91,10 @@ fun FixInfoScreen(vm: AppViewModel) {
                 checked = emptySet()
             })
         }
-        SongInfoSources(vm)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SongListNote(vm)
+            SongInfoSources(vm)
+        }
 
         Panel(
             Modifier

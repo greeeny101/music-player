@@ -11,8 +11,9 @@ fun appVersion(context: Context): String? =
     runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
 
 /**
- * The app's few internet requests (the online year lookup, cover pictures and YouTube). Every request names the app
- * and the owner's GitHub page, as MusicBrainz asks; nothing else about the owner is sent (decided 2026-12-18).
+ * The app's few internet requests (the online year lookup, cover pictures, YouTube, and the song list on GitHub). Every
+ * request names the app and the owner's GitHub page, as MusicBrainz asks; nothing else about the owner is sent
+ * (decided 2026-12-18).
  */
 class Http(context: Context) {
 
@@ -40,9 +41,33 @@ class Http(context: Context) {
         }
 
     /** Saves the body to [target] (via a temporary file, so a half download is never used). */
-    fun download(url: String, target: File, maxBytes: Long = 5L * 1024 * 1024) {
+    fun download(url: String, target: File, maxBytes: Long = 5L * 1024 * 1024) = save(open(url, "image/*"), target, maxBytes)
+
+    /** What a server answered to [fetch]; refusals and "304 Not Modified" are answers too. */
+    class Answer(val code: Int, private val headers: Map<String, String>) {
+        fun header(name: String): String? = headers[name.lowercase()]
+    }
+
+    /**
+     * Asks for [url] with [headers] of its own (e.g. a key, or the last `ETag`) and saves the body to [target] when
+     * the answer is 200. Throws IOException when there's no answer.
+     */
+    fun fetch(url: String, target: File, headers: Map<String, String>, maxBytes: Long): Answer {
+        val c = connect(url, headers)
+        try {
+            val code = c.responseCode
+            if (code == 200) save(c.inputStream, target, maxBytes)
+            // The first "header" is the status line, which has no name.
+            val got = c.headerFields.entries.filter { (name, values) -> name != null && values.isNotEmpty() }
+            return Answer(code, got.associate { (name, values) -> name.lowercase() to values.last() })
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    private fun save(body: java.io.InputStream, target: File, maxBytes: Long) {
         val part = File(target.parentFile, target.name + ".part")
-        open(url, "image/*").use { input ->
+        body.use { input ->
             part.outputStream().use { out ->
                 val buffer = ByteArray(16 * 1024)
                 var total = 0L
@@ -59,7 +84,20 @@ class Http(context: Context) {
     }
 
     private fun open(url: String, accept: String): java.io.InputStream {
-        var address = URL(url)
+        val c = connect(url, mapOf("Accept" to accept))
+        val code = c.responseCode
+        if (code !in 200..299) {
+            val body = runCatching { c.errorStream?.use { it.readBytes(MAX_ERROR_BYTES) } }.getOrNull().orEmpty()
+            c.disconnect()
+            throw HttpError(code, body)
+        }
+        return c.inputStream
+    }
+
+    /** The connection that answered [url], whatever it answered, after any redirects. */
+    private fun connect(url: String, headers: Map<String, String>): HttpURLConnection {
+        val first = URL(url)
+        var address = first
         // Cover pictures are redirected to another server; follow up to a few hops (https only).
         repeat(5) {
             val c = address.openConnection() as HttpURLConnection
@@ -67,21 +105,14 @@ class Http(context: Context) {
             c.readTimeout = 20_000
             c.instanceFollowRedirects = false
             c.setRequestProperty("User-Agent", userAgent)
-            c.setRequestProperty("Accept", accept)
+            // A key is only for the server it was meant for.
+            for ((name, value) in headers) if (name != "Authorization" || address.host == first.host) c.setRequestProperty(name, value)
             val code = c.responseCode
-            if (code in 300..399) {
-                val next = c.getHeaderField("Location")
-                c.disconnect()
-                address = URL(address, next ?: throw HttpError(code))
-                if (address.protocol != "https") throw HttpError(code)
-                return@repeat
-            }
-            if (code !in 200..299) {
-                val body = runCatching { c.errorStream?.use { it.readBytes(MAX_ERROR_BYTES) } }.getOrNull().orEmpty()
-                c.disconnect()
-                throw HttpError(code, body)
-            }
-            return c.inputStream
+            if (code !in REDIRECTS) return c
+            val next = c.getHeaderField("Location")
+            c.disconnect()
+            address = URL(address, next ?: throw HttpError(code))
+            if (address.protocol != "https") throw HttpError(code)
         }
         throw IOException("Too many redirects")
     }
@@ -99,5 +130,6 @@ class Http(context: Context) {
 
     private companion object {
         const val MAX_ERROR_BYTES = 8 * 1024
+        val REDIRECTS = setOf(301, 302, 303, 307, 308)
     }
 }

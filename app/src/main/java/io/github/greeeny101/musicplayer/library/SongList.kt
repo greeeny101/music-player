@@ -34,9 +34,13 @@ object SongList {
         val id: String? = null,
     )
 
+    /** A song list file as read. [version] goes up by one each time the companion publishes the list on GitHub (step 9c). */
+    class Contents(val rows: List<Row>, val version: Int? = null)
+
     /** Reads the file a song at a time, so a large list doesn't need much memory. */
-    fun read(reader: Reader): List<Row> {
+    fun read(reader: Reader): Contents {
         val rows = mutableListOf<Row>()
+        var version: Int? = null
         JsonReader(reader).use { json ->
             json.isLenient = true
             when (json.peek()) {
@@ -44,14 +48,19 @@ object SongList {
                 JsonToken.BEGIN_OBJECT -> {
                     json.beginObject()
                     while (json.hasNext()) {
-                        if (json.nextName() == "songs" && json.peek() == JsonToken.BEGIN_ARRAY) readSongs(json, rows) else json.skipValue()
+                        val name = json.nextName()
+                        when {
+                            name == "songs" && json.peek() == JsonToken.BEGIN_ARRAY -> readSongs(json, rows)
+                            name == "version" -> version = json.stringOrSkip()?.toIntOrNull()
+                            else -> json.skipValue()
+                        }
                     }
                     json.endObject()
                 }
                 else -> throw IllegalArgumentException("Not a song list")
             }
         }
-        return rows
+        return Contents(rows, version)
     }
 
     private fun readSongs(json: JsonReader, rows: MutableList<Row>) {

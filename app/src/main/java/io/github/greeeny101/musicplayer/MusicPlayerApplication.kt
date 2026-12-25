@@ -7,6 +7,7 @@ import io.github.greeeny101.musicplayer.audio.SoundControl
 import io.github.greeeny101.musicplayer.charts.NumberOneSongs
 import io.github.greeeny101.musicplayer.charts.UkNumberOnes
 import io.github.greeeny101.musicplayer.charts.UsNumberOnes
+import io.github.greeeny101.musicplayer.companion.SongListUpdates
 import io.github.greeeny101.musicplayer.data.AppDatabase
 import io.github.greeeny101.musicplayer.data.CoverStore
 import io.github.greeeny101.musicplayer.data.Http
@@ -18,6 +19,7 @@ import io.github.greeeny101.musicplayer.data.SessionStore
 import io.github.greeeny101.musicplayer.data.SettingsStore
 import io.github.greeeny101.musicplayer.library.LibraryRepository
 import io.github.greeeny101.musicplayer.library.OnlineLookup
+import io.github.greeeny101.musicplayer.library.SongListImporter
 import io.github.greeeny101.musicplayer.playback.QueueController
 import io.github.greeeny101.musicplayer.playback.RemoveForGood
 import io.github.greeeny101.musicplayer.playlists.Imports
@@ -36,6 +38,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.io.File
 
 class MusicPlayerApplication : Application() {
     lateinit var container: AppContainer
@@ -59,6 +62,9 @@ class AppContainer(app: Application) {
     val presets = PresetRepository(database, scope)
     /** Songs removed for good: this tablet's own list. */
     val removedSongs = RemovedSongs(database.removed(), scope, library::songListIndex)
+    /** The owner's song list: imported by hand, or by itself from GitHub (step 9c). */
+    val songListImporter = SongListImporter(library, playlists, removedSongs, File(app.filesDir, "songlist/last-update.txt"), scope)
+    val songListUpdates = SongListUpdates(app, http, songListImporter, scope)
     val lookup = OnlineLookup(database, http, scope, library.songs)
     val covers = CoverStore(app, http)
     /** Shared by the queue (main thread) and the player's sound chain (audio thread). */
@@ -123,6 +129,7 @@ class AppContainer(app: Application) {
         }
         scope.launch { presets.addStartingPresets(session) }
         youTubePlaylists.startDailyCheck()
+        songListUpdates.start()
         // Pasted links don't say how long they are; the video does once it plays.
         scope.launch {
             youTube.state.collect { yt ->

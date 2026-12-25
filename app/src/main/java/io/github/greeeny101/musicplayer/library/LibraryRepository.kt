@@ -41,7 +41,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.InputStream
-import java.io.Reader
 import java.time.Year
 
 /**
@@ -70,6 +69,7 @@ class LibraryRepository(
     private val scanLock = Mutex()
 
     /** The owner's song list by song key and id ([SongList.index]), loaded on the first scan. */
+    @Volatile
     private var listIndex: Map<String, SongListEntry>? = null
     private var pendingScan: Job? = null
     private var watching = false
@@ -265,11 +265,11 @@ class LibraryRepository(
 
     /**
      * Replaces the saved song list with a new one (e.g. playlist.json) and applies it to the songs on the
-     * tablet straight away. The list is kept, so songs added later get their year too.
+     * tablet straight away. The list is kept, so songs added later get their year too. Only a part of importing a
+     * list: see [SongListImporter].
      */
-    suspend fun importSongList(open: () -> Reader): ImportResult = scanLock.withLock {
+    suspend fun importSongList(rows: List<SongList.Row>): ImportResult = scanLock.withLock {
         withContext(Dispatchers.IO) {
-            val rows = open().use { SongList.read(it) }
             val entries = SongList.entries(rows, Year.now().value)
             require(entries.isNotEmpty()) { "No songs with a year or cover were found in that file" }
             db.songList().replace(entries)

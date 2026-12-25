@@ -22,6 +22,8 @@ import io.github.greeeny101.musicplayer.library.Genres
 import io.github.greeeny101.musicplayer.library.LibrarySort
 import io.github.greeeny101.musicplayer.library.OnlineLookup
 import io.github.greeeny101.musicplayer.library.RemovedForGood
+import io.github.greeeny101.musicplayer.library.SongList
+import io.github.greeeny101.musicplayer.library.SongListUpdate
 import io.github.greeeny101.musicplayer.library.SongMatch
 import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.InfoChange
@@ -185,6 +187,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var songListSize by mutableIntStateOf(0)
         private set
     var importingSongList by mutableStateOf(false)
+        private set
+
+    /** When the song list was last imported, by hand or by itself from GitHub, and what that changed (step 9c). */
+    var songListUpdate by mutableStateOf<SongListUpdate?>(null)
+        private set
+    var songListStatus by mutableStateOf(container.songListUpdates.status.value)
         private set
 
     // Playlists
@@ -398,6 +406,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { container.presets.presets.collect { presets = it } }
         viewModelScope.launch { container.lookup.status.collect { lookupStatus = it } }
         viewModelScope.launch { container.library.songListSize.collect { songListSize = it } }
+        viewModelScope.launch { container.songListImporter.importing.collect { importingSongList = it } }
+        viewModelScope.launch { container.songListImporter.last.collect { songListUpdate = it } }
+        viewModelScope.launch { container.songListUpdates.status.collect { songListStatus = it } }
         viewModelScope.launch {
             while (true) {
                 positionSec = (queue.positionMs() / 1000).toInt()
@@ -898,20 +909,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val resolver = getApplication<Application>().contentResolver
         viewModelScope.launch {
             message = try {
-                val r = container.library.importSongList {
-                    (resolver.openInputStream(uri) ?: error("Couldn't open that file")).bufferedReader()
+                val list = withContext(Dispatchers.IO) {
+                    (resolver.openInputStream(uri) ?: error("Couldn't open that file")).bufferedReader().use { SongList.read(it) }
                 }
-                container.playlists.replaceSongList(r.playlist)
-                val filled = container.playlists.fillYearsFromSongList()
-                container.removedSongs.matchToSongList()
-                "Song list imported: ${r.listSongs} songs, now part of Everything. " +
+                val r = container.songListImporter.import(list, SongListUpdate.Source.BY_HAND)
+                "Song list imported: ${r.update.songs} songs, now part of Everything. " +
                     "${songs(r.matched)} on this tablet are in it" +
                     (if (r.decadeChanged > 0) ", ${songs(r.decadeChanged)} moved to another decade." else ".") +
-                    if (filled > 0) " ${songs(filled)} in your playlists got a year." else ""
+                    if (r.yearsFilled > 0) " ${songs(r.yearsFilled)} in your playlists got a year." else ""
             } catch (e: Exception) {
                 "Couldn't read that song list (${e.message ?: "unknown problem"})"
             }
             importingSongList = false
+        }
+    }
+
+    /** Check now: asks GitHub for a newer song list (step 9c). */
+    fun checkSongList() {
+        if (songListStatus.checking) return
+        viewModelScope.launch { message = container.songListUpdates.checkNow() }
+    }
+
+    fun forgetSongListKey() = requirePin("Forget the GitHub key") {
+        viewModelScope.launch {
+            container.songListUpdates.forgetKey()
+            message = "GitHub key forgotten. The song list stays as it is"
         }
     }
 
@@ -1375,8 +1397,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Whether the app is on screen: YouTube may only play while its video can be seen. */
     fun setAppOnScreen(onScreen: Boolean) {
         container.youTube.setOnScreen(onScreen)
+        if (!onScreen) return
         // The phone link page runs from when the app first opens (and starts again if it failed).
-        if (onScreen) container.phoneServer.start()
+        container.phoneServer.start()
+        container.songListUpdates.onScreen()
     }
 
     // ---------------------------------------------------------------- number one on a date

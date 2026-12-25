@@ -127,6 +127,14 @@ Music/
 - **From version 0.6:** each folder inside **Music/Playlists** becomes a playlist by itself, named after the folder. Songs you add to that folder later join the playlist.
 - Use the same layout on an SD card. A folder with the same name on the tablet and the card makes one playlist.
 
+### Your song list
+The song list says which songs belong in **Everything**, with each song's year, style and cover. There are two ways to get it onto the tablet:
+
+- **By itself, from GitHub.** Once the key has been put on the tablet (done once, from the computer, with a cable), the tablet checks for a new list once a day while the app is open, and uses it straight away. The music isn't interrupted, and Up Next stays as it is.
+- **By hand:** **Library › Fix song info › Import song info**, then pick the file.
+
+**Library › Fix song info** shows when the list was last updated and what changed. Tap **Details** for the songs, or **Check now** if you don't want to wait. **Settings › Song list** shows the same, and when the key runs out. The key lasts a year: the tablet warns you 30 days before. If it does run out, the list already on the tablet keeps working.
+
 ### Wrong decade or genre?
 In **Library**, tick the songs, then **Set decade / genre**. **Fix song info** (top right of Library) lists songs the app wasn't sure about. Your music files are never changed. The fixes are only kept in the app.
 
@@ -173,7 +181,7 @@ The list belongs to this tablet only. It isn't sent anywhere.
 
 The app then says where the songs will play from: the tablet's own copy if it has one, otherwise the song's YouTube video (from the file, or from your song list). A song that's in the playlist twice is kept once.
 
-Each song's year (for the decade sliders) also comes from your song list. When you import a newer song list (**Library › Fix song info › Import song info**), songs in your playlists that had no year get one. Songs still without a year play under the **No year** slider. Importing a list or playlist again keeps the videos the app already found, so they aren't searched for again.
+Each song's year (for the decade sliders) also comes from your song list. When a newer song list arrives, songs in your playlists that had no year get one. Songs still without a year play under the **No year** slider. Importing a list or playlist again keeps the videos the app already found, so they aren't searched for again.
 
 Songs with neither are marked **Not found yet** (the globe in the Source column). The app looks each one up on YouTube once, just before its turn, and keeps the video it finds. To leave searches for staff, it uses at most 60 a day for the first 3 days after an import, then 20 a day. A song YouTube doesn't have is marked **Not on YouTube** (**?**) and is skipped. If the app picked the wrong video, or found none, tap **⋮** on the song and choose **Choose video…** to pick the right one from YouTube's results. If the song is also in your song list with the same wrong video, or none, it's put right there too.
 
@@ -217,4 +225,5 @@ MusicPlayer is for Android tablets (Android 10 or newer) and is designed to be u
 - **A YouTube song won't play:** check the Wi-Fi. The app skips it after a few seconds and carries on.
 - **New songs don't show up:** Library › **⟳**.
 - **Phone page won't open:** the phone must be on the bar's Wi-Fi, not mobile data. If the tablet's address has changed, scan the QR code again. A VPN on the phone can also block it.
+- **"The GitHub key has expired" in Fix song info:** the song list has stopped updating, but the music carries on with the list you have. Ask whoever set up the tablet to put a new key on.
 - **Anything else:** close MusicPlayer and open it again. It carries on where it left off.

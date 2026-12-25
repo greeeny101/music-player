@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -29,12 +30,21 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.greeeny101.musicplayer.audio.LoudnessScanner
+import io.github.greeeny101.musicplayer.companion.SongListStatus
 import io.github.greeeny101.musicplayer.data.appVersion
+import io.github.greeeny101.musicplayer.library.SongListUpdate
+import io.github.greeeny101.musicplayer.model.formatAgo
 import io.github.greeeny101.musicplayer.model.formatDb
+import io.github.greeeny101.musicplayer.model.formatWhen
 import io.github.greeeny101.musicplayer.ui.AppViewModel
+import io.github.greeeny101.musicplayer.ui.fixinfo.CheckSongListButton
+import io.github.greeeny101.musicplayer.ui.fixinfo.SongListDetailsDialog
+import io.github.greeeny101.musicplayer.ui.fixinfo.SongListWarning
+import io.github.greeeny101.musicplayer.ui.fixinfo.rememberNow
 import io.github.greeeny101.musicplayer.ui.pin.PinDialog
 import io.github.greeeny101.musicplayer.ui.components.Panel
 import io.github.greeeny101.musicplayer.ui.components.SectionLabel
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /** Owner-only settings (behind the PIN). */
@@ -59,6 +69,7 @@ fun SettingsScreen(vm: AppViewModel) {
             SettingsPanel("YouTube", Icons.Filled.OndemandVideo) {
                 YouTubeKeySection(vm, onHelp = { showKeyHelp = true })
             }
+            SettingsPanel("Song list", Icons.Filled.Sync) { SongListSection(vm) }
             SettingsPanel("Sound", Icons.Filled.Equalizer) {
                 LabeledSlider(
                     label = "Loudness target",
@@ -228,6 +239,59 @@ private fun MeasuringProgress(p: LoudnessScanner.Progress) {
 private fun minutes(ms: Long): String {
     val min = (ms / 60_000.0).roundToInt()
     return if (min < 1) "less than a minute" else "$min min"
+}
+
+/** The song list from GitHub (step 9c). The key comes by cable from the Mac, so there's nothing to type here. */
+@Composable
+private fun SongListSection(vm: AppViewModel) {
+    val status = vm.songListStatus
+    val update = vm.songListUpdate
+    val now = rememberNow()
+    var showDetails by remember { mutableStateOf(false) }
+    var confirmForget by remember { mutableStateOf(false) }
+    val last = update?.let {
+        (if (it.source == SongListUpdate.Source.GITHUB) "updated " else "imported by hand ") +
+            "${formatWhen(it.at, now)} (${"%,d songs".format(Locale.UK, it.songs)})"
+    }
+    Text(
+        listOfNotNull(if (status.connected) "From GitHub: connected" else "Not connected to GitHub", last).joinToString(" · "),
+        style = MaterialTheme.typography.bodyLarge,
+    )
+    SongListWarning(status, now)
+    if (status.connected) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            CheckSongListButton(vm)
+            if (update?.changes?.isEmpty == false) TextButton(onClick = { showDetails = true }) { Text("Details", maxLines = 1) }
+            TextButton(onClick = { confirmForget = true }, enabled = !status.checking) { Text("Forget key", maxLines = 1) }
+        }
+        Hint(
+            listOfNotNull(
+                "Checked once a day while the app is open" + (status.checkedAt?.let { " (last: ${formatAgo(it, now)})" } ?: "") + ".",
+                status.expiryDay(now)?.takeIf { status.expiryWarning(now) == null && status.problem != SongListStatus.Problem.KEY_REFUSED }
+                    ?.let { "The key works until $it." },
+            ).joinToString(" "),
+        )
+    } else {
+        Hint(
+            "The song list is imported by hand: Library › Fix song info › Import song info. To have it come by itself, " +
+                "the key is put on this tablet with the Mac, by cable.",
+        )
+    }
+    if (showDetails && update != null) SongListDetailsDialog(update, onDismiss = { showDetails = false })
+    if (confirmForget) {
+        AlertDialog(
+            onDismissRequest = { confirmForget = false },
+            title = { Text("Forget the GitHub key?") },
+            text = { Text("The song list on the tablet stays, but new ones have to be imported by hand until a key is put on again with the Mac.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.forgetSongListKey()
+                    confirmForget = false
+                }) { Text("Forget") }
+            },
+            dismissButton = { TextButton(onClick = { confirmForget = false }) { Text("Keep it") } },
+        )
+    }
 }
 
 @Composable

@@ -568,7 +568,7 @@ This replaces the companion plan's earlier sketch (`inbox/<date>-<name>.json`, o
 
 - **9a. Everything = the song list** (no companion needed): the new Everything, offline → tablet songs only with the note above Up Next, the Source menu's wording. Changes `QueueController`/`MixEngine`'s pool and `letYouTubeWait`; a saved session with Everything carries on as the new Everything.
 - **9b. Exact matching by song id:** reading `TXXX:MUSICPLAYER_SONG_ID`, matching on it first (database 12). **Built 2026-12-24, see "As built: 9b" below.** Tested with made-up MP3s; the companion's real copies carry the frame, and reach the bar tablet with the next `tablet_sync.py` run.
-- **9c. Song list from GitHub:** the key file, the daily check with ETag, the import and the note, the expiry warning, Check now and Forget key. Needs the companion's phase 5, or a private test repo the owner makes.
+- **9c. Song list from GitHub:** the key file, the daily check with ETag, the import and the note, the expiry warning, Check now and Forget key. **Built 2026-12-25, see "As built: 9c" below**; not tried with the real key yet.
 - **9d. The inbox:** sending playlists, and the "Sent to the song list" line. Needs the companion's phase 6.
 
 ### As built: 9b (2026-12-24, tried on the virtual tablet)
@@ -582,6 +582,19 @@ This replaces the companion plan's earlier sketch (`inbox/<date>-<name>.json`, o
 - **Playlist songs don't store an id** (the plan had a column for it): it's looked up in the newest list each time, so it's never out of date. 9d can look it up the same way when it sends a playlist.
 - **The song list has to be imported once more after the update**, since the saved one has no ids. Until then songs with a video in the list already match by id.
 - **The first scan opens every MP3 once** (358 in 4 s on the virtual tablet), in the background; after that only new and changed files.
+
+### As built: 9c (2026-12-25, tried on the virtual tablet with a stand-in for GitHub)
+
+- **The key by cable works:** the app reads `companion.json`, saves the key and deletes the file. It looks when it starts and each time it comes back on screen, and then fetches the list straight away. The folder may be made by adb first; Android hands it to the app when the app starts. Tried with the companion's own `tools/tablet_key.py`.
+- **The first fetch always imports**, even when the songs are the same as the ones there, since the tablet has no ETag yet. That's what brings the ids to the bar tablet.
+- **After that, only a changed list is downloaded** (304 otherwise). The same version with another ETag counts as unchanged, as a new key may get its own.
+- **A list imported by hand stays** until the companion publishes a newer one, or somebody taps **Check now**, which always brings GitHub's back.
+- **Details compares the list before and after** as the tablet has it: songs added and removed, years and genres old → new. A song is the same one by its id, else by its names, so a corrected name or a new video isn't "added and removed". The note is the same for an import by hand.
+- **Safety, since nobody is asked:** a list that can't be read, or with **less than half the songs** of the one on the tablet, isn't used, and the note says so.
+- **Warnings show in Fix song info and Settings only**, as decided: 30 days before the key expires, once it's refused, or when GitHub hasn't got the list. No internet or a busy GitHub is tried again within the hour; anything else the next day.
+- **An automatic update doesn't touch Up Next** (compared before and after).
+- **When a later version of the app reads something new from the list** (as with genres and ids), raising `SongListUpdates.LIST_READER` makes every tablet fetch it again, so nobody has to import it by hand after an update.
+- **Not tried:** the real repository with a real key, and the bar tablet (an import took 2.5–3.6 s on the virtual tablet).
 
 ### Mockups (shown to the owner 2026-12-23)
 

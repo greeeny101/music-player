@@ -201,6 +201,10 @@ class PlaylistRepository(
         return rows.size
     }
 
+    /** The song list's songs as saved, in its order; empty before one is imported. */
+    suspend fun songListEntries(): List<PlaylistEntries.Entry> =
+        dao.allPlaylists().find { it.builtIn == PlaylistEntity.SONG_LIST }?.let { list -> dao.entries(list.id).map { it.toEntry() } }.orEmpty()
+
     /**
      * After a song list import: songs in saved playlists with no year get the list's year, so a newer list from
      * the combiner reaches playlists imported earlier. Folder playlists (their songs are the tablet's) and the
