@@ -825,7 +825,7 @@ The owner's feedback of 2026-12-24: with "Song list" as the source, kept-out pla
 - **With no playlists at all** (more likely now), the Playlists page says so, and the Source pop-up shows only Everything.
 - **Not reachable any more:** the list's 3 whole-video mixes (they only ever played by hand), except by pasting their YouTube links.
 
-## Phase 7 in detail: Upload songs (planned 2026-12-26)
+## Phase 7 in detail: Upload songs (planned and built 2026-12-26)
 
 The job: get songs from staff phones and the old tablet onto the bar tablet. Songs used to go over by Bluetooth, which took weeks. **Staff mustn't spend an hour uploading when only a few of the files are used**, so the page checks first and sends only what's missing.
 
@@ -876,6 +876,27 @@ Ten numbered screens on a private page (link in docs/handoff-next.md): 1 the car
 3. The tablet's side, and removing Send / receive.
 
 On the virtual tablet through `adb forward`, with a desktop browser; then on the bar tablet from a phone and the old tablet. **Using the synced copy when it arrives later** follows 9d and stands on its own.
+
+### As built (2026-12-26, tried on the virtual tablet with Chrome on the Mac at phone size)
+
+All ten mockup screens are there. What differs from the plan above, or was settled while building:
+
+- **Keep it out of Everything** (the user, the same day): a tick under the playlist's name, for a **new** playlist only, no PIN. A playlist already on the tablet keeps its own setting, because changing that needs the owner PIN there; the page says so when the two differ. The page also says how many songs already on the tablet would leave Everything with it. Dates are still set on the tablet.
+- **Number one on a date sits above Upload songs** on the phone page (the user: it will be used more).
+- **Every length is read at the start** from the file itself (`assets/phone/tags.js`), so there's one round of questions, not two. The browser is only asked to open the few files that don't say.
+- **No database change.** A song still to come is a playlist row whose `songId` is `upload:<size>:<path on the phone>`. It's only counted, never played or searched for. The same mark is how a folder picked again is recognised, days later and after a restart, so nothing else has to be remembered.
+- **Files keep their folders:** `Music/MusicPlayer/Uploads/<picked folder>/<folders inside it>/`. A folder called "80s Hits" tells the scan a song's decade, and two discs can both have a "Track 01.mp3".
+- **The very same file** (name, size, and a title that agrees) counts as already here, which is how untagged files are recognised the second time.
+- **1 GB is kept free** on the tablet.
+- **Arrivals join the library and the playlist every 15 seconds**, not one by one, as each time both are worked out again. Scans are held back meanwhile.
+- **A phone that goes quiet for 2 minutes loses its turn**; its playlist keeps waiting, and it can carry on later. If MusicPlayer is closed meanwhile, the page checks its songs again by itself and carries on. Songs that had arrived just before it closed join their playlist at the next start.
+- **On the tablet:** the playlist's row shows "8 songs · 5 still arriving from a phone" with a bar. After a stop, the opened playlist says how many weren't sent, with *Leave them out*.
+- A song **removed for good** starts without a tick, tagged with the date.
+- Files the tablet can't play (.wma and similar) are left out and named; a damaged one is refused at the end of its copy, with a reason.
+
+**Tried:** MP3 (every tag version), FLAC, M4A, Ogg, Opus, WAV and AAC; accents; folders inside folders; another version, untagged, twice in the folder, removed for good; Add, Replace and Keep both; stop, reload and carry on; the connection lost mid-song; MusicPlayer closed mid-upload, with the phone waiting and with it gone; a second phone; too little room at the start and partway.
+
+**Not tried:** a real phone, an iPhone, the old tablet's Chrome, a folder of hundreds of songs, and the bar's Wi-Fi speed. Uploads go to the tablet's own storage, not an SD card.
 
 ## Parked, for later phases
 

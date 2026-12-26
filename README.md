@@ -98,9 +98,11 @@ Staff can add requests and skip songs from their own phone, with nothing to inst
 2. Scan it with the phone's camera. The phone must be on the **bar's Wi-Fi**.
 3. The page opens. Save it to the phone's home screen to find it again easily.
 
-From the phone you can search, paste YouTube links, pick songs from the tablet, and use Back / Play-Pause / Skip. In Up Next, **⤒** moves a song to the top, and **tapping a song** shows **Play now**, **Next**, **Remove** and **Remove for good**. For the song that's playing, tap **⋮** beside its name to remove it for good.
+From the phone you can search, paste YouTube links, pick songs from the tablet, find the number one on a date, and use Back / Play-Pause / Skip. In Up Next, **⤒** moves a song to the top, and **tapping a song** shows **Play now**, **Next**, **Remove** and **Remove for good**. For the song that's playing, tap **⋮** beside its name to remove it for good.
 
 Playlists can be brought in from the phone too, in the **Add a song or a playlist** box: paste a YouTube playlist link and tap **Import to the tablet**, or tap **Import a playlist file…** and choose a playlist file saved on the phone. The phone asks the same questions as the tablet and shows the same summary, and the tablet shows a short message so whoever is there knows a new playlist arrived. The playlist is only saved: play it from the tablet.
+
+The page can also copy songs from the phone to the tablet: see "Copy songs from a phone" below.
 
 <img src="docs/images/phone-page.png" alt="The phone page" width="300">
 
@@ -111,6 +113,26 @@ If a phone gets lost or someone leaves, tap **New code** (needs the PIN). Every 
 
 ## Putting music on the tablet
 
+### Copy songs from a phone
+Staff can put their own music on the tablet from their phone, over the bar's Wi-Fi, with nothing to install. It works from another tablet too.
+
+1. On the tablet, go to **Playlists** and tap **Upload songs**. Scan the QR code with the phone (it's the same page as the phone remote).
+2. On the page, find **Upload songs** and tap:
+   - **Pick a folder**: makes a playlist with the folder's name. You can change the name before sending.
+   - **Pick songs**: for a few songs. They go in the Library, and in a playlist if you want.
+3. The phone says how many songs the tablet already has and how many it will send. Tap **See the songs** to untick any you don't want, then **Send**.
+
+<img src="docs/images/upload-songs.png" alt="Upload songs on the phone: 14 songs already on the tablet, 6 to send" width="300">
+
+- **Songs the tablet already has aren't sent again**, but they still go in the playlist. A different version of a song (a longer mix, for example) is sent and kept beside the tablet's.
+- **Keep it out of Everything** is for songs that shouldn't come up by themselves, such as Christmas or football ones. Tick it before you send, and the new playlist's songs only play when that playlist is chosen, or when someone asks for them. A playlist that's already on the tablet keeps its own setting: change that on the tablet (**⋮ › Keep out of Everything**, needs the PIN).
+- **Keep the page on the phone's screen while it sends.** It pauses if you open another app or the phone goes to sleep, and carries on when you come back. If you want music from the phone meanwhile, start it first.
+- **Stopped halfway?** What was sent stays, and the playlist already works. Pick the same folder again to send the rest, even days later. If you don't want the rest, open the playlist on the tablet and tap **Leave them out**.
+- **Name already taken?** The phone asks whether to add the new songs to that playlist, replace its songs, or keep both.
+- **Nearly full?** The phone offers to send as many as fit.
+- Songs saved for offline in Spotify, Apple Music or Amazon Music can't be copied, because those apps lock them. Bring in the playlist instead (see "Bring in a playlist from another app" below).
+
+### Copy songs from a computer or SD card
 Copy music into the tablet's **Music** folder, using a USB cable from a computer or an SD card. Then, in **Library**, tap **⟳** (beside Search library) to look for new songs.
 
 **A suggested layout:**
@@ -162,6 +184,7 @@ The list belongs to this tablet only. It isn't sent anywhere.
 - **+ New** makes an empty playlist. In **Library**, tick songs and choose **Add to playlist**.
 - **Play** plays it in order, and **Shuffle** plays it in a random order. The decade sliders still apply.
 - **Merge** combines two or more playlists into one.
+- **Upload songs** copies songs from a phone (see "Copy songs from a phone" above). While they arrive, the playlist says how many are still to come, and you can play it already.
 
 - **Tap a playlist** to open it: drag songs into a new order with **≡**, take songs out, or **+ Add songs**.
 

@@ -77,6 +77,8 @@ data class Track(
     val video: YouTubeVideo? = null,
     /** The file's name, for the order of folder playlists ("01 - …" first). Empty for YouTube. */
     val fileName: String = "",
+    /** The file's size, which with its name tells whether a phone's file is this very one (phase 7). */
+    val sizeBytes: Long = 0,
     /**
      * Which song of the owner's song list this is, by the list's own id (step 9b): two tracks with the same one are
      * the same song, however their names are written. A song that isn't in the list may still have one that matches
@@ -117,8 +119,6 @@ data class Playlist(
     val trackIds: List<String>,
     /** How many of [trackIds] play from YouTube. */
     val youTubeCount: Int = 0,
-    val receivedFrom: String? = null,
-    val receivedOn: String? = null,
     /** Its songs stay out of Everything (Christmas, football teams), except between [joinFrom] and [joinTo]. */
     val keptOut: Boolean = false,
     /** Month × 100 + day, e.g. 1201 for 1 December (see PlaylistRules). */
@@ -150,6 +150,8 @@ data class Playlist(
     val youTubeCheckedAt: Long? = null,
     /** Deleted on YouTube, or made Private there; the tablet copy stays. */
     val youTubeGone: Boolean = false,
+    /** Songs still to come from a phone (phase 7): not in [trackIds] yet. */
+    val arriving: Int = 0,
 ) {
     val fromYouTube: Boolean get() = youTubeListId != null
     val youTubeChanged: Boolean get() = youTubeNew > 0 || youTubeRemoved > 0

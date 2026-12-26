@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OndemandVideo
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistRemove
 import androidx.compose.material.icons.filled.QuestionMark
@@ -59,6 +60,7 @@ import io.github.greeeny101.musicplayer.playlists.FolderPlaylists
 import io.github.greeeny101.musicplayer.playlists.PlaylistRules
 import io.github.greeeny101.musicplayer.playlists.PlaylistSort
 import io.github.greeeny101.musicplayer.ui.AppViewModel
+import io.github.greeeny101.musicplayer.upload.Uploads
 import io.github.greeeny101.musicplayer.ui.components.DropdownButton
 import io.github.greeeny101.musicplayer.ui.components.EmptyState
 import io.github.greeeny101.musicplayer.ui.components.LockedLabel
@@ -83,6 +85,7 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
     val byId = remember(vm.library) { vm.library.associateBy { it.id } }
     val songs = remember(playlist, byId) { playlist.trackIds.mapNotNull { playlist.track(it, byId) } }
     val editable = !playlist.readOnly
+    val upload = vm.upload?.takeIf { it.playlistId == playlist.id }
     var selected by remember(playlist.id) { mutableStateOf(emptySet<String>()) }
     var showAdd by remember { mutableStateOf(false) }
     var query by remember(playlist.id) { mutableStateOf("") }
@@ -113,7 +116,7 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
                     KeptOutTag(playlist)
                 }
                 Text(
-                    playlistSubtitle(playlist),
+                    playlistSubtitle(playlist, upload),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
                     maxLines = 1,
@@ -161,6 +164,9 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
         if (playlist.folder != null) {
             FolderNote(playlist.folder)
         }
+        if (upload != null || playlist.arriving > 0) {
+            UploadNote(playlist, upload, onStopWaiting = { vm.stopWaitingForPhone(playlist.id) })
+        }
         if (playlist.fromYouTube) {
             YouTubeNote(playlist, updating = playlist.id in vm.updatingFromYouTube, onUpdate = { vm.updateFromYouTube(playlist.id) })
         }
@@ -188,7 +194,9 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
             if (songs.isEmpty()) {
                 EmptyState(
                     Icons.Filled.LibraryMusic,
-                    if (editable) {
+                    if (upload != null || playlist.arriving > 0) {
+                        "No songs here yet: they're still to come from the phone."
+                    } else if (editable) {
                         "No songs yet. Tap Add songs, or tick songs in the Library and choose Add to playlist."
                     } else {
                         "No songs in this folder at the moment. Copy songs into it, then tap ⟳ in the Library."
@@ -271,6 +279,32 @@ private fun YouTubeNote(playlist: Playlist, updating: Boolean, onUpdate: () -> U
                 playlist.youTubeChanged -> YouTubeUpdateButton(playlist, updating, onUpdate)
                 updating -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 else -> TextButton(onClick = onUpdate) { Text(if (playlist.youTubeGone) "Try again" else "Check now", maxLines = 1) }
+            }
+        }
+    }
+}
+
+/** Songs of this playlist are arriving from a phone, or the phone stopped before sending them all (phase 7). */
+@Composable
+private fun UploadNote(playlist: Playlist, upload: Uploads.Status?, onStopWaiting: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(12.dp), color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.PhoneAndroid, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            if (upload != null) {
+                Text("A phone is sending songs: ${upload.sent} of ${upload.of} so far.", style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.width(16.dp))
+                UploadBar(upload, Modifier.weight(1f), trackColor = colors.onSecondaryContainer.copy(alpha = 0.25f))
+            } else {
+                Text(
+                    (if (playlist.arriving == 1) "1 song wasn't" else "${playlist.arriving} songs weren't") +
+                        " sent from the phone. To send the rest, pick the same folder or songs again on the phone page.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(10.dp))
+                TextButton(onClick = onStopWaiting) { Text("Leave them out", maxLines = 1) }
             }
         }
     }

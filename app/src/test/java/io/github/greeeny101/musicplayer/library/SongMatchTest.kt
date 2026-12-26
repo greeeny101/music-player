@@ -55,4 +55,11 @@ class SongMatchTest {
         assertEquals(1986, SongMatch.earliestYear("Bananarama", "Venus", c, thisYear = 2026))
         assertNull(SongMatch.earliestYear("Bananarama", "Cruel Summer", c, thisYear = 2026))
     }
+
+    @Test
+    fun `a file with no artist is read by its name`() {
+        assertEquals("Bananarama" to "Venus", SongMatch.artistAndTitle(null, "006. Bananarama - Venus"))
+        assertEquals(null to "Track 07", SongMatch.artistAndTitle(" ", "Track 07"))
+        assertEquals("Eurythmics" to "Here - There", SongMatch.artistAndTitle("Eurythmics", "Here - There"))
+    }
 }

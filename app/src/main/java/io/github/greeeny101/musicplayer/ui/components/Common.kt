@@ -231,16 +231,3 @@ fun TextInputDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
-
-/** A one-line note on a screen that isn't fully working yet in this test version. */
-@Composable
-fun TestVersionNote(text: String, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    Surface(modifier = modifier, shape = RoundedCornerShape(12.dp), color = colors.tertiaryContainer, contentColor = colors.onTertiaryContainer) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(10.dp))
-            Text(text, style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-}

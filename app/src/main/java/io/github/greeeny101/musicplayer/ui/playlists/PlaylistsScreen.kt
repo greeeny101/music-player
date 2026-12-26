@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Folder
@@ -21,11 +20,13 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import android.content.ClipboardManager
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,18 +44,16 @@ import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.components.ArtworkTile
 import io.github.greeeny101.musicplayer.ui.components.EmptyState
 import io.github.greeeny101.musicplayer.ui.components.LockedLabel
-import io.github.greeeny101.musicplayer.ui.components.TestVersionNote
 import io.github.greeeny101.musicplayer.ui.components.Panel
 import io.github.greeeny101.musicplayer.ui.components.Tag
 import io.github.greeeny101.musicplayer.ui.components.TextInputDialog
-import io.github.greeeny101.musicplayer.ui.transfer.TransferDialog
+import io.github.greeeny101.musicplayer.ui.youtube.PhoneLinkDialog
+import io.github.greeeny101.musicplayer.upload.Uploads
 
 @Composable
 fun PlaylistsScreen(vm: AppViewModel) {
     var showNew by remember { mutableStateOf(false) }
     var showYouTubeImport by remember { mutableStateOf(false) }
-    var showTransfer by remember { mutableStateOf(false) }
-    var transferPlaylistId by remember { mutableStateOf<String?>(null) }
     var showMerge by remember { mutableStateOf(false) }
     var mergePlaylistId by remember { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf<Playlist?>(null) }
@@ -96,14 +95,8 @@ fun PlaylistsScreen(vm: AppViewModel) {
             OutlinedButton(onClick = { showYouTubeImport = true }, enabled = !vm.readingYouTubePlaylist) {
                 LockedLabel(Icons.Filled.Link, if (vm.readingYouTubePlaylist) "Importing…" else "Import YouTube link", locked = false)
             }
-            Button(onClick = {
-                vm.requirePin("Send or receive songs") {
-                    transferPlaylistId = null
-                    showTransfer = true
-                }
-            }) { LockedLabel(Icons.AutoMirrored.Filled.Send, "Send / receive", locked = locked) }
+            Button(onClick = { vm.openPhoneLink(forUpload = true) }) { LockedLabel(Icons.Filled.Upload, "Upload songs", locked = false) }
         }
-        TestVersionNote("Test version: sending to other tablets is still pretend.")
         Panel(
             Modifier
                 .weight(1f)
@@ -111,7 +104,7 @@ fun PlaylistsScreen(vm: AppViewModel) {
             padding = 8.dp,
         ) {
             if (vm.playlists.isEmpty()) {
-                EmptyState(Icons.Filled.MusicNote, "No playlists yet.\nTap New, or import one.")
+                EmptyState(Icons.Filled.MusicNote, "No playlists yet.\nTap New, import one, or upload a folder of songs.")
             } else {
                 LazyColumn(Modifier.fillMaxSize()) {
                     items(vm.playlists, key = { it.id }) { playlist ->
@@ -120,15 +113,10 @@ fun PlaylistsScreen(vm: AppViewModel) {
                             isSource = vm.isSourcePlaylist(playlist.id),
                             locked = locked,
                             updating = playlist.id in vm.updatingFromYouTube,
+                            upload = vm.upload?.takeIf { it.playlistId == playlist.id },
                             onUpdate = { vm.updateFromYouTube(playlist.id) },
                             onPlay = { vm.playPlaylist(playlist.id, shuffle = false) },
                             onShuffle = { vm.playPlaylist(playlist.id, shuffle = true) },
-                            onSend = {
-                                vm.requirePin("Send a playlist to another tablet") {
-                                    transferPlaylistId = playlist.id
-                                    showTransfer = true
-                                }
-                            },
                             onMerge = {
                                 mergePlaylistId = playlist.id
                                 showMerge = true
@@ -176,9 +164,7 @@ fun PlaylistsScreen(vm: AppViewModel) {
     if (showMerge) {
         MergePlaylistsDialog(vm, initialId = mergePlaylistId, onDismiss = { showMerge = false })
     }
-    if (showTransfer) {
-        TransferDialog(vm, initialPlaylistId = transferPlaylistId, onDismiss = { showTransfer = false })
-    }
+    if (vm.phoneLinkShown) PhoneLinkDialog(vm)
 }
 
 @Composable
@@ -187,10 +173,11 @@ private fun PlaylistRow(
     isSource: Boolean,
     locked: Boolean,
     updating: Boolean,
+    /** Its songs are arriving from a phone now. */
+    upload: Uploads.Status?,
     onUpdate: () -> Unit,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
-    onSend: () -> Unit,
     onMerge: () -> Unit,
     onRename: () -> Unit,
     onOpen: () -> Unit,
@@ -230,12 +217,13 @@ private fun PlaylistRow(
                 KeptOutTag(playlist)
             }
             Text(
-                playlistSubtitle(playlist),
+                playlistSubtitle(playlist, upload),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (upload != null) UploadBar(upload, Modifier.padding(top = 4.dp).width(300.dp))
         }
         if (playlist.youTubeChanged) YouTubeUpdateButton(playlist, updating, onUpdate)
         FilledTonalButton(onClick = onPlay) { LockedLabel(Icons.Filled.PlayArrow, "Play", locked = false) }
@@ -244,10 +232,6 @@ private fun PlaylistRow(
         Box {
             IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${playlist.name}") }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                DropdownMenuItem(
-                    text = { LockedLabel(Icons.AutoMirrored.Filled.Send, "Send to another tablet", locked) },
-                    onClick = { open = false; onSend() },
-                )
                 DropdownMenuItem(
                     text = { LockedLabel(Icons.Filled.Merge, "Merge with other playlists", locked = false) },
                     onClick = { open = false; onMerge() },
@@ -271,16 +255,36 @@ private fun PlaylistRow(
     }
 }
 
-/** "24 songs · from a folder · kept out of Everything, joins it 1 Dec to 31 Dec". */
-internal fun playlistSubtitle(playlist: Playlist): String {
-    val total = playlist.trackIds.size
+/** How far a phone's songs have got (phase 7). */
+@Composable
+internal fun UploadBar(upload: Uploads.Status, modifier: Modifier = Modifier, trackColor: Color = MaterialTheme.colorScheme.outlineVariant) {
+    LinearProgressIndicator(
+        progress = { if (upload.of == 0) 1f else upload.sent.toFloat() / upload.of },
+        modifier = modifier,
+        trackColor = trackColor,
+        gapSize = 0.dp,
+        drawStopIndicator = {},
+    )
+}
+
+/**
+ * "24 songs · 3 not found yet · from a folder". Songs still to come from a phone are counted too: "300 songs ·
+ * 23 still arriving from a phone" while [upload] is sending them.
+ */
+internal fun playlistSubtitle(playlist: Playlist, upload: Uploads.Status? = null): String {
+    val total = playlist.trackIds.size + playlist.arriving
     val parts = mutableListOf(if (total == 1) "1 song" else "$total songs")
+    if (upload != null) {
+        val left = upload.of - upload.sent
+        parts += if (left > 0) "$left still arriving from a phone" else "the last ones are arriving from a phone"
+    } else if (playlist.arriving > 0) {
+        parts += "${playlist.arriving} not sent from the phone yet"
+    }
     if (playlist.youTubeCount > 0) parts += "${playlist.youTubeCount} from YouTube"
     if (playlist.toFindCount > 0) parts += "${playlist.toFindCount} not found yet"
     if (playlist.notOnYouTube.isNotEmpty()) parts += "${playlist.notOnYouTube.size} not on YouTube"
     if (playlist.isFolder) parts += "from a folder"
     if (playlist.fromYouTube) parts += if (playlist.youTubeGone) "no longer on YouTube" else "a YouTube playlist"
-    if (playlist.receivedFrom != null) parts += "received from ${playlist.receivedFrom} on ${playlist.receivedOn}"
     // Kept out of Everything shows as its own tag beside the name (decided 2026-12-23), not here.
     return parts.joinToString(" · ")
 }

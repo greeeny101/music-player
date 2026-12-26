@@ -161,7 +161,7 @@ class Imports(
             val library = songs.value.orEmpty()
             chosen?.let { list ->
                 val result = withContext(Dispatchers.Default) { playlists.importMatcher(library).match(list.songs) }
-                val name = replacing?.name ?: freeName(list.name.trim().ifEmpty { "Imported playlist" })
+                val name = replacing?.name ?: playlists.freeName(list.name.trim().ifEmpty { "Imported playlist" })
                 val (id, stillToFind) = playlists.import(name, result.entries, replacing?.id)
                 // More searches a day for a few days, to find its songs (decided 2026-12-21; from phones too, 2026-12-23).
                 // Songs looked for before (Replace keeps what was found) don't count.
@@ -169,7 +169,7 @@ class Imports(
                 return Step.Done(fileSummary(name, id, result, replaced = replacing != null, lookedForBefore = result.toFind - stillToFind))
             }
             val read = ready ?: return Step.Failed("Nothing to import")
-            val name = replacing?.name ?: freeName(read.title.trim().ifEmpty { "YouTube playlist" })
+            val name = replacing?.name ?: playlists.freeName(read.title.trim().ifEmpty { "YouTube playlist" })
             val id = youTube.save(read, name, replacing?.id)
             val entries = read.converted.entries
             val songList = playlists.songListIndex()
@@ -213,13 +213,6 @@ class Imports(
             else -> return
         }
         news.tryEmit(text)
-    }
-
-    /** "Friday Mix", or "Friday Mix (2)" if that's taken. */
-    private fun freeName(name: String): String {
-        val taken = playlists.playlists.value.mapTo(HashSet()) { it.name.lowercase() }
-        if (name.lowercase() !in taken) return name
-        return (2..999).map { "$name ($it)" }.first { it.lowercase() !in taken }
     }
 
     companion object {

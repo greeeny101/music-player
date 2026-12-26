@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -24,7 +25,8 @@ import kotlinx.coroutines.delay
 
 /**
  * The QR code that opens the phone link page (decided 2026-12-20). Anyone can show it; a new code, which
- * locks out every phone that had the old one, needs the PIN.
+ * locks out every phone that had the old one, needs the PIN. Opened with Upload songs (phase 7), it says how to
+ * send songs instead: the code and the page are the same.
  */
 @Composable
 fun PhoneLinkDialog(vm: AppViewModel) {
@@ -43,7 +45,13 @@ fun PhoneLinkDialog(vm: AppViewModel) {
         page.link == null -> "This tablet isn't on Wi-Fi, so phones can't reach it. Connect it to the bar's Wi-Fi."
         else -> null
     }
-    PanelDialog("Phone link", Icons.Filled.PhoneAndroid, onDismiss = vm::closePhoneLink, width = 860.dp) {
+    val upload = vm.phoneLinkForUpload
+    PanelDialog(
+        if (upload) "Upload songs" else "Phone link",
+        if (upload) Icons.Filled.Upload else Icons.Filled.PhoneAndroid,
+        onDismiss = vm::closePhoneLink,
+        width = 860.dp,
+    ) {
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Box(
                 Modifier
@@ -60,16 +68,32 @@ fun PhoneLinkDialog(vm: AppViewModel) {
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Staff can add songs and skip from their phones.", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    if (upload) "Copy songs from a phone, or another tablet, to this one." else "Staff can add songs and skip from their phones.",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
                 if (problem != null) {
                     Text(problem, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
                 }
                 Step(1, "Connect the phone to the bar's Wi-Fi, the same one as this tablet.")
                 Step(2, "Scan this code with the phone's camera and open the page.")
-                Step(3, "On that page, search for a song or paste a YouTube link (in the YouTube app: Share › Copy link).")
+                Step(
+                    3,
+                    if (upload) {
+                        "On that page, under Upload songs, tap Pick a folder to make a playlist, or Pick songs for a few."
+                    } else {
+                        "On that page, search for a song or paste a YouTube link (in the YouTube app: Share › Copy link)."
+                    },
+                )
                 Text(
-                    "Tip: add the page to the phone's home screen. If it won't open, turn off any VPN on the phone. If it stops working, scan again: the router may " +
-                        "have given the tablet a new address.",
+                    if (upload) {
+                        "Songs this tablet already has aren't sent again. Keep the page on the phone's screen until it has finished. If the page " +
+                            "won't open, turn off any VPN on the phone, or scan again."
+                    } else {
+                        "Tip: add the page to the phone's home screen. If it won't open, turn off any VPN on the phone. If it stops working, " +
+                            "scan again: the router may have given the tablet a new address."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -86,7 +110,7 @@ fun PhoneLinkDialog(vm: AppViewModel) {
                 Text("New code", maxLines = 1)
             }
             Text(
-                "Anyone who scans this code can add songs and skip. A new code (owner) locks out every phone that had the old one.",
+                "Anyone who scans this code can add songs, skip and upload. A new code (owner) locks out every phone that had the old one.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),

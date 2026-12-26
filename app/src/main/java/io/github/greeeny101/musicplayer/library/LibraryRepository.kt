@@ -95,8 +95,21 @@ class LibraryRepository(
         scope.launch { scan() }
     }
 
+    @Volatile
+    private var scansHeld = false
+
+    /**
+     * While songs arrive from a phone, a scan after each one would keep the tablet busy: Uploads scans every few songs
+     * itself. Anything else that changed meanwhile is found by the scan when it lets go.
+     */
+    fun holdScans(hold: Boolean) {
+        scansHeld = hold
+        if (!hold) scheduleScan()
+    }
+
     /** Several changes often arrive together (a whole album copied), so wait for them to settle. */
-    private fun scheduleScan() {
+    private fun scheduleScan(evenIfHeld: Boolean = false) {
+        if (scansHeld && !evenIfHeld) return
         pendingScan?.cancel()
         pendingScan = scope.launch {
             delay(2_000)
@@ -111,7 +124,7 @@ class LibraryRepository(
     fun rescan() {
         val music = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
         _scanning.value = true
-        MediaScannerConnection.scanFile(context, arrayOf(music.absolutePath), null) { _, _ -> scheduleScan() }
+        MediaScannerConnection.scanFile(context, arrayOf(music.absolutePath), null) { _, _ -> scheduleScan(evenIfHeld = true) }
     }
 
     suspend fun scan() = scanLock.withLock {
@@ -183,13 +196,11 @@ class LibraryRepository(
                 val genreTag = if (Build.VERSION.SDK_INT >= 30) string(MediaStore.Audio.Media.GENRE) else genreBefore30(id)
                 val info = SongInfoRules.analyse(album, albumArtist, folder, yearTag, genreTag, thisYear)
                 val titleTag = string(MediaStore.Audio.Media.TITLE) ?: fileName.substringBeforeLast('.')
-                val artistTag = string(MediaStore.Audio.Media.ARTIST)
-                // A file with no artist tag is often named "Artist - Title".
-                val fromName = if (artistTag == null) SongMatch.fromName(titleTag) else null
+                val (artist, title) = SongMatch.artistAndTitle(string(MediaStore.Audio.Media.ARTIST), titleTag)
                 rows += SongEntity(
                     id = id,
-                    title = fromName?.second ?: titleTag,
-                    artist = fromName?.first ?: artistTag,
+                    title = title,
+                    artist = artist,
                     album = album,
                     albumArtist = albumArtist,
                     folder = folder,

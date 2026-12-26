@@ -19,7 +19,7 @@ data class PlaylistEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val createdAt: Long,
-    /** Name of the tablet it came from (phase 7), null when made here. */
+    /** Never used: for sending playlists between tablets, dropped on 2026-12-26 for Upload songs. */
     val receivedFrom: String? = null,
     val receivedAt: Long? = null,
     /** Keep its songs out of Everything (database 7), except from [joinFrom] to [joinTo] (month × 100 + day). */
@@ -52,7 +52,8 @@ data class PlaylistEntity(
 }
 
 /**
- * One song in a playlist, in order. [songId] is a tablet song's id, a video's track id ("yt:…") or "find:…".
+ * One song in a playlist, in order. [songId] is a tablet song's id, a video's track id ("yt:…"), "find:…", or "upload:…"
+ * for a song still to come from a phone (phase 7).
  * For songs that aren't (or may not stay) on the tablet, the rest says what the song is and where its video is
  * (database 8), so it can play from YouTube, or from a tablet copy found later.
  */
@@ -73,7 +74,7 @@ data class PlaylistSongEntity(
     val endSec: Int? = null,
     /** The song list's "type": video, mix_segment or whole_video. */
     val kind: String? = null,
-    /** Where the file was in an imported playlist file (VLC), for matching. */
+    /** Where the file was in an imported playlist file (VLC) or in a folder on a phone (phase 7), for matching. */
     val path: String? = null,
 ) {
     fun toEntry() = PlaylistEntries.Entry(songId, title, artist, year, videoId, startSec, endSec, kind, path)
@@ -179,6 +180,19 @@ abstract class PlaylistDao {
 
     @Query("UPDATE playlist_songs SET kind = :kind WHERE songId = :songId AND videoId IS NULL")
     abstract suspend fun setKind(songId: String, kind: String)
+
+    // ------------------------------------------------------------------ songs from a phone (phase 7)
+
+    /** Songs still to come from a phone, of every playlist (see PlaylistEntries.UPLOAD). */
+    @Query("SELECT * FROM playlist_songs WHERE songId LIKE 'upload:%'")
+    abstract suspend fun arriving(): List<PlaylistSongEntity>
+
+    @Query("UPDATE playlist_songs SET songId = :songId WHERE songId = :mark")
+    abstract suspend fun setArrived(mark: String, songId: String)
+
+    /** Several in one go, so the playlists are worked out again once. */
+    @Transaction
+    open suspend fun setArrived(ids: Map<String, String>) = ids.forEach { (mark, songId) -> setArrived(mark, songId) }
 
     // ------------------------------------------------------------------ YouTube playlists (step 6d)
 

@@ -48,7 +48,7 @@ import io.github.greeeny101.musicplayer.playback.RequestAction
 import io.github.greeeny101.musicplayer.remote.PhoneServer
 import io.github.greeeny101.musicplayer.playback.Requests
 import io.github.greeeny101.musicplayer.model.youTubeTrack
-import io.github.greeeny101.musicplayer.prototype.FakeData
+import io.github.greeeny101.musicplayer.upload.Uploads
 import io.github.greeeny101.musicplayer.youtube.YouTubeApi
 import io.github.greeeny101.musicplayer.youtube.TabletMatch
 import io.github.greeeny101.musicplayer.youtube.YouTubeText
@@ -108,22 +108,14 @@ data class PhonePage(val address: String?, val link: String?)
 /** What happened when the number one of chart [week] was chosen: shown on its row, since the dialog covers the usual message. */
 data class NumberOneNote(val week: LocalDate, val text: String, val ok: Boolean)
 
-data class TransferProgress(
-    val device: String,
-    val songCount: Int,
-    val totalMb: Int,
-    val progress: Float,
-)
-
 /** Android's "Allow MusicPlayer to delete these songs?" request, waiting for the screen to show it. */
 data class DeleteRequest(val ids: Set<String>, val intentSender: IntentSender)
 
 /**
- * What the screens show and do. Real: the library, playback, Up Next, the mix and presets, playlists,
- * hiding, song info (with the owner's song list and the online lookup), deleting and the owner PIN
- * (see [QueueController] and the repositories in AppContainer), and the sound: auto-level, this-song
- * volume, EQ, limiter and remembered sounds; YouTube (links, search, the video, recent requests). Still made
- * up: importing playlists (phase 6) and sending songs (phase 7).
+ * What the screens show and do: the library, playback, Up Next, the mix and presets, playlists, hiding, song info
+ * (with the owner's song list and the online lookup), deleting and the owner PIN (see [QueueController] and the
+ * repositories in AppContainer); the sound: auto-level, this-song volume, EQ, limiter and remembered sounds; YouTube
+ * (links, search, the video, recent requests); and the phone link.
  */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -280,6 +272,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The Phone link dialog (phase 5c). */
     var phoneLinkShown by mutableStateOf(false)
         private set
+
+    /** It was opened with Upload songs (phase 7), so it says how to send songs. */
+    var phoneLinkForUpload by mutableStateOf(false)
+        private set
     var phonePage by mutableStateOf<PhonePage?>(null)
         private set
     var phoneServerStatus by mutableStateOf(PhoneServer.Status.STOPPED)
@@ -325,19 +321,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     val youTubePlayerListener get() = container.youTube.playerListener
 
-    // Settings (partly made up) and transfers (made up)
-    private var madeUpSettings by mutableStateOf(SettingsState())
+    // Settings
+    private var editedSettings by mutableStateOf(SettingsState())
     val settings: SettingsState
-        get() = madeUpSettings.copy(
+        get() = editedSettings.copy(
             noRepeatHours = saved?.noRepeatHours ?: SavedSettings.DEFAULT_NO_REPEAT_HOURS,
             loudnessTargetLufs = saved?.loudnessTargetLufs ?: SoundControl.DEFAULT_TARGET_LUFS,
             limiterCeilingDb = saved?.limiterCeilingDb ?: Limiter.DEFAULT_CEILING_DB,
             numberOneNeighbours = saved?.numberOneNeighbours ?: false,
         )
-    var transfer by mutableStateOf<TransferProgress?>(null)
+
+    /** Songs arriving from a phone now (phase 7). */
+    var upload by mutableStateOf<Uploads.Status?>(null)
         private set
-    val otherDevices = FakeData.otherDevices
-    val receiveCode = "4821"
 
     /** The one-off message for the snackbar, with its button if it has one. */
     var shownMessage by mutableStateOf<Message?>(null)
@@ -374,6 +370,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { container.youTubeSearch.left.collect { searchesLeft = it } }
         viewModelScope.launch { container.phoneServer.status.collect { phoneServerStatus = it } }
         viewModelScope.launch { container.imports.phoneNews.collect { message = it } }
+        viewModelScope.launch { container.uploads.news.collect { message = it } }
+        viewModelScope.launch { container.uploads.status.collect { upload = it } }
         viewModelScope.launch { videoCorner = container.session.videoCorner() }
         viewModelScope.launch {
             container.library.songs.collect { songs ->
@@ -406,7 +404,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Once: from then on the box in Settings has what's typed, so a slower save never puts letters back.
         viewModelScope.launch {
             val name = container.settings.settings.filterNotNull().first().tabletName
-            madeUpSettings = madeUpSettings.copy(deviceName = name)
+            editedSettings = editedSettings.copy(deviceName = name)
         }
         viewModelScope.launch {
             container.playlists.playlists.collect { all ->
@@ -617,6 +615,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val names = s.playlistIds.map(::playlistName)
             if (names.size == 1) names.single() else "${names.size} playlists: " + names.joinToString(", ")
         }
+    }
+
+    /** Playlist [id] stops waiting for the songs a phone never sent (phase 7). */
+    fun stopWaitingForPhone(id: String) {
+        viewModelScope.launch { container.uploads.leave(id) }
     }
 
     fun playPlaylist(id: String, shuffle: Boolean) {
@@ -1485,7 +1488,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------------------------------------------------------- phone link
 
-    fun openPhoneLink() {
+    /** [forUpload]: from Playlists › Upload songs. The code and the page are the same. */
+    fun openPhoneLink(forUpload: Boolean = false) {
+        phoneLinkForUpload = forUpload
         phoneLinkShown = true
         refreshPhoneLink()
     }
@@ -1522,7 +1527,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { container.session.setVideoCorner(corner) }
     }
 
-    // ---------------------------------------------------------------- settings and transfers (made up)
+    // ---------------------------------------------------------------- settings
 
     fun updateSettings(newSettings: SettingsState) {
         val old = settings
@@ -1537,20 +1542,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (newSettings.deviceName != old.deviceName) container.settings.setTabletName(newSettings.deviceName)
         }
-        madeUpSettings = newSettings
-    }
-
-    fun send(songCount: Int, device: String) {
-        if (transfer != null) return
-        val totalMb = songCount * 7
-        viewModelScope.launch {
-            for (step in 0..20) {
-                transfer = TransferProgress(device, songCount, totalMb, step / 20f)
-                delay(150)
-            }
-            transfer = null
-            message = "Pretend only: sending songs comes in phase 7"
-        }
+        editedSettings = newSettings
     }
 
     /** [songs] without the ones removed for good, and the rows of the Removed for good list. */

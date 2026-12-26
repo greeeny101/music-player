@@ -28,6 +28,8 @@ import io.github.greeeny101.musicplayer.playlists.SongFinder
 import io.github.greeeny101.musicplayer.remote.PhoneLink
 import io.github.greeeny101.musicplayer.remote.PhoneRequests
 import io.github.greeeny101.musicplayer.remote.PhoneServer
+import io.github.greeeny101.musicplayer.upload.UploadStore
+import io.github.greeeny101.musicplayer.upload.Uploads
 import io.github.greeeny101.musicplayer.youtube.RecentRequests
 import io.github.greeeny101.musicplayer.youtube.YouTubeApi
 import io.github.greeeny101.musicplayer.youtube.YouTubeController
@@ -107,10 +109,12 @@ class AppContainer(app: Application) {
     ) { settings.settings.value?.youTubeKey }
     /** YouTube playlists imported as tablet copies, and their daily check (step 6d). */
     val youTubePlaylists = YouTubePlaylistImport(youTubeApi, playlists, database, scope) { settings.settings.value?.youTubeKey }
-    val phoneLink = PhoneLink(app)
-    /** The phone link page; started when the app first comes on screen. */
     /** Importing playlist files and YouTube playlists, from the tablet or a phone (steps 6c, 6d and 6f). */
     val imports = Imports(playlists, library.songs, youTubePlaylists, youTubeSearch)
+    /** Songs sent from a phone, through the phone link page (phase 7). */
+    val uploads = Uploads(UploadStore(app), playlists, library, removedSongs, scope)
+    val phoneLink = PhoneLink(app)
+    /** The phone link page; started when the app first comes on screen. */
     val phoneServer = PhoneServer(
         app,
         phoneLink,
@@ -118,6 +122,7 @@ class AppContainer(app: Application) {
             settings.settings.value?.youTubeKey
         },
         imports,
+        uploads,
         scope,
     )
 
@@ -133,6 +138,7 @@ class AppContainer(app: Application) {
         scope.launch { presets.addStartingPresets(session) }
         youTubePlaylists.startDailyCheck()
         songListUpdates.start()
+        scope.launch { uploads.catchUp() }
         // Pasted links don't say how long they are; the video does once it plays.
         scope.launch {
             youTube.state.collect { yt ->

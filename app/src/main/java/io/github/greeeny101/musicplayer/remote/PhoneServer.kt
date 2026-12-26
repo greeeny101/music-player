@@ -7,6 +7,8 @@ import io.github.greeeny101.musicplayer.model.QueueItem
 import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.playback.RequestAction
 import io.github.greeeny101.musicplayer.playlists.Imports
+import io.github.greeeny101.musicplayer.remote.UploadJson.text
+import io.github.greeeny101.musicplayer.upload.Uploads
 import io.ktor.http.ContentType
 import io.ktor.http.Cookie
 import io.ktor.http.HttpHeaders
@@ -20,12 +22,15 @@ import io.ktor.server.engine.embeddedServer
 import io.ktor.server.request.contentLength
 import io.ktor.server.request.contentType
 import io.ktor.server.request.receive
+import io.ktor.server.request.receiveChannel
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.header
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
+import io.ktor.utils.io.discard
+import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -53,6 +58,7 @@ class PhoneServer(
     private val link: PhoneLink,
     private val requests: PhoneRequests,
     private val imports: Imports,
+    private val uploads: Uploads,
     private val scope: CoroutineScope,
 ) {
     enum class Status { STOPPED, STARTING, RUNNING, FAILED }
@@ -246,6 +252,57 @@ class PhoneServer(
             }
             call.sendImport(import, token)
         }
+        // Phase 7: songs from a phone. The page's scripts for it hold nothing private, so they need no code.
+        for (script in SCRIPTS) get("/$script") { call.send(page(script), JAVASCRIPT) }
+        post("/api/upload/check") {
+            if (!allowed(call)) return@post call.refuse()
+            val body = call.jsonBody(MAX_SONG_LIST_BYTES) ?: return@post call.badRequest()
+            val songs = UploadJson.songs(body)?.takeIf { it.size <= MAX_SONGS } ?: return@post call.badRequest()
+            call.send(UploadJson.checked(uploads.check(songs)).toString(), JSON)
+        }
+        post("/api/upload/start") {
+            if (!allowed(call)) return@post call.refuse()
+            val body = call.jsonBody(MAX_SONG_LIST_BYTES) ?: return@post call.badRequest()
+            val target = UploadJson.target(body) ?: return@post call.badRequest()
+            val taken = when (body.optString("taken")) {
+                "add" -> Uploads.Taken.ADD
+                "replace" -> Uploads.Taken.REPLACE
+                "keep" -> Uploads.Taken.KEEP_BOTH
+                else -> null
+            }
+            call.send(UploadJson.started(uploads.start(body.optString("token"), UploadJson.ticked(body), target, taken)).toString(), JSON)
+        }
+        // One song, as its bytes: written to storage as they come, never held in memory.
+        post("/api/upload/song") {
+            if (!allowed(call)) return@post call.refuse()
+            val token = call.request.queryParameters["token"].orEmpty()
+            val index = call.request.queryParameters["i"]?.toIntOrNull() ?: return@post call.badRequest()
+            val length = call.request.contentLength() ?: return@post call.badRequest()
+            val bytes = call.receiveChannel()
+            val received = uploads.song(token, index, length) { bytes.readAvailable(it, 0, it.size) }
+            // A song refused before it was read: the browser only sees the answer once it has sent everything.
+            if (received == Uploads.Received.Full || received == Uploads.Received.Ok || received is Uploads.Received.Refused) bytes.discard()
+            call.send(UploadJson.received(received).toString(), JSON)
+        }
+        get("/api/upload/state") {
+            if (!allowed(call)) return@get call.refuse()
+            call.send(UploadJson.state(uploads.state(call.request.queryParameters["token"].orEmpty())).toString(), JSON)
+        }
+        post("/api/upload/finish") {
+            if (!allowed(call)) return@post call.refuse()
+            val body = call.jsonBody() ?: return@post call.badRequest()
+            call.send(UploadJson.finished(uploads.finish(body.optString("token"), body.optBoolean("stopped"))).toString(), JSON)
+        }
+        get("/api/upload/unfinished") {
+            if (!allowed(call)) return@get call.refuse()
+            call.send(UploadJson.unfinished(uploads.unfinished(call.request.queryParameters["id"].orEmpty())).toString(), JSON)
+        }
+        post("/api/upload/leave") {
+            if (!allowed(call)) return@post call.refuse()
+            val body = call.jsonBody() ?: return@post call.badRequest()
+            uploads.leave(body.optString("id"))
+            call.send(JSONObject().put("ok", true).toString(), JSON)
+        }
     }
 
     /** The import waiting under [token], if it hasn't been left for [IMPORT_WAIT_MS]. */
@@ -397,9 +454,9 @@ class PhoneServer(
         pages.getOrPut(name) { context.assets.open("phone/$name").bufferedReader().use { it.readText() } }
     }
 
-    private suspend fun ApplicationCall.jsonBody(): JSONObject? {
+    private suspend fun ApplicationCall.jsonBody(max: Long = MAX_BODY_BYTES): JSONObject? {
         val length = request.contentLength() ?: return null
-        if (length > MAX_BODY_BYTES || !request.contentType().match(ContentType.Application.Json)) return null
+        if (length > max || !request.contentType().match(ContentType.Application.Json)) return null
         return runCatching { JSONObject(receiveText()) }.getOrNull()
     }
 
@@ -428,6 +485,12 @@ class PhoneServer(
         const val STARTUP_DELAY_MS = 3_000L
         const val MAX_FILE_NAME = 200
         const val IMPORT_WAIT_MS = 10 * 60_000L
+
+        /** A phone's list of songs: about 200 bytes each. The page says so when a folder has more. */
+        const val MAX_SONGS = 5_000
+        const val MAX_SONG_LIST_BYTES = 6L * 1024 * 1024
+        val SCRIPTS = listOf("tags.js", "upload.js")
+        val JAVASCRIPT = ContentType.Text.JavaScript.withCharset(Charsets.UTF_8)
         val HTML = ContentType.Text.Html.withCharset(Charsets.UTF_8)
         val JSON = ContentType.Application.Json.withCharset(Charsets.UTF_8)
     }

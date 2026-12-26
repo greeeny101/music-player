@@ -16,12 +16,13 @@ import io.github.greeeny101.musicplayer.model.youTubeTrack
  * 2. otherwise its YouTube video;
  * 3. otherwise ("find:") a YouTube song with no video yet, searched for at its turn (step 6c), or, once searched
  *    for and not found, listed as "Not on YouTube" and never played.
+ * A song still to come from a phone ("upload:") is only counted.
  */
 object PlaylistEntries {
 
     /** One saved song of a playlist, as stored. Only [songId] is set for a plain tablet song. */
     data class Entry(
-        /** A tablet song's id, a video's track id ("yt:…"), or "find:…" for a song still to be found. */
+        /** A tablet song's id, a video's track id ("yt:…"), "find:…" for a song still to be found, or "upload:…" for one to come. */
         val songId: String,
         val title: String? = null,
         val artist: String? = null,
@@ -51,6 +52,8 @@ object PlaylistEntries {
         val notOnYouTube: Set<String> = emptySet(),
         /** How many are still to find on YouTube (a YouTube song with no video yet, see [Track.toFind]). */
         val toFind: Int = 0,
+        /** How many are still to come from a phone ([UPLOAD]). */
+        val arriving: Int = 0,
     )
 
     const val WHOLE_VIDEO = "whole_video"
@@ -79,7 +82,13 @@ object PlaylistEntries {
         val byHand = HashSet<String>()
         val notFound = HashSet<String>()
         var toFind = 0
+        var arriving = 0
         for (entry in entries) {
+            // Not by its names: the tablet may have another version of it, and this one is on its way.
+            if (entry.songId.startsWith(UPLOAD)) {
+                arriving++
+                continue
+            }
             val videoId = entry.video?.listId
             val names by lazy { SongMatch.keys(entry.artist, entry.title) }
             val listed by lazy { videoId?.let { songList[SongMatch.idKey(it)] } ?: names.firstNotNullOfOrNull(songList::get) }
@@ -106,7 +115,7 @@ object PlaylistEntries {
                 if (entry.kind == NOT_ON_YOUTUBE) notFound += id else toFind++
             }
         }
-        return Resolved(ids.toList(), videos, saved, byHand, notFound, toFind)
+        return Resolved(ids.toList(), videos, saved, byHand, notFound, toFind, arriving)
     }
 
     /**
@@ -123,6 +132,9 @@ object PlaylistEntries {
     }
 
     const val FIND = "find:"
+
+    /** The saved id of a song still to come from a phone (phase 7, see UploadPlaylist.mark). */
+    const val UPLOAD = "upload:"
 
     private fun findTrack(entry: Entry): Track = Track(
         id = entry.songId,

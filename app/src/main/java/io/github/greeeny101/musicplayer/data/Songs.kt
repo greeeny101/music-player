@@ -146,6 +146,7 @@ fun SongEntity.toTrack(): Track {
         savedSound = savedTrimDb?.let { SavedSound(it, decodeEq(savedEq)) },
         addedAt = dateAdded * 1000,
         fileName = fileName,
+        sizeBytes = sizeBytes,
         listId = listId ?: fileListId?.ifEmpty { null },
         hasIdInFile = !fileListId.isNullOrEmpty(),
     )

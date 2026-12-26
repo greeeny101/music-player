@@ -40,6 +40,13 @@ object SongMatch {
         return if (artist.isNotEmpty() && title.isNotEmpty()) artist to title else null
     }
 
+    /**
+     * A file's artist and title from its tags; one with no artist is often named "Artist - Title". [title] is the
+     * file's name when it has no title tag.
+     */
+    fun artistAndTitle(artist: String?, title: String): Pair<String?, String> =
+        if (artist.isNullOrBlank()) fromName(title) ?: (null to title) else artist to title
+
     /** Lower case, no accents or punctuation, "&" read as "and". */
     fun norm(text: String): String =
         Normalizer.normalize(text, Normalizer.Form.NFD)

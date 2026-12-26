@@ -192,4 +192,15 @@ class PlaylistEntriesTest {
         val r = resolve(listOf(video("abcdefghijk", "Venus (Official Video)", "Bananarama")), listOf(venus))
         assertEquals(listOf("1"), r.trackIds)
     }
+
+    @Test
+    fun `songs still to come from a phone are only counted`() {
+        val coming = Entry(PlaylistEntries.UPLOAD + "5000:Mix/Venus.mp3", title = "Venus", artist = "Bananarama")
+        val r = PlaylistEntries.resolve(listOf(coming, Entry("1")), library, index)
+        // Not the tablet's Venus: the phone's is another version, and on its way.
+        assertEquals(listOf("1"), r.trackIds)
+        assertEquals(1, r.arriving)
+        assertTrue(r.videos.isEmpty())
+        assertEquals(0, r.toFind)
+    }
 }
