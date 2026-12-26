@@ -68,4 +68,15 @@ class SongListStatusTest {
         assertFalse(CompanionKey("owner/songs", "main", "two words").isUsable)
         assertFalse("ABC123" in key.toString())
     }
+
+    @Test
+    fun `what a refusal means for the tablet's playlists`() {
+        assertEquals(Problem.KEY_REFUSED, SongListStatus.sendProblemFor(401, tooMany = false))
+        assertEquals(Problem.MAY_NOT_SAVE, SongListStatus.sendProblemFor(403, tooMany = false))
+        assertEquals(Problem.MAY_NOT_SAVE, SongListStatus.sendProblemFor(404, tooMany = false))
+        assertEquals(Problem.LATER, SongListStatus.sendProblemFor(403, tooMany = true))
+        assertEquals(Problem.LATER, SongListStatus.sendProblemFor(409, tooMany = false))
+        assertEquals(Problem.LATER, SongListStatus.sendProblemFor(502, tooMany = false))
+        assertEquals(Problem.PLAYLIST_REFUSED, SongListStatus.sendProblemFor(422, tooMany = false))
+    }
 }

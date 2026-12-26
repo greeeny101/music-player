@@ -21,7 +21,7 @@ import java.util.Base64
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
 
-/** Settings saved on the tablet. The device name moves here in phase 7. */
+/** Settings saved on the tablet. */
 data class SavedSettings(
     val darkTheme: Boolean = true,
     /** Null while the owner PIN is still the starting one, [DEFAULT_PIN]. */
@@ -41,6 +41,8 @@ data class SavedSettings(
     val numberOneNeighbours: Boolean = false,
     /** The All-songs EQ, in dB per band, under every tablet song's own EQ (owner PIN; decided 2026-12-23). */
     val allSongsEq: List<Float> = SoundControl.FLAT,
+    /** Which tablet this is: the folder its playlists are sent to for the song list (step 9d). */
+    val tabletName: String = DEFAULT_TABLET_NAME,
 ) {
     /** True while 0000 still unlocks, including when the owner sets 0000 again. */
     val pinIsDefault: Boolean get() = pinMatches(DEFAULT_PIN)
@@ -52,6 +54,7 @@ data class SavedSettings(
         /** Decided 2026-12-18: the PIN starts as 0000 and the owner changes it in Settings. */
         const val DEFAULT_PIN = "0000"
         const val DEFAULT_NO_REPEAT_HOURS = 3
+        const val DEFAULT_TABLET_NAME = "Bar tablet 1"
     }
 }
 
@@ -67,6 +70,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
     private val librarySortKey = stringPreferencesKey("library_sort")
     private val numberOneNeighboursKey = booleanPreferencesKey("number_one_neighbours")
     private val allSongsEqKey = stringPreferencesKey("all_songs_eq")
+    private val tabletNameKey = stringPreferencesKey("tablet_name")
 
     /** Null until loaded from storage, so a changed PIN is never mistaken for the starting one. */
     val settings: StateFlow<SavedSettings?> = context.settingsDataStore.data
@@ -82,6 +86,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
                 librarySort = prefs[librarySortKey],
                 numberOneNeighbours = prefs[numberOneNeighboursKey] ?: false,
                 allSongsEq = readEq(prefs[allSongsEqKey]),
+                tabletName = prefs[tabletNameKey] ?: SavedSettings.DEFAULT_TABLET_NAME,
             )
         }
         .stateIn(scope, SharingStarted.Eagerly, null)
@@ -104,6 +109,11 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
 
     suspend fun setNumberOneNeighbours(on: Boolean) {
         context.settingsDataStore.edit { it[numberOneNeighboursKey] = on }
+    }
+
+    /** An empty name puts the first one back. */
+    suspend fun setTabletName(name: String) {
+        context.settingsDataStore.edit { if (name.isBlank()) it.remove(tabletNameKey) else it[tabletNameKey] = name.trim() }
     }
 
     /** Saved as the 10 values in dB, "0,0,2.5,…". */

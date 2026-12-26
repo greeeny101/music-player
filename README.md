@@ -135,6 +135,8 @@ The song list says which songs belong in **Everything**, with each song's year, 
 
 **Library › Fix song info** shows when the list was last updated and what changed. Tap **Details** for the songs, or **Check now** if you don't want to wait. **Settings › Song list** shows the same, and when the key runs out. The key lasts a year: the tablet warns you 30 days before. If it does run out, the list already on the tablet keeps working.
 
+**Your playlists help the song list grow.** With the key on, the tablet also sends its playlists back once a day, when they've changed. Their songs join the song list the next time it's made, so they get their year, style and cover, and a copy for the tablet. Open a playlist to see how far it is, for example "Sent to the song list 22 Dec · 30 of 40 songs now in it". Deleting a playlist on the tablet doesn't take its songs out of the song list. If you have more than one tablet, give each its own name in **Settings › This tablet**.
+
 ### Wrong decade or genre?
 In **Library**, tick the songs, then **Set decade / genre**. **Fix song info** (top right of Library) lists songs the app wasn't sure about. Your music files are never changed. The fixes are only kept in the app.
 

@@ -37,12 +37,14 @@ private val Context.companionDataStore by preferencesDataStore(name = "companion
 /**
  * The song list from GitHub (step 9c): the companion app publishes it to the owner's private repository, and the
  * tablet fetches it about once a day while it's open, only when it has changed (GitHub answers "304 Not Modified" to
- * the last `ETag`), and imports it by itself. Without a key nothing here happens, and the list is imported by hand.
+ * the last `ETag`), and imports it by itself. After each check the tablet's own playlists are sent back the same way,
+ * those that changed ([PlaylistInbox], step 9d). Without a key nothing here happens, and the list is imported by hand.
  */
 class SongListUpdates(
     private val context: Context,
     private val http: Http,
     private val importer: SongListImporter,
+    private val inbox: PlaylistInbox,
     private val scope: CoroutineScope,
 ) {
     private val store = context.companionDataStore
@@ -55,6 +57,10 @@ class SongListUpdates(
         val EXPIRES = longPreferencesKey("expires_at")
         val CHECKED = longPreferencesKey("checked_at")
         val PROBLEM = stringPreferencesKey("problem")
+
+        /** When the tablet's playlists were last gone through, and what went wrong if it won't put itself right. */
+        val SENT = longPreferencesKey("playlists_sent_at")
+        val SEND_PROBLEM = stringPreferencesKey("playlists_problem")
 
         /** Which list was imported last: GitHub's ETag for it, its version, and the [LIST_READER] that read it. */
         val ETAG = stringPreferencesKey("list_etag")
@@ -75,39 +81,60 @@ class SongListUpdates(
             checkedAt = saved[Keys.CHECKED],
             expiresAt = saved[Keys.EXPIRES],
             problem = Problem.entries.find { it.name == saved[Keys.PROBLEM] } ?: passing,
+            sendProblem = Problem.entries.find { it.name == saved[Keys.SEND_PROBLEM] },
             checking = checking,
         )
     }.stateIn(scope, SharingStarted.Eagerly, SongListStatus())
 
-    /** Looks for a key put on by cable, then checks GitHub about once a day while the app is open. */
+    /** Looks for a key put on by cable, then checks GitHub, and sends playlists, about once a day while the app is open. */
     fun start() {
         scope.launch {
             pickUpKey()
             delay(60_000)
             while (true) {
-                val checkedAt = store.data.first()[Keys.CHECKED]
-                val now = System.currentTimeMillis()
-                // Never in the future, or a clock put right would stop the checks.
-                if (checkedAt == null || now - checkedAt !in 0 until CHECK_EVERY_MS) check(byHand = false)
+                val saved = store.data.first()
+                if (isDue(saved[Keys.CHECKED]) || passing.value != null) check(byHand = false)
+                // After the check, so they go with the newest list's ids. On its own when only the sending didn't work.
+                if (isDue(saved[Keys.SENT])) sendPlaylists()
                 delay(60 * 60_000L)
             }
         }
     }
+
+    /** Never in the future, or a clock put right would stop the checks. */
+    private fun isDue(last: Long?): Boolean = last == null || System.currentTimeMillis() - last !in 0 until CHECK_EVERY_MS
 
     /** The app came on screen: the key may just have been put on, and then the list is fetched straight away. */
     fun onScreen() {
         scope.launch { pickUpKey() }
     }
 
-    /** Check now: returns what to tell staff. */
-    suspend fun checkNow(): String = when (val result = check(byHand = true)) {
-        is Checked.Updated -> "Song list updated from GitHub: ${result.update.summary()}"
-        Checked.UpToDate -> "The song list is up to date"
-        Checked.NoKey -> "There's no GitHub key on this tablet"
-        is Checked.Failed -> status.value.problemText(result.problem)
+    /** Check now, which also sends the playlists that changed: returns what to tell staff. */
+    suspend fun checkNow(): String {
+        val checked = check(byHand = true)
+        val list = when (checked) {
+            is Checked.Updated -> "Song list updated from GitHub: ${checked.update.summary()}"
+            Checked.UpToDate -> "The song list is up to date"
+            Checked.NoKey -> "There's no GitHub key on this tablet"
+            is Checked.Failed -> status.value.problemText(checked.problem)
+        }
+        // GitHub didn't answer, or not to this key: once is enough to say so.
+        if (checked is Checked.Failed && checked.problem in setOf(Problem.OFFLINE, Problem.LATER, Problem.KEY_REFUSED)) return list
+        val sent = sendPlaylists() ?: return list
+        return listOfNotNull(
+            list,
+            when (sent.count) {
+                0 -> null
+                1 -> "1 playlist sent"
+                else -> "${sent.count} playlists sent"
+            },
+            sent.problem?.let {
+                if (it.lasting) status.value.problemText(it) else "Not all playlists could be sent just now. The tablet tries again within the hour"
+            },
+        ).joinToString(". ")
     }
 
-    /** The song list stays; from then on it's imported by hand. */
+    /** The song list stays; from then on it's imported by hand, and playlists stay on the tablet. */
     suspend fun forgetKey() = lock.withLock {
         store.edit { it.clear() }
         passing.value = null
@@ -135,12 +162,16 @@ class SongListUpdates(
                     if (key.api == CompanionKey.GITHUB) saved.remove(Keys.API) else saved[Keys.API] = key.api
                     saved.remove(Keys.EXPIRES)
                     saved.remove(Keys.PROBLEM)
+                    saved.remove(Keys.SEND_PROBLEM)
                 }
             }
             Log.i(TAG, if (key == null) "The key file couldn't be read" else "New GitHub key for ${key.repo}")
             key != null
         }
-        if (found) check(byHand = false)
+        if (found) {
+            check(byHand = false)
+            sendPlaylists()
+        }
     }
 
     private fun takeKeyFile(): String? {
@@ -184,6 +215,29 @@ class SongListUpdates(
         }
     }
 
+    /** Sends the tablet's playlists that are new or have changed (step 9d); null when there's no key that works. */
+    private suspend fun sendPlaylists(): PlaylistInbox.Result? = lock.withLock {
+        val saved = store.data.first()
+        val key = keyFrom(saved) ?: return@withLock null
+        if (saved[Keys.PROBLEM] == Problem.KEY_REFUSED.name) return@withLock null
+        checking.value = true
+        try {
+            val result = inbox.send(key)
+            store.edit {
+                if (result.problem?.lasting == false) {
+                    // It passes by itself, so it's tried again within the hour, also when an earlier round today worked.
+                    it.remove(Keys.SENT)
+                } else {
+                    it[Keys.SENT] = System.currentTimeMillis()
+                    if (result.problem != null) it[Keys.SEND_PROBLEM] = result.problem.name else it.remove(Keys.SEND_PROBLEM)
+                }
+            }
+            result
+        } finally {
+            checking.value = false
+        }
+    }
+
     private suspend fun fetch(key: CompanionKey, etag: String?, version: Int?, file: File): Checked {
         val answer = try {
             withContext(Dispatchers.IO) { http.fetch(key.fileUrl(LIST_FILE), file, headers(key, etag), MAX_LIST_BYTES) }
@@ -196,9 +250,8 @@ class SongListUpdates(
         }
         if (answer.code == 304) return upToDate(etag, version)
         if (answer.code != 200) {
-            val tooMany = answer.header("x-ratelimit-remaining") == "0" || answer.header("retry-after") != null
             Log.i(TAG, "GitHub answered ${answer.code}")
-            return failed(SongListStatus.problemFor(answer.code, tooMany))
+            return failed(SongListStatus.problemFor(answer.code, answer.tooMany))
         }
         val newTag = answer.header("etag")
         val list = try {
@@ -228,13 +281,9 @@ class SongListUpdates(
         }
     }
 
-    private fun headers(key: CompanionKey, etag: String?): Map<String, String> = buildMap {
-        // Raw, since the list is over the 1 MB GitHub puts in a JSON answer.
-        put("Accept", "application/vnd.github.raw+json")
-        put("Authorization", "Bearer ${key.token}")
-        put("X-GitHub-Api-Version", "2022-11-28")
-        if (etag != null) put("If-None-Match", etag)
-    }
+    /** Raw, since the list is over the 1 MB GitHub puts in a JSON answer. */
+    private fun headers(key: CompanionKey, etag: String?): Map<String, String> =
+        key.headers("application/vnd.github.raw+json") + (if (etag != null) mapOf("If-None-Match" to etag) else emptyMap())
 
     private suspend fun upToDate(etag: String?, version: Int?): Checked {
         store.edit {
@@ -271,6 +320,7 @@ class SongListUpdates(
         remove(Keys.ETAG)
         remove(Keys.VERSION)
         remove(Keys.CHECKED)
+        remove(Keys.SENT)
     }
 
     private fun describe(result: Checked): String = when (result) {

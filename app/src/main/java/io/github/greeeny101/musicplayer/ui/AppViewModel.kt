@@ -56,6 +56,8 @@ import io.github.greeeny101.musicplayer.youtube.YouTubeLinks
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -88,13 +90,14 @@ data class RemovedRow(val entry: RemovedForGood.Entry, val copies: List<Track>, 
 
 /**
  * The Settings screen's values. Saved: no-repeat hours (phase 3), loudness target and limiter ceiling
- * (phase 4). The YouTube key has its own calls (saveYouTubeKey…); the device name starts working in phase 7.
+ * (phase 4), the tablet's name (step 9d). The YouTube key has its own calls (saveYouTubeKey…).
  */
 data class SettingsState(
     val loudnessTargetLufs: Float = -14f,
     val limiterCeilingDb: Float = -1f,
     val noRepeatHours: Int = SavedSettings.DEFAULT_NO_REPEAT_HOURS,
-    val deviceName: String = "Bar tablet 1",
+    /** Which tablet this is, in the owner's song list app: its playlists are sent under this name (step 9d). */
+    val deviceName: String = SavedSettings.DEFAULT_TABLET_NAME,
     /** Number one on a date also shows the weeks either side (decided 2026-12-23: off at first). */
     val numberOneNeighbours: Boolean = false,
 )
@@ -193,6 +196,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var songListUpdate by mutableStateOf<SongListUpdate?>(null)
         private set
     var songListStatus by mutableStateOf(container.songListUpdates.status.value)
+        private set
+
+    /** When each playlist was last sent for the song list (step 9d), by its id. */
+    var playlistsSentAt by mutableStateOf<Map<String, Long>>(emptyMap())
         private set
 
     // Playlists
@@ -396,6 +403,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch { container.library.scanning.collect { scanning = it } }
         viewModelScope.launch { container.settings.settings.collect { saved = it } }
+        // Once: from then on the box in Settings has what's typed, so a slower save never puts letters back.
+        viewModelScope.launch {
+            val name = container.settings.settings.filterNotNull().first().tabletName
+            madeUpSettings = madeUpSettings.copy(deviceName = name)
+        }
         viewModelScope.launch {
             container.playlists.playlists.collect { all ->
                 playlists = all.filterNot { it.isSongList }
@@ -409,6 +421,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { container.songListImporter.importing.collect { importingSongList = it } }
         viewModelScope.launch { container.songListImporter.last.collect { songListUpdate = it } }
         viewModelScope.launch { container.songListUpdates.status.collect { songListStatus = it } }
+        viewModelScope.launch { container.playlistInbox.sentAt.collect { playlistsSentAt = it } }
         viewModelScope.launch {
             while (true) {
                 positionSec = (queue.positionMs() / 1000).toInt()
@@ -1522,6 +1535,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (newSettings.numberOneNeighbours != old.numberOneNeighbours) {
                 container.settings.setNumberOneNeighbours(newSettings.numberOneNeighbours)
             }
+            if (newSettings.deviceName != old.deviceName) container.settings.setTabletName(newSettings.deviceName)
         }
         madeUpSettings = newSettings
     }

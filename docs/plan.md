@@ -23,7 +23,7 @@ Target device: the Relndoo T10P (Android 15, 800 × 1280, density 186, 3 GB RAM)
 | Song info | Files are tagged inconsistently, so: read tags, then guess from folder names and from other tracks on the same album, then a **"Fix song info" screen** for bulk-setting decade and genre. Fixes are saved in the app's database; music files are never changed. |
 | Queue | Shows the next 10. ✕ removes a song. Requests: Play now / Play next (top of Up Next) / Add to queue (bottom of Up Next; changed 2026-12-19). Requests make Up Next longer instead of pushing random songs out, and are marked **R**. A song already in Up Next isn't added twice: it's marked as a request and, for Play next / Play now, moved up (2026-12-19). |
 | Sound | Peak **limiter** (always on). **Auto-level loudness** (each song measured once in the background). **"Quieter/louder until next song"** buttons. **10-band EQ** for the current song. A **"Remember for this song"** button saves the volume/EQ for next time. These don't apply to YouTube; the YouTube video's own volume still works. No crossfade. |
-| Transfer | **Same Wi-Fi, on demand.** Send a playlist or selected songs to another device running the app. They arrive as a new playlist. A 4-digit pairing code is required. No automatic sync. |
+| Transfer (**replaced 2026-12-26** by Upload songs, see "Phase 7 in detail") | **Same Wi-Fi, on demand.** Send a playlist or selected songs to another device running the app. They arrive as a new playlist. A 4-digit pairing code is required. No automatic sync. |
 | Playlist import | **VLC files** (.m3u/.m3u8/.xspf) and **YouTube playlist links**. Songs already on the tablet play from the tablet, the rest from YouTube. Missing songs are only looked up on YouTube just before they play, to save the daily search allowance. |
 | Staff lock | **Owner PIN** needed for deleting songs, Settings, the YouTube key, sending/receiving and deleting playlists. Staff can do everything else. Unlocking lasts 5 minutes. |
 | Always on | Screen stays on while the app is open. Music plays from a foreground service, so it keeps going even if staff switch apps. No auto-start and no locking the tablet to the app. |
@@ -153,7 +153,7 @@ The ⋮ menu has: Play now · Play next · Add to queue · Add to playlist · Hi
 4. **Sound.** Audio processing chain, loudness measuring in the background, limiter, this-song volume and EQ, and Remember for this song.
 5. **YouTube.** API key screen and guide, search, paste link, embedded player in the queue, the fallback for videos that can't be embedded, and the phone link page. See "Phase 5 in detail" below.
 6. **Playlists.** Create and edit playlists, VLC import, and YouTube playlist import with on-demand lookup of missing songs.
-7. **Transfer.** Discovery, pairing code, send and receive, arriving as a new playlist.
+7. **Upload songs** (was Transfer; changed 2026-12-26). Songs from staff phones and the old tablet, through the phone page. See "Phase 7 in detail", which replaces the pairing-code plan and mockup 6's Send dialog.
 8. **Release.** Create a signing key (kept outside git, with a backup reminder; **done early, 2026-12-19**), build the release APK, publish it on GitHub releases, and install it on the tablet.
 9. **Song list from GitHub** (proposed 2026-12-19; **planning started 2026-12-22, see "Phase 9 in detail"**, which supersedes the rest of this paragraph). The owner keeps the master song list (playlist.json) in a GitHub repository, and the app fetches updates by itself instead of having them imported by hand. New music on the tablet is already matched against the saved list on every scan; this phase is about keeping the list itself up to date. Plan it with questions first (public or private repository, how often to check, what happens offline, whether staff see when it updated).
 
@@ -569,7 +569,7 @@ This replaces the companion plan's earlier sketch (`inbox/<date>-<name>.json`, o
 - **9a. Everything = the song list** (no companion needed): the new Everything, offline → tablet songs only with the note above Up Next, the Source menu's wording. Changes `QueueController`/`MixEngine`'s pool and `letYouTubeWait`; a saved session with Everything carries on as the new Everything.
 - **9b. Exact matching by song id:** reading `TXXX:MUSICPLAYER_SONG_ID`, matching on it first (database 12). **Built 2026-12-24, see "As built: 9b" below.** Tested with made-up MP3s; the companion's real copies carry the frame, and reach the bar tablet with the next `tablet_sync.py` run.
 - **9c. Song list from GitHub:** the key file, the daily check with ETag, the import and the note, the expiry warning, Check now and Forget key. **Built 2026-12-25, see "As built: 9c" below**; not tried with the real key yet.
-- **9d. The inbox:** sending playlists, and the "Sent to the song list" line. Needs the companion's phase 6.
+- **9d. The inbox:** sending playlists, and the "Sent to the song list" line. Needs the companion's phase 6. **Built 2026-12-26, see "As built: 9d" below**; not tried with the real key yet.
 
 ### As built: 9b (2026-12-24, tried on the virtual tablet)
 
@@ -595,6 +595,19 @@ This replaces the companion plan's earlier sketch (`inbox/<date>-<name>.json`, o
 - **An automatic update doesn't touch Up Next** (compared before and after).
 - **When a later version of the app reads something new from the list** (as with genres and ids), raising `SongListUpdates.LIST_READER` makes every tablet fetch it again, so nobody has to import it by hand after an update.
 - **Not tried:** the real repository with a real key, and the bar tablet (an import took 2.5–3.6 s on the virtual tablet).
+
+### As built: 9d (2026-12-26, tried on the virtual tablet with a stand-in for GitHub)
+
+- **When:** after the daily check, after **Check now** (which says "2 playlists sent"), and as soon as a key is put on. Each playlist that's new or has changed is one file, one commit, a second apart.
+- **What counts as changed:** its name, kind, kept-out setting and dates, and its songs (names, video, part of a video, order). **Not** years, lengths or ids, which a new song list fills in by itself, or every playlist would be sent again after each list.
+- **The file is `inbox/<tablet's name>/<playlist id>-<when it was made>.json`.** The time is there because the ids start at 1 again if the app's data is ever wiped, and another playlist's file mustn't be replaced.
+- **The tablet's name is now saved** (Settings › This tablet; it was only pretend, under Transfers). A new name moves the playlists to a new folder: each old file is deleted, but only if it's still as the tablet sent it.
+- **Left out:** the song list itself, playlists with no songs, long mixes (they aren't songs, and could come up at random from the list), and songs with no artist, video or id. Songs missing for now (the SD card is out) still count.
+- **What was sent is remembered apart from the key** (DataStore "inbox"), so a forgotten key put back, or next year's new one, sends nothing twice.
+- **When it goes wrong:** no internet or a busy GitHub is tried again within the hour, without fetching the list again. A key that may only read says so in Fix song info and Settings, and what to change on GitHub. One playlist GitHub won't take doesn't stop the others. A file that isn't as the tablet left it (an answer got lost) is looked up and replaced.
+- **Opened playlists** say "↑ Sent to the song list today 09:53 · 2 of 3 songs now in it", counted from the newest list. Songs the list knows only by its id count too.
+- **Fixed on the way (from 9c):** after a failed Check now, "the tablet tries again within the hour" was only true when the day's check was still due.
+- **Checked:** the 14 test playlists (4,458 songs) read with the companion's own inbox code: none skipped. **Not tried:** the real key and repository, the bar tablet, and the companion building a list from them.
 
 ### Mockups (shown to the owner 2026-12-23)
 
@@ -811,6 +824,58 @@ The owner's feedback of 2026-12-24: with "Song list" as the source, kept-out pla
 - **The import message** says the songs are "now part of Everything" instead of "it's in Playlists".
 - **With no playlists at all** (more likely now), the Playlists page says so, and the Source pop-up shows only Everything.
 - **Not reachable any more:** the list's 3 whole-video mixes (they only ever played by hand), except by pasting their YouTube links.
+
+## Phase 7 in detail: Upload songs (planned 2026-12-26)
+
+The job: get songs from staff phones and the old tablet onto the bar tablet. Songs used to go over by Bluetooth, which took weeks. **Staff mustn't spend an hour uploading when only a few of the files are used**, so the page checks first and sends only what's missing.
+
+This replaces the original plan (tablet to tablet, found by themselves, with a pairing code), whose only purpose was the same job.
+
+### What was decided (the user, 2026-12-26)
+
+| Topic | Decision |
+|---|---|
+| How | **An "Upload songs" card on the phone page**, over the staff Wi-Fi, used by phones and by the old tablet's own Chrome. MusicPlayer on the old tablet only if that isn't enough (thousands of songs in the background). |
+| Check first | The page sends the list of songs; the tablet answers with the ones it needs. Staff see "258 already on the tablet, 42 to send" before anything is copied. |
+| Pick a folder | Makes a playlist with the folder's name, which can be changed before sending. |
+| Pick songs | Songs go in the Library. *Put them in a playlist too?* offers **No, just the Library** (ticked to start with), **A new playlist**, or **One already on the tablet**. Confirmed by the user the same day. |
+| Choosing songs | **Every song has a tick**; unticked ones aren't sent and don't go in the playlist. The songs already on the tablet have ticks too. |
+| Same song | The companion's synced copy wins, and the playlist uses it, also when it arrives later. A length more than about 10 s different is a different version: sent and kept. If the page can't tell, the song is sent. |
+| Playlist already there | *Add the 20 new songs* (main button), *Replace its songs*, *Keep both*, *Cancel*. |
+| Stopping | What was sent stays, and the playlist works. Picking the same folder again sends the rest. |
+| Nearly full | Offers to send as many as fit. |
+| PIN | None, like playlist imports from the phone. |
+| Send / receive | **Dropped**, with *Send to another tablet* in the ⋮ menu. *Upload songs* takes the button's place and shows the phone page's QR code. |
+
+**Defaults (stated, not asked):** songs in folders inside the picked folder are included; pictures and other files are left out; one upload at a time, and a second phone is told to wait; the tablet shows "A phone is sending "Friday Disco": 42 new songs"; the phone never changes the Source.
+
+### Mockups
+
+Ten numbered screens on a private page (link in docs/handoff-next.md): 1 the card, 2 a folder picked, 2b songs picked, 3 choose which songs, 4 sending, 5 finished, 6 stopped halfway, 7 playlist already there, 8 nearly full, 9 the bar tablet.
+
+### Tried first (2026-12-26, an Android phone with Chrome 159, a throwaway page)
+
+- Picking a folder works (18 songs, the start of each read in 0.7 s). iPhones can from iOS 18.4, by WebKit's notes; not tried.
+- **Opening another app stops sending after 5–8 s.** Sent one song at a time, it carried on by itself on coming back, repeating only the song it was on. One long upload failed. So songs go **one at a time**, and the page says to keep it on the screen, and to start VLC first if they want music.
+- Plain http pages can't keep the screen on, so a phone going to sleep pauses it too.
+
+### How it's built
+
+- **Reading songs on the phone:** the page's JavaScript reads artist, title, the companion's song id and the length from each file (MP3, FLAC, M4A, Ogg), without sending the file. The length may need the browser to open the file, which is slower, so only for songs whose name matches one on the tablet. Files with no names inside use "Artist - Title" from the file name, as the library scan does.
+- **Matching** (plain Kotlin, unit-tested): `Everything.keys` plus the length.
+- **Phone page addresses:** `/api/upload/check` (the list in; what's needed, free space and a token out), `/api/upload/song` (one file, streamed to storage, not held in memory), `/api/upload/finish`. All with the phone's code, as now. The check's size limit has to be larger than today's 4 KB.
+- **Saving:** through MediaStore into `Music/MusicPlayer/Uploads/`, **not** `Music/Playlists/`, which would make a folder playlist by itself. A file shows up only once it has fully arrived. The app owns these files, so it can delete them without Android asking.
+- **The playlist** is an ordinary saved one, with every ticked song in the folder's order. A song still to come needs a mark of its own: as things are, a playlist song that isn't on the tablet counts as "Not found yet" and would use a YouTube search. That's a database change (13, or the next free one).
+- **Coming back to an unfinished upload:** the tablet remembers which songs were ticked and which have arrived.
+- **Goes:** `ui/transfer/`, `prototype/FakeData` and the "Test version" note, the last pretend part of the app.
+
+### Order and testing
+
+1. Reading and matching, with no copying: try it with a real folder on a phone.
+2. Copying, the playlist, stopping and carrying on.
+3. The tablet's side, and removing Send / receive.
+
+On the virtual tablet through `adb forward`, with a desktop browser; then on the bar tablet from a phone and the old tablet. **Using the synced copy when it arrives later** follows 9d and stands on its own.
 
 ## Parked, for later phases
 

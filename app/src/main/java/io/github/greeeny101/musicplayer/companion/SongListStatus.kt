@@ -16,6 +16,8 @@ data class SongListStatus(
     val expiresAt: Long? = null,
     /** What went wrong at the last check, until one works. */
     val problem: Problem? = null,
+    /** What went wrong the last time the tablet's playlists were sent (step 9d), when it won't put itself right. */
+    val sendProblem: Problem? = null,
     val checking: Boolean = false,
 ) {
     /** [lasting]: it won't put itself right within the hour, so it's shown until a check works. */
@@ -27,6 +29,10 @@ data class SongListStatus(
         UNREADABLE(true),
         TOO_SHORT(true),
         KEY_FILE(true),
+
+        // Sending playlists (step 9d).
+        MAY_NOT_SAVE(true),
+        PLAYLIST_REFUSED(true),
     }
 
     /** What [problem] means for staff, and what to do about it. */
@@ -41,6 +47,10 @@ data class SongListStatus(
         Problem.TOO_SHORT ->
             "The song list on GitHub has less than half the songs of the one on the tablet, so it wasn't used. If that's right, import it by hand"
         Problem.KEY_FILE -> "The key file from the Mac couldn't be read. Put the key on again"
+        Problem.MAY_NOT_SAVE ->
+            "The tablet's playlists couldn't be sent for the song list: the GitHub key may read the list but not save anything. " +
+                "On GitHub, give the key \"Read and write\" for Contents"
+        Problem.PLAYLIST_REFUSED -> "GitHub didn't accept one of the tablet's playlists for the song list. It's tried again tomorrow"
     }
 
     /** "The GitHub key stops working in 12 days (3 Dec)…", from 30 days before; null before then or once it has. */
@@ -72,6 +82,13 @@ data class SongListStatus(
             code == 401 -> Problem.KEY_REFUSED
             code == 429 || (code == 403 && tooMany) || code >= 500 -> Problem.LATER
             else -> Problem.NOT_FOUND
+        }
+
+        /** The same for a playlist the tablet sends. 409: the companion is publishing at this very moment. */
+        fun sendProblemFor(code: Int, tooMany: Boolean): Problem = when (code) {
+            409 -> Problem.LATER
+            403, 404 -> if (tooMany) Problem.LATER else Problem.MAY_NOT_SAVE
+            else -> problemFor(code, tooMany).takeUnless { it == Problem.NOT_FOUND } ?: Problem.PLAYLIST_REFUSED
         }
     }
 }

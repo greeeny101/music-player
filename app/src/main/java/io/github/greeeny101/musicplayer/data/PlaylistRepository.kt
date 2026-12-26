@@ -1,5 +1,6 @@
 package io.github.greeeny101.musicplayer.data
 
+import io.github.greeeny101.musicplayer.companion.InboxPlaylist
 import io.github.greeeny101.musicplayer.library.SongList
 import io.github.greeeny101.musicplayer.library.SongMatch
 import io.github.greeeny101.musicplayer.model.Playlist
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Playlists, saved on the tablet. A song that's no longer on the tablet stays in the saved playlist
@@ -243,6 +245,39 @@ class PlaylistRepository(
 
     /** The owner's song list as saved now, for [SongList.find] and [PlaylistEntries.resolve]. */
     suspend fun songListIndex(): Map<String, SongListEntry> = SongList.index(db.songList().all())
+
+    /**
+     * Every playlist as it's sent to the companion (step 9d), kept-out ones too, but not the song list itself. Songs
+     * missing for now (the SD card is out) still count, or the playlist would be sent again without them.
+     */
+    suspend fun forInbox(): List<InboxPlaylist.Saved> = withContext(Dispatchers.Default) {
+        val saved = dao.allPlaylists().filter { !it.removed && it.builtIn == null }.sortedBy { it.id }
+        if (saved.isEmpty()) return@withContext emptyList()
+        val tracks = db.songs().all().map { it.toTrack() }
+        val byId = tracks.associateBy { it.id }
+        val byFolder = FolderPlaylists.songsByFolder(tracks)
+        val index = songListIndex()
+        saved.map { p ->
+            val entries = if (p.folder != null) {
+                byFolder[FolderPlaylists.key(p.folder)]?.trackIds.orEmpty().map { PlaylistEntries.Entry(it) }
+            } else {
+                dao.entries(p.id).map { it.toEntry() }
+            }
+            InboxPlaylist.Saved(
+                p.id,
+                p.createdAt,
+                InboxPlaylist(
+                    name = p.name,
+                    kind = InboxPlaylist.kindOf(p.folder, p.youTubeListId, entries),
+                    youTubePlaylistId = p.youTubeListId,
+                    keptOut = p.keptOut,
+                    joinFrom = p.joinFrom,
+                    joinTo = p.joinTo,
+                    songs = InboxPlaylist.songs(entries, byId, index),
+                ),
+            )
+        }
+    }
 
     /**
      * Saves an imported playlist file (step 6c): a new playlist called [name], or, with [replaceId], new songs

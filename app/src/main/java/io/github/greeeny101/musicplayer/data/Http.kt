@@ -46,6 +46,9 @@ class Http(context: Context) {
     /** What a server answered to [fetch]; refusals and "304 Not Modified" are answers too. */
     class Answer(val code: Int, private val headers: Map<String, String>) {
         fun header(name: String): String? = headers[name.lowercase()]
+
+        /** Refused for asking too often, as GitHub says it: that passes by itself. */
+        val tooMany: Boolean get() = header("x-ratelimit-remaining") == "0" || header("retry-after") != null
     }
 
     /**
@@ -57,12 +60,26 @@ class Http(context: Context) {
         try {
             val code = c.responseCode
             if (code == 200) save(c.inputStream, target, maxBytes)
-            // The first "header" is the status line, which has no name.
-            val got = c.headerFields.entries.filter { (name, values) -> name != null && values.isNotEmpty() }
-            return Answer(code, got.associate { (name, values) -> name.lowercase() to values.last() })
+            return answer(code, c)
         } finally {
             c.disconnect()
         }
+    }
+
+    /** Sends [json] to [url] ([method]: PUT or DELETE), with [headers] as in [fetch]. Only what the answer was matters. */
+    fun send(method: String, url: String, json: ByteArray, headers: Map<String, String>): Answer {
+        val c = connect(url, headers + ("Content-Type" to "application/json; charset=utf-8"), method, json)
+        try {
+            return answer(c.responseCode, c)
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    private fun answer(code: Int, c: HttpURLConnection): Answer {
+        // The first "header" is the status line, which has no name.
+        val got = c.headerFields.entries.filter { (name, values) -> name != null && values.isNotEmpty() }
+        return Answer(code, got.associate { (name, values) -> name.lowercase() to values.last() })
     }
 
     private fun save(body: java.io.InputStream, target: File, maxBytes: Long) {
@@ -94,8 +111,8 @@ class Http(context: Context) {
         return c.inputStream
     }
 
-    /** The connection that answered [url], whatever it answered, after any redirects. */
-    private fun connect(url: String, headers: Map<String, String>): HttpURLConnection {
+    /** The connection that answered [url], whatever it answered, after any redirects. [body] only goes to [url]'s server. */
+    private fun connect(url: String, headers: Map<String, String>, method: String = "GET", body: ByteArray? = null): HttpURLConnection {
         val first = URL(url)
         var address = first
         // Cover pictures are redirected to another server; follow up to a few hops (https only).
@@ -107,12 +124,18 @@ class Http(context: Context) {
             c.setRequestProperty("User-Agent", userAgent)
             // A key is only for the server it was meant for.
             for ((name, value) in headers) if (name != "Authorization" || address.host == first.host) c.setRequestProperty(name, value)
+            c.requestMethod = method
+            if (body != null) {
+                c.doOutput = true
+                c.setFixedLengthStreamingMode(body.size)
+                c.outputStream.use { it.write(body) }
+            }
             val code = c.responseCode
             if (code !in REDIRECTS) return c
             val next = c.getHeaderField("Location")
             c.disconnect()
             address = URL(address, next ?: throw HttpError(code))
-            if (address.protocol != "https") throw HttpError(code)
+            if (address.protocol != "https" || (body != null && address.host != first.host)) throw HttpError(code)
         }
         throw IOException("Too many redirects")
     }

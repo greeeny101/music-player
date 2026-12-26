@@ -83,12 +83,13 @@ fun SongListNote(vm: AppViewModel) {
     if (showDetails && update != null) SongListDetailsDialog(update, onDismiss = { showDetails = false })
 }
 
-/** What's wrong with the last check, or that the key is about to stop working; nothing when all is well. */
+/** What's wrong with the last check or with sending playlists, or that the key is about to stop working; else nothing. */
 @Composable
 fun SongListWarning(status: SongListStatus, now: Long) {
-    val text = status.problem?.let { status.problemText(it, now) } ?: status.expiryWarning(now) ?: return
+    val problem = status.problem ?: status.sendProblem
+    val text = problem?.let { status.problemText(it, now) } ?: status.expiryWarning(now) ?: return
     // No internet or a busy GitHub puts itself right.
-    val lasting = status.problem?.lasting != false
+    val lasting = problem?.lasting != false
     Text(
         "$text.",
         style = MaterialTheme.typography.bodyMedium,

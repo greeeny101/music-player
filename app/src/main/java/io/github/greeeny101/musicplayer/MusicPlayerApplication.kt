@@ -7,6 +7,7 @@ import io.github.greeeny101.musicplayer.audio.SoundControl
 import io.github.greeeny101.musicplayer.charts.NumberOneSongs
 import io.github.greeeny101.musicplayer.charts.UkNumberOnes
 import io.github.greeeny101.musicplayer.charts.UsNumberOnes
+import io.github.greeeny101.musicplayer.companion.PlaylistInbox
 import io.github.greeeny101.musicplayer.companion.SongListUpdates
 import io.github.greeeny101.musicplayer.data.AppDatabase
 import io.github.greeeny101.musicplayer.data.CoverStore
@@ -64,7 +65,9 @@ class AppContainer(app: Application) {
     val removedSongs = RemovedSongs(database.removed(), scope, library::songListIndex)
     /** The owner's song list: imported by hand, or by itself from GitHub (step 9c). */
     val songListImporter = SongListImporter(library, playlists, removedSongs, File(app.filesDir, "songlist/last-update.txt"), scope)
-    val songListUpdates = SongListUpdates(app, http, songListImporter, scope)
+    /** The tablet's playlists, sent to the companion so their songs join the song list (step 9d). */
+    val playlistInbox = PlaylistInbox(app, http, playlists::forInbox, { settings.settings.filterNotNull().first().tabletName }, scope)
+    val songListUpdates = SongListUpdates(app, http, songListImporter, playlistInbox, scope)
     val lookup = OnlineLookup(database, http, scope, library.songs)
     val covers = CoverStore(app, http)
     /** Shared by the queue (main thread) and the player's sound chain (audio thread). */

@@ -140,7 +140,7 @@ fun SongEntity.toTrack(): Track {
         lastPlayedAt = lastPlayedAt,
         coverUrl = listCoverUrl,
         foundOnlineToCheck = chosen.source == YearSource.ONLINE && !onlineConfirmed && decadeOverride == null,
-        inSongList = listYear != null || listCoverUrl != null || listGenre != null,
+        inSongList = listId != null || listYear != null || listCoverUrl != null || listGenre != null,
         loudnessLufs = loudnessLufs,
         loudnessMeasured = loudnessCheckedAt != null,
         savedSound = savedTrimDb?.let { SavedSound(it, decodeEq(savedEq)) },

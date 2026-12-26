@@ -27,11 +27,18 @@ class CompanionKey(
     /** Strict about [token]: Android's error for an odd character in a request would quote the whole key. */
     val isUsable: Boolean get() = REPO.matches(repo) && branch.isNotBlank() && TOKEN.matches(token)
 
-    /** The address of the file at [path] in the repository. */
-    fun fileUrl(path: String): String {
-        val encoded = path.split('/').joinToString("/") { encode(it) }
-        return "$api/repos/$repo/contents/$encoded?ref=${encode(branch)}"
-    }
+    /** The address to read the file at [path] in the repository from. */
+    fun fileUrl(path: String): String = "${saveUrl(path)}?ref=${encode(branch)}"
+
+    /** The address to save the file at [path] to, or delete it at: the branch then goes in the request (step 9d). */
+    fun saveUrl(path: String): String = "$api/repos/$repo/contents/" + path.split('/').joinToString("/") { encode(it) }
+
+    /** What every request to GitHub carries. [accept]: the shape of the answer. */
+    fun headers(accept: String): Map<String, String> = mapOf(
+        "Accept" to accept,
+        "Authorization" to "Bearer $token",
+        "X-GitHub-Api-Version" to "2022-11-28",
+    )
 
     override fun toString(): String = "CompanionKey($repo, $branch)"
 

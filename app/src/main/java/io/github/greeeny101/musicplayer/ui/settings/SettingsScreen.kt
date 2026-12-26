@@ -12,10 +12,10 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.TabletAndroid
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -146,15 +146,15 @@ fun SettingsScreen(vm: AppViewModel) {
                     OutlinedButton(onClick = vm::lockNow) { Text("Lock now") }
                 }
             }
-            SettingsPanel("Transfers", Icons.Filled.Wifi) {
+            SettingsPanel("This tablet", Icons.Filled.TabletAndroid) {
                 OutlinedTextField(
                     value = s.deviceName,
                     onValueChange = { vm.updateSettings(s.copy(deviceName = it)) },
-                    label = { Text("This tablet's name") },
+                    label = { Text("Name") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Hint("Shown to other tablets on the same Wi-Fi.")
+                Hint("Its playlists are sent for the song list under this name.")
             }
             SettingsPanel("About", Icons.Filled.Info) {
                 val context = LocalContext.current
@@ -249,6 +249,7 @@ private fun SongListSection(vm: AppViewModel) {
     val now = rememberNow()
     var showDetails by remember { mutableStateOf(false) }
     var confirmForget by remember { mutableStateOf(false) }
+    val sentAt = vm.playlistsSentAt.values
     val last = update?.let {
         (if (it.source == SongListUpdate.Source.GITHUB) "updated " else "imported by hand ") +
             "${formatWhen(it.at, now)} (${"%,d songs".format(Locale.UK, it.songs)})"
@@ -271,6 +272,13 @@ private fun SongListSection(vm: AppViewModel) {
                     ?.let { "The key works until $it." },
             ).joinToString(" "),
         )
+        Hint(
+            "This tablet's playlists are sent too, so their songs join the song list." + when (sentAt.size) {
+                0 -> ""
+                1 -> " 1 sent, ${formatWhen(sentAt.max(), now)}."
+                else -> " ${sentAt.size} sent, the last ${formatWhen(sentAt.max(), now)}."
+            },
+        )
     } else {
         Hint(
             "The song list is imported by hand: Library › Fix song info › Import song info. To have it come by itself, " +
@@ -282,7 +290,7 @@ private fun SongListSection(vm: AppViewModel) {
         AlertDialog(
             onDismissRequest = { confirmForget = false },
             title = { Text("Forget the GitHub key?") },
-            text = { Text("The song list on the tablet stays, but new ones have to be imported by hand until a key is put on again with the Mac.") },
+            text = { Text("The song list on the tablet stays, but new ones have to be imported by hand, and playlists aren't sent, until a key is put on again with the Mac.") },
             confirmButton = {
                 TextButton(onClick = {
                     vm.forgetSongListKey()

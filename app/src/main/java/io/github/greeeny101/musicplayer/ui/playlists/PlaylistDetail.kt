@@ -49,10 +49,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import io.github.greeeny101.musicplayer.companion.InboxPlaylist
 import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.Playlist
 import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.model.formatDuration
+import io.github.greeeny101.musicplayer.model.formatWhen
 import io.github.greeeny101.musicplayer.playlists.FolderPlaylists
 import io.github.greeeny101.musicplayer.playlists.PlaylistRules
 import io.github.greeeny101.musicplayer.playlists.PlaylistSort
@@ -65,6 +67,7 @@ import io.github.greeeny101.musicplayer.ui.components.Tag
 import io.github.greeeny101.musicplayer.ui.components.Panel
 import io.github.greeeny101.musicplayer.ui.components.dragHandle
 import io.github.greeeny101.musicplayer.ui.components.rememberReorderState
+import io.github.greeeny101.musicplayer.ui.fixinfo.rememberNow
 import io.github.greeeny101.musicplayer.ui.library.RemoveForGoodItem
 
 /**
@@ -116,6 +119,7 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                vm.playlistsSentAt[playlist.id]?.let { SentNote(playlist, byId, it) }
             }
             // Ticked songs' buttons take the place of Play / Shuffle / Add, so the list doesn't move while ticking.
             if (selected.isNotEmpty()) {
@@ -225,6 +229,23 @@ private fun filterSongs(songs: List<Track>, query: String): List<Track> {
     val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
     if (words.isEmpty()) return songs
     return songs.filter { song -> words.all { w -> song.title.lowercase().contains(w) || song.artist.lowercase().contains(w) } }
+}
+
+/** "↑ Sent to the song list 22 Dec · 30 of 40 songs now in it": the companion adds its songs to the list (step 9d). */
+@Composable
+private fun SentNote(playlist: Playlist, library: Map<String, Track>, sentAt: Long) {
+    val (inList, all) = remember(playlist, library) { InboxPlaylist.inSongList(playlist, library) }
+    val colors = MaterialTheme.colorScheme
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(Icons.Filled.ArrowUpward, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp))
+        Text(
+            "Sent to the song list ${formatWhen(sentAt, rememberNow())} · $inList of ${if (all == 1) "1 song" else "$all songs"} now in it",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 /** "From YouTube, checked today", with Update when a change is waiting, or Check now (step 6d). */
