@@ -568,8 +568,8 @@ This replaces the companion plan's earlier sketch (`inbox/<date>-<name>.json`, o
 
 - **9a. Everything = the song list** (no companion needed): the new Everything, offline → tablet songs only with the note above Up Next, the Source menu's wording. Changes `QueueController`/`MixEngine`'s pool and `letYouTubeWait`; a saved session with Everything carries on as the new Everything.
 - **9b. Exact matching by song id:** reading `TXXX:MUSICPLAYER_SONG_ID`, matching on it first (database 12). **Built 2026-12-24, see "As built: 9b" below.** Tested with made-up MP3s; the companion's real copies carry the frame, and reach the bar tablet with the next `tablet_sync.py` run.
-- **9c. Song list from GitHub:** the key file, the daily check with ETag, the import and the note, the expiry warning, Check now and Forget key. **Built 2026-12-25, see "As built: 9c" below**; not tried with the real key yet.
-- **9d. The inbox:** sending playlists, and the "Sent to the song list" line. Needs the companion's phase 6. **Built 2026-12-26, see "As built: 9d" below**; not tried with the real key yet.
+- **9c. Song list from GitHub:** the key file, the daily check with ETag, the import and the note, the expiry warning, Check now and Forget key. **Built 2026-12-25, see "As built: 9c" below.**
+- **9d. The inbox:** sending playlists, and the "Sent to the song list" line. Needs the companion's phase 6. **Built 2026-12-26, see "As built: 9d" below.**
 
 ### As built: 9b (2026-12-24, tried on the virtual tablet)
 
@@ -594,7 +594,7 @@ This replaces the companion plan's earlier sketch (`inbox/<date>-<name>.json`, o
 - **Warnings show in Fix song info and Settings only**, as decided: 30 days before the key expires, once it's refused, or when GitHub hasn't got the list. No internet or a busy GitHub is tried again within the hour; anything else the next day.
 - **An automatic update doesn't touch Up Next** (compared before and after).
 - **When a later version of the app reads something new from the list** (as with genres and ids), raising `SongListUpdates.LIST_READER` makes every tablet fetch it again, so nobody has to import it by hand after an update.
-- **Not tried:** the real repository with a real key, and the bar tablet (an import took 2.5–3.6 s on the virtual tablet).
+- **Tried for real 2026-12-26:** the real key on the bar tablet, 0.8.6-beta. The first fetch and import took 14 s (2.5–3.6 s on the virtual tablet); 3,825 of its songs are in the list, about 115 more than by hand on 0.8.3, thanks to the ids.
 
 ### As built: 9d (2026-12-26, tried on the virtual tablet with a stand-in for GitHub)
 
@@ -607,7 +607,7 @@ This replaces the companion plan's earlier sketch (`inbox/<date>-<name>.json`, o
 - **When it goes wrong:** no internet or a busy GitHub is tried again within the hour, without fetching the list again. A key that may only read says so in Fix song info and Settings, and what to change on GitHub. One playlist GitHub won't take doesn't stop the others. A file that isn't as the tablet left it (an answer got lost) is looked up and replaced.
 - **Opened playlists** say "↑ Sent to the song list today 09:53 · 2 of 3 songs now in it", counted from the newest list. Songs the list knows only by its id count too.
 - **Fixed on the way (from 9c):** after a failed Check now, "the tablet tries again within the hour" was only true when the day's check was still due.
-- **Checked:** the 14 test playlists (4,458 songs) read with the companion's own inbox code: none skipped. **Not tried:** the real key and repository, the bar tablet, and the companion building a list from them.
+- **Checked:** the 14 test playlists (4,458 songs) read with the companion's own inbox code: none skipped. **Then for real, the same day:** the bar tablet's 4 playlists (about 640 songs) reached the private repository in 10 s, and a second Check now sent nothing. **Not seen yet:** the companion taking them in and building a list from them.
 
 ### Mockups (shown to the owner 2026-12-23)
 
