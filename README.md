@@ -18,6 +18,7 @@ Along the top of the app:
 - **YouTube**: search YouTube, paste links, and connect phones.
 - **⚙ Settings**: owner settings (needs the PIN).
 - **🔒**: some things need the owner's PIN (see "The owner PIN" below).
+- **Wi-Fi and battery** (far right): the tablet's own signs are hidden while the app is open, so they're shown here. The battery turns **red** at 20% or less when it isn't charging, and a small bolt shows while it is. The Wi-Fi sign turns **red** when the Wi-Fi is off, or on but with no internet. Songs on the tablet still play then, but YouTube doesn't.
 
 ---
 
@@ -230,6 +231,8 @@ Staff can do everything they need without it. The PIN is only asked for things t
 - Settings
 - the YouTube key
 - changing or deleting saved mixes
+- keeping a playlist out of Everything
+- the **All songs** EQ
 - making a new phone code
 
 Once entered, it stays unlocked for 5 minutes. Tap **🔒 › Lock now** to lock it straight away.

@@ -128,7 +128,7 @@ fun SettingsScreen(vm: AppViewModel) {
             }
             SettingsPanel("Owner PIN", Icons.Filled.Lock) {
                 Text(
-                    "Needed to delete songs, open Settings, delete playlists, and send or receive songs. Unlocking lasts 5 minutes.",
+                    "Needed to open Settings, delete songs or playlists, keep a playlist out of Everything, and change the EQ for all songs. Unlocking lasts 5 minutes.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 if (vm.pinIsDefault) {
@@ -160,10 +160,6 @@ fun SettingsScreen(vm: AppViewModel) {
                 val context = LocalContext.current
                 val version = remember { appVersion(context) }
                 Text("MusicPlayer ${version.orEmpty()}".trim(), style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Everything works except sending songs and playlists to other tablets, which is still pretend.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
                 Hint(
                     "UK number ones come from Wikipedia's \"List of UK singles chart number ones\" pages (CC BY-SA 4.0), " +
                         "checked for new ones about once a week. US number ones, for dates before the UK chart, come from " +

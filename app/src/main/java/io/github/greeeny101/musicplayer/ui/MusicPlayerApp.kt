@@ -35,7 +35,7 @@ import io.github.greeeny101.musicplayer.ui.components.LocalVideoSlot
 import io.github.greeeny101.musicplayer.ui.components.VideoOverlay
 import io.github.greeeny101.musicplayer.ui.components.VideoSlot
 import androidx.lifecycle.viewmodel.compose.viewModel
-import io.github.greeeny101.musicplayer.ui.components.Tag
+import io.github.greeeny101.musicplayer.ui.components.TabletStatus
 import io.github.greeeny101.musicplayer.ui.fixinfo.FixInfoScreen
 import io.github.greeeny101.musicplayer.ui.library.LibraryScreen
 import io.github.greeeny101.musicplayer.ui.library.RemovedAskDialog
@@ -174,9 +174,7 @@ private fun TopBar(vm: AppViewModel) {
             Icon(Icons.Filled.MusicNote, contentDescription = null, tint = colors.primary, modifier = Modifier.size(30.dp))
             Spacer(Modifier.width(6.dp))
             Text("MusicPlayer", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(8.dp))
-            Tag("TEST VERSION", colors.secondaryContainer, colors.onSecondaryContainer)
-            Spacer(Modifier.width(20.dp))
+            Spacer(Modifier.width(28.dp))
             NavTab("Now Playing", Icons.Filled.PlayCircle, vm.screen == Screen.NOW_PLAYING) { vm.open(Screen.NOW_PLAYING) }
             NavTab("Library", Icons.Filled.LibraryMusic, vm.screen in LIBRARY_SCREENS) {
                 vm.open(Screen.LIBRARY)
@@ -198,6 +196,7 @@ private fun TopBar(vm: AppViewModel) {
                     tint = if (vm.screen == Screen.SETTINGS) colors.primary else colors.onSurfaceVariant,
                 )
             }
+            TabletStatus(Modifier.padding(start = 8.dp))
         }
     }
 }
