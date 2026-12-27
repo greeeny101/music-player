@@ -181,4 +181,22 @@ class SongListTest {
             assertEquals("both", SongList.find(index, null, "Queen & David Bowie", "Under Pressure")!!.listId)
         }
     }
+
+    // ---------------------------------------------------------------- files on a tablet
+
+    @Test
+    fun `files on a tablet get the details of their song, in the list or not`() {
+        val rows = listOf(
+            SongList.Row("a-ha", "Take on Me", 1985, null, videoId = "djV11Xbc914", genre = "Pop", id = "djV11Xbc914", tabletFiles = listOf("aa", "bb")),
+            SongList.Row("Cher", "Believe", 1998, null, id = "tablet:1"),
+        )
+        val apart = listOf(SongList.Row("Sailor", "Girls Girls Girls", 1976, null, genre = "Pop", tabletFiles = listOf("cc")), SongList.Row(null, null, 1970, null, tabletFiles = listOf("dd")))
+        val entries = SongList.entries(rows, 2026)
+        val songs = SongList.tabletSongs(SongList.Contents(rows, 1, apart), entries, 2026)
+        assertEquals(listOf("aa", "bb", "cc"), songs.map { it.fileId })
+        assertEquals(listOf("djV11Xbc914", "djV11Xbc914", null), songs.map { it.listId })
+        assertEquals(listOf(1985, 1985, 1976), songs.map { it.year })
+        // The other's song never becomes a song of the list.
+        assertEquals(2, SongList.playlistEntries(rows, 2026).size)
+    }
 }

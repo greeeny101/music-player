@@ -187,4 +187,41 @@ class InboxPlaylistTest {
         )
         assertEquals(2 to 3, InboxPlaylist.inSongList(playlist, library))
     }
+
+    // ---------------------------------------------------------------- files added by hand
+
+    @Test
+    fun `a file added by hand goes as it says itself, even with no artist`() {
+        val file = InboxPlaylist.HandAdded("aa", "07 - Sailor - Girls.mp3", folder = "Old tablet/70s", isrc = "GBBBN7500012", title = "track 07")
+        // The tablet shows the companion's names by now.
+        val shown = tablet("7", "Sailor", "Girls Girls Girls")
+        val song = InboxPlaylist.songs(listOf(Entry("7")), mapOf("7" to shown), emptyMap(), mapOf("7" to file)).single()
+        assertEquals(Song(null, "track 07", durationSec = 225, file = file), song)
+        val json = playlist(songs = listOf(song)).toJson(Instant.EPOCH)
+        assertTrue(json, "\"file\": {\"id\": \"aa\", \"name\": \"07 - Sailor - Girls.mp3\", \"folder\": \"Old tablet/70s\", \"isrc\": \"GBBBN7500012\"}" in json)
+    }
+
+    @Test
+    fun `two files with the same names both go, and an id makes a playlist go again`() {
+        val files = mapOf("7" to InboxPlaylist.HandAdded("aa", "1.mp3", title = "Track 1"), "8" to InboxPlaylist.HandAdded("bb", "1.mp3", title = "Track 1"))
+        val tracks = listOf(tablet("7", UNKNOWN_ARTIST, "Track 1"), tablet("8", UNKNOWN_ARTIST, "Track 1")).associateBy { it.id }
+        val sent = InboxPlaylist.songs(listOf(Entry("7"), Entry("8")), tracks, emptyMap(), files)
+        assertEquals(listOf("aa", "bb"), sent.map { it.file?.id })
+        assertNotEquals(playlist(songs = sent).signature, playlist(songs = sent.map { it.copy(file = null) }).signature)
+    }
+
+    @Test
+    fun `a playlist with no such files is the same as before, so it isn't sent again`() {
+        val names = listOf("Friday night", "file", null, false, null, null, "a-ha", "Take on Me", null, null, null)
+        val before = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(names.joinToString("\u0001") { it?.toString().orEmpty() }.toByteArray()).joinToString("") { "%02x".format(it) }
+        assertEquals(before, playlist().signature)
+    }
+
+    @Test
+    fun `every song added by hand goes in one file of its own`() {
+        val library = InboxPlaylist("Songs added by hand", Kind.LIBRARY, null, keptOut = false, joinFrom = null, joinTo = null, songs = emptyList())
+        assertEquals("inbox/Bar tablet/library.json", InboxPlaylist.Saved(InboxPlaylist.LIBRARY_ID, 0, library).path("Bar tablet"))
+        assertTrue("\"kind\": \"library\"" in library.toJson(Instant.EPOCH))
+    }
 }

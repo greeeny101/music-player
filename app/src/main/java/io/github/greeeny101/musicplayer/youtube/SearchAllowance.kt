@@ -100,7 +100,29 @@ object YouTubeText {
         BAD_KEY("The YouTube key isn't right. Check it in Settings"),
         NOT_ENABLED("The YouTube key works, but \"YouTube Data API v3\" isn't switched on for it yet (see How to get a key)"),
         RESTRICTED("The YouTube key is restricted to something else. Set its restriction to \"YouTube Data API v3\" only"),
-        OTHER("YouTube refused the search"),
+        OTHER("YouTube refused the search");
+
+        /** The same, for the signed-in Google account (step 6e). */
+        val accountText: String
+            get() = when (this) {
+                USED_UP -> "YouTube's allowance for today is used up. Try again tomorrow"
+                NOT_ENABLED, RESTRICTED -> "\"YouTube Data API v3\" isn't switched on in the Google project the sign-in belongs to"
+                else -> "YouTube refused the signed-in Google account. Try again later"
+            }
+    }
+
+    /** Google's refusal of a request about playlists. [account]: it was made with the signed-in account, not the key. */
+    fun refusal(code: Int, body: String, account: Boolean): YouTubeApi.Reply<Nothing> {
+        val b = body.lowercase()
+        return when {
+            // A Google account that has never used YouTube.
+            "youtubesignuprequired" in b || "channelnotfound" in b -> YouTubeApi.Reply.NotFound
+            account && (code == 401 || "insufficientpermissions" in b || "scope_insufficient" in b) -> YouTubeApi.Reply.SignIn
+            code == 404 -> YouTubeApi.Reply.NotFound
+            // A Private playlist, read with the key or by someone else's account.
+            code == 403 && ("playlistitemsnotaccessible" in b || "\"forbidden\"" in b) -> YouTubeApi.Reply.NotFound
+            else -> YouTubeApi.Reply.Refused(keyProblem(code, body), account)
+        }
     }
 
     fun keyProblem(code: Int, body: String): KeyProblem {

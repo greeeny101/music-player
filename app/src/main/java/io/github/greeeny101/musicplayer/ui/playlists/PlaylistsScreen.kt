@@ -6,10 +6,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -31,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import android.content.ClipboardManager
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,6 +54,8 @@ import io.github.greeeny101.musicplayer.ui.components.Tag
 import io.github.greeeny101.musicplayer.ui.components.TextInputDialog
 import io.github.greeeny101.musicplayer.ui.youtube.PhoneLinkDialog
 import io.github.greeeny101.musicplayer.upload.Uploads
+import io.github.greeeny101.musicplayer.youtube.YouTubeApi
+import io.github.greeeny101.musicplayer.youtube.YouTubePlaylistImport
 
 @Composable
 fun PlaylistsScreen(vm: AppViewModel) {
@@ -114,6 +121,7 @@ fun PlaylistsScreen(vm: AppViewModel) {
                             locked = locked,
                             updating = playlist.id in vm.updatingFromYouTube,
                             upload = vm.upload?.takeIf { it.playlistId == playlist.id },
+                            signInNeeded = playlist.youTubeListId?.let(vm.googleAccount::cannotRead) != null,
                             onUpdate = { vm.updateFromYouTube(playlist.id) },
                             onPlay = { vm.playPlaylist(playlist.id, shuffle = false) },
                             onShuffle = { vm.playPlaylist(playlist.id, shuffle = true) },
@@ -175,6 +183,8 @@ private fun PlaylistRow(
     updating: Boolean,
     /** Its songs are arriving from a phone now. */
     upload: Uploads.Status?,
+    /** A Private YouTube playlist that can't be checked until the owner signs in. */
+    signInNeeded: Boolean,
     onUpdate: () -> Unit,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
@@ -217,7 +227,7 @@ private fun PlaylistRow(
                 KeptOutTag(playlist)
             }
             Text(
-                playlistSubtitle(playlist, upload),
+                playlistSubtitle(playlist, upload, signInNeeded),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
                 maxLines = 1,
@@ -225,7 +235,7 @@ private fun PlaylistRow(
             )
             if (upload != null) UploadBar(upload, Modifier.padding(top = 4.dp).width(300.dp))
         }
-        if (playlist.youTubeChanged) YouTubeUpdateButton(playlist, updating, onUpdate)
+        if (playlist.youTubeChanged && !signInNeeded) YouTubeUpdateButton(playlist, updating, onUpdate)
         FilledTonalButton(onClick = onPlay) { LockedLabel(Icons.Filled.PlayArrow, "Play", locked = false) }
         OutlinedButton(onClick = onShuffle) { LockedLabel(Icons.Filled.Shuffle, "Shuffle", locked = false) }
         var open by remember { mutableStateOf(false) }
@@ -271,7 +281,7 @@ internal fun UploadBar(upload: Uploads.Status, modifier: Modifier = Modifier, tr
  * "24 songs · 3 not found yet · from a folder". Songs still to come from a phone are counted too: "300 songs ·
  * 23 still arriving from a phone" while [upload] is sending them.
  */
-internal fun playlistSubtitle(playlist: Playlist, upload: Uploads.Status? = null): String {
+internal fun playlistSubtitle(playlist: Playlist, upload: Uploads.Status? = null, signInNeeded: Boolean = false): String {
     val total = playlist.trackIds.size + playlist.arriving
     val parts = mutableListOf(if (total == 1) "1 song" else "$total songs")
     if (upload != null) {
@@ -284,7 +294,13 @@ internal fun playlistSubtitle(playlist: Playlist, upload: Uploads.Status? = null
     if (playlist.toFindCount > 0) parts += "${playlist.toFindCount} not found yet"
     if (playlist.notOnYouTube.isNotEmpty()) parts += "${playlist.notOnYouTube.size} not on YouTube"
     if (playlist.isFolder) parts += "from a folder"
-    if (playlist.fromYouTube) parts += if (playlist.youTubeGone) "no longer on YouTube" else "a YouTube playlist"
+    if (playlist.fromYouTube) {
+        parts += when {
+            signInNeeded -> "Private on YouTube: sign in"
+            playlist.youTubeGone -> "no longer on YouTube"
+            else -> "a YouTube playlist"
+        }
+    }
     // Kept out of Everything shows as its own tag beside the name (decided 2026-12-23), not here.
     return parts.joinToString(" · ")
 }
@@ -345,19 +361,28 @@ internal fun YouTubeUpdateButton(playlist: Playlist, updating: Boolean, onUpdate
     }
 }
 
+/**
+ * Import YouTube link: a pasted link, or (with the owner signed in, step 6e) one of their own playlists. Tapping one only
+ * chooses it, like the link in the box: Import does the importing.
+ */
 @Composable
 private fun YouTubeImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val account = vm.googleAccount
     var link by remember { mutableStateOf("") }
     var invalid by remember { mutableStateOf(false) }
+    var chosen by remember { mutableStateOf<String?>(null) }
+    fun type(text: String) {
+        link = text
+        invalid = false
+        chosen = null
+    }
+    LaunchedEffect(account.channelId) { vm.loadOwnPlaylists() }
     PanelDialog(title = "Import a YouTube playlist", icon = Icons.Filled.Link, onDismiss = onDismiss, width = 720.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(
                 value = link,
-                onValueChange = {
-                    link = it
-                    invalid = false
-                },
+                onValueChange = ::type,
                 label = { Text("Playlist link") },
                 placeholder = { Text("https://youtube.com/playlist?list=…", maxLines = 1) },
                 singleLine = true,
@@ -367,10 +392,7 @@ private fun YouTubeImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
             OutlinedButton(
                 onClick = {
                     val clipboard = context.getSystemService(ClipboardManager::class.java)
-                    clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.let {
-                        link = it.trim()
-                        invalid = false
-                    }
+                    clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.let { type(it.trim()) }
                 },
                 modifier = Modifier.height(56.dp),
             ) {
@@ -379,11 +401,18 @@ private fun YouTubeImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                 Text("Paste", maxLines = 1)
             }
         }
+        // Not with a link in the box: the dialog stays short, so the keyboard doesn't cover its buttons.
+        if (account.signedIn && link.isBlank()) {
+            OwnPlaylists(vm, account.name.orEmpty(), chosen, onChoose = {
+                type("")
+                chosen = it
+            })
+        }
         Text(
-            if (invalid) {
-                "That isn't a YouTube playlist link. On YouTube, open the playlist and use Share › Copy link."
-            } else {
-                "Public and Unlisted playlists. Songs already on this tablet play from the tablet; the rest from YouTube. " +
+            when {
+                invalid -> "That isn't a YouTube playlist link. On YouTube, open the playlist and use Share › Copy link."
+                account.signedIn -> "Songs already on this tablet play from the tablet; the rest from YouTube. It's checked on YouTube once a day for changes."
+                else -> "Public and Unlisted playlists. Songs already on this tablet play from the tablet; the rest from YouTube. " +
                     "The tablet checks the playlist on YouTube once a day and offers any changes."
             },
             style = MaterialTheme.typography.bodyMedium,
@@ -393,8 +422,83 @@ private fun YouTubeImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
             Spacer(Modifier.weight(1f))
             TextButton(onClick = onDismiss) { Text("Cancel") }
             Spacer(Modifier.width(8.dp))
-            Button(onClick = { if (vm.importYouTubePlaylist(link)) onDismiss() else invalid = true }, enabled = link.isNotBlank()) {
+            Button(
+                onClick = {
+                    val own = chosen
+                    if (own != null) {
+                        vm.importOwnPlaylist(own)
+                        onDismiss()
+                    } else if (vm.importYouTubePlaylist(link)) {
+                        onDismiss()
+                    } else {
+                        invalid = true
+                    }
+                },
+                enabled = chosen != null || link.isNotBlank(),
+            ) {
                 Text("Import")
+            }
+        }
+    }
+}
+
+/** The signed-in account's own playlists: Private, Public and Unlisted, then Liked videos. */
+@Composable
+private fun OwnPlaylists(vm: AppViewModel, name: String, chosen: String?, onChoose: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val onTablet = vm.playlists.mapNotNullTo(HashSet()) { it.youTubeListId }
+    Text("Or one of $name's playlists", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    when (val own = vm.ownPlaylists) {
+        null -> Row(Modifier.height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.width(12.dp))
+            Text("Asking YouTube…", style = MaterialTheme.typography.bodyLarge)
+        }
+        is YouTubePlaylistImport.Own.Failed -> Text(own.message, style = MaterialTheme.typography.bodyLarge, color = colors.error)
+        is YouTubePlaylistImport.Own.Found -> if (own.lists.isEmpty()) {
+            Text("This account has no playlists on YouTube.", style = MaterialTheme.typography.bodyLarge)
+        } else {
+            // About 4½ rows, so it shows there are more below.
+            LazyColumn(Modifier.heightIn(max = 236.dp)) {
+                items(own.lists, key = { it.listId }) { list ->
+                    val selected = list.listId == chosen
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) colors.secondaryContainer else Color.Transparent,
+                        contentColor = if (selected) colors.onSecondaryContainer else colors.onSurface,
+                    ) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
+                                .selectable(selected = selected, role = Role.RadioButton, onClick = { onChoose(list.listId) })
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            val (icon, spoken) = when (list.kind) {
+                                YouTubeApi.OwnPlaylist.Kind.PRIVATE -> Icons.Filled.Lock to "Private"
+                                YouTubeApi.OwnPlaylist.Kind.SHARED -> Icons.Filled.Public to "Public or Unlisted"
+                                YouTubeApi.OwnPlaylist.Kind.LIKED -> Icons.Filled.FavoriteBorder to "Liked videos"
+                            }
+                            Icon(icon, contentDescription = spoken, modifier = Modifier.size(20.dp))
+                            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(
+                                    list.title,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    // A long name gives way, so the tag still shows.
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (list.listId in onTablet) Tag("ON THIS TABLET", colors.surfaceContainerHighest, colors.onSurfaceVariant)
+                            }
+                            list.videos?.let {
+                                Text(if (it == 1) "1 video" else "%,d videos".format(it), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                            }
+                        }
+                    }
+                }
             }
         }
     }

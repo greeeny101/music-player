@@ -248,36 +248,75 @@ object FileTags {
         null
     }
 
+    /** Codes that say which recording a file is, whatever its names say; only sent to the companion, which checks them. */
+    data class Codes(val isrc: String? = null, val deezerId: String? = null, val mbRecordingId: String? = null)
+
+    /** The [Codes] in an MP3's, FLAC's, Ogg's or Opus file's tags. Never throws on bad files. */
+    fun codes(input: InputStream): Codes = try {
+        val found = HashMap<String, String>()
+        val stream = PushbackInputStream(input, 3)
+        val head = readExactly(stream, 3)
+        if (head != null) {
+            stream.unread(head)
+            if (String(head, Charsets.ISO_8859_1) == "ID3") {
+                id3Texts(stream) { name, value ->
+                    found.putIfAbsent(name.uppercase(), value)
+                    false
+                }
+            } else {
+                tags(stream)?.forEach { (name, values) -> found[name] = values.first() }
+            }
+        }
+        fun text(vararg names: String) = names.firstNotNullOfOrNull { found[it]?.trim()?.ifEmpty { null } }?.take(100)
+        Codes(text("TSRC", "ISRC"), text("DEEZER_TRACK_ID"), text("MUSICBRAINZ_RECORDING_ID"))
+    } catch (_: Exception) {
+        Codes()
+    }
+
     private fun id3UserText(input: InputStream, name: String): String? {
-        val head = readExactly(input, 10) ?: return null
+        var found: String? = null
+        id3Texts(input) { description, value ->
+            if (description == name) found = value
+            found != null
+        }
+        return found
+    }
+
+    /** Gives [each] short "TXXX" text by its description, and the recording code by its frame's name, until it says true. */
+    private fun id3Texts(input: InputStream, each: (name: String, value: String) -> Boolean) {
+        val head = readExactly(input, 10) ?: return
         val version = head[3].toInt()
-        if (String(head, 0, 3, Charsets.ISO_8859_1) != "ID3" || version !in 3..4) return null
+        if (String(head, 0, 3, Charsets.ISO_8859_1) != "ID3" || version !in 3..4) return
         var left = synchsafe(head, 6)
         if (head[5].toInt() and 0x40 != 0) { // an extended header; 2.4 counts its own 4 size bytes, 2.3 doesn't
-            val size = readExactly(input, 4) ?: return null
+            val size = readExactly(input, 4) ?: return
             val more = if (version == 4) synchsafe(size, 0) - 4 else bigEndian(size, 0)
-            if (more < 0 || !skipExactly(input, more.toLong())) return null
+            if (more < 0 || !skipExactly(input, more.toLong())) return
             left -= 4 + more
         }
         while (left > 10) {
-            val frame = readExactly(input, 10) ?: return null
-            if (frame[0].toInt() == 0) return null // padding: no more frames
+            val frame = readExactly(input, 10) ?: return
+            if (frame[0].toInt() == 0) return // padding: no more frames
             val size = if (version == 4) synchsafe(frame, 4) else bigEndian(frame, 4)
             left -= 10
-            if (size < 0 || size > left) return null
+            if (size < 0 || size > left) return
             left -= size
-            if (size in 1..MAX_TAG && String(frame, 0, 4, Charsets.ISO_8859_1) == "TXXX") {
-                val (description, value) = userText(readExactly(input, size) ?: return null) ?: continue
-                if (description == name) return value
+            val frameName = String(frame, 0, 4, Charsets.ISO_8859_1)
+            if (size in 1..MAX_TAG && (frameName == "TXXX" || frameName == "TSRC")) {
+                val data = readExactly(input, size) ?: return
+                // A plain text frame is an encoding and the text; a TXXX has a description before it.
+                val (name, value) = if (frameName == "TXXX") userText(data) ?: continue else frameName to (texts(data)?.first() ?: continue)
+                if (each(name, value)) return
             } else if (!skipExactly(input, size.toLong())) {
-                return null
+                return
             }
         }
-        return null
     }
 
     /** A TXXX frame's data: one byte for the encoding, then the description and the value with a zero between them. */
-    private fun userText(data: ByteArray): Pair<String, String>? {
+    private fun userText(data: ByteArray): Pair<String, String>? = texts(data)?.takeIf { it.size >= 2 }?.let { it[0] to it[1] }
+
+    private fun texts(data: ByteArray): List<String>? {
         val charset = when (data[0].toInt()) {
             0 -> Charsets.ISO_8859_1
             1 -> Charsets.UTF_16
@@ -286,8 +325,7 @@ object FileTags {
             else -> return null
         }
         // In UTF-16 the value starts with a byte order mark of its own.
-        val parts = String(data, 1, data.size - 1, charset).split('\u0000').map { it.removePrefix("\uFEFF") }
-        return if (parts.size >= 2) parts[0] to parts[1] else null
+        return String(data, 1, data.size - 1, charset).split('\u0000').map { it.removePrefix("\uFEFF") }
     }
 
     /** ID3's sizes: 4 bytes of 7 bits each. */

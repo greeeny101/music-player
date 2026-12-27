@@ -21,4 +21,11 @@ class PlaylistSubtitleTest {
     fun `the last songs join a moment after they arrive`() {
         assertEquals("300 songs · the last ones are arriving from a phone", playlistSubtitle(playlist, Uploads.Status("1", sent = 42, of = 42)))
     }
+
+    @Test
+    fun `a Private YouTube playlist nobody can check says so`() {
+        val list = Playlist(id = "1", name = "Owner's 90s", trackIds = listOf("1", "2"), youTubeListId = "PLabc")
+        assertEquals("2 songs · a YouTube playlist", playlistSubtitle(list))
+        assertEquals("2 songs · Private on YouTube: sign in", playlistSubtitle(list, signInNeeded = true))
+    }
 }

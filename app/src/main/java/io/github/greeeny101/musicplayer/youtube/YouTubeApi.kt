@@ -18,6 +18,7 @@ import java.net.URLEncoder
  * - Search uses the YouTube Data API with the owner's key: search.list (one of the day's 100 searches) for
  *   videos that allow other apps, then videos.list (1 of a separate 10,000 units) for their lengths. The
  *   key is only ever put in the address of these requests: never logged or shown.
+ * - Playlists are read with the key, or with the signed-in Google account, which can read its own Private ones too.
  */
 class YouTubeApi(private val http: Http) {
 
@@ -93,99 +94,158 @@ class YouTubeApi(private val http: Http) {
         }
     }
 
-    sealed interface PlaylistRead {
-        /** [title] is empty when only the videos were asked for. [items] includes videos that can't play here. */
-        data class Found(val title: String, val items: List<YouTubePlaylists.Item>) : PlaylistRead
+    /**
+     * Who asks for a playlist: the owner's key (in the address) or the signed-in Google account (step 6e, in a header).
+     * Never both, because Google refuses a key and an account from different projects. Not data classes, so printing one
+     * can't show what's in it.
+     */
+    sealed interface Access {
+        class Key(internal val key: String) : Access
+        class Account(internal val token: String) : Access
+    }
 
-        /** Deleted, Private, or a mistyped link. */
-        data object NotFound : PlaylistRead
-        data class Refused(val problem: YouTubeText.KeyProblem) : PlaylistRead
-        data object Offline : PlaylistRead
+    /** What YouTube answered about playlists. */
+    sealed interface Reply<out T> {
+        data class Ok<T>(val value: T) : Reply<T>
+
+        /** Deleted, a mistyped link, or Private and not the one asking's. */
+        data object NotFound : Reply<Nothing>
+
+        /** Google doesn't take the account's token: a new one is needed, or the owner has to sign in again. */
+        data object SignIn : Reply<Nothing>
+
+        /** [account]: refused the signed-in account, not the key. */
+        data class Refused(val problem: YouTubeText.KeyProblem, val account: Boolean = false) : Reply<Nothing>
+        data object Offline : Reply<Nothing>
+    }
+
+    /** [title] is empty when only the videos were asked for. [items] includes videos that can't play here. */
+    data class Playlist(val title: String, val items: List<YouTubePlaylists.Item>, val isPrivate: Boolean = false)
+
+    /** The signed-in account on YouTube. */
+    data class Channel(val id: String, val name: String)
+
+    /** One of the signed-in account's own playlists. [videos] is null when YouTube didn't say. */
+    data class OwnPlaylist(val listId: String, val title: String, val videos: Int?, val kind: Kind) {
+        enum class Kind { PRIVATE, SHARED, LIKED }
     }
 
     /**
-     * Every video of YouTube playlist [listId] (step 6d), from the key's 10,000 units a day, not the 100 searches:
-     * 1 unit per 50 videos. With [details] (importing, updating) also its title (1 unit), and each video's length
-     * and whether it can play here (1 unit per 50): not in another app, or blocked in [country], it's left out.
+     * Every video of YouTube playlist [listId] (step 6d), from the 10,000 units a day, not the 100 searches: 1 unit per
+     * 50 videos. With [details] (importing, updating) also its title (1 unit), and each video's length and whether it
+     * can play here (1 unit per 50): not in another app, or blocked in [country], it's left out.
      */
-    suspend fun playlist(listId: String, key: String, details: Boolean, country: String?): PlaylistRead = withContext(Dispatchers.IO) {
-        try {
-            var title = ""
-            if (details) {
-                val info = JSONObject(http.getText("$API/playlists?part=snippet&id=${enc(listId)}&key=${enc(key)}"))
-                val first = info.optJSONArray("items")?.optJSONObject(0) ?: return@withContext PlaylistRead.NotFound
-                title = YouTubeText.unescape(first.optJSONObject("snippet")?.optString("title").orEmpty())
-            }
-            val items = mutableListOf<YouTubePlaylists.Item>()
-            var page: String? = null
-            var pages = 0
-            do {
-                val json = JSONObject(
-                    http.getText(
-                        "$API/playlistItems?part=${if (details) "snippet,contentDetails" else "contentDetails"}&maxResults=50" +
-                            "&playlistId=${enc(listId)}&key=${enc(key)}" + (page?.let { "&pageToken=${enc(it)}" } ?: ""),
-                    ),
-                )
-                val list = json.optJSONArray("items")
-                for (i in 0 until (list?.length() ?: 0)) {
-                    val item = list!!.getJSONObject(i)
-                    val id = item.optJSONObject("contentDetails")?.optString("videoId").orEmpty()
-                    if (id.length != 11) continue
-                    val snippet = item.optJSONObject("snippet")
-                    items += YouTubePlaylists.Item(
-                        videoId = id,
-                        title = YouTubeText.unescape(snippet?.optString("title").orEmpty()),
-                        channel = YouTubeText.unescape(snippet?.optString("videoOwnerChannelTitle").orEmpty()),
-                    )
-                }
-                page = json.optString("nextPageToken").ifEmpty { null }
-                pages++
-            } while (page != null && pages < MAX_PLAYLIST_PAGES)
-            if (!details) return@withContext PlaylistRead.Found("", items)
-            // Lengths, and whether each video can still play here (deleted and private videos aren't returned).
-            val info = HashMap<String, YouTubePlaylists.Item>()
-            for (batch in items.map { it.videoId }.distinct().chunked(50)) {
-                val json = JSONObject(http.getText("$API/videos?part=contentDetails,status&id=${batch.joinToString(",")}&key=${enc(key)}"))
-                val list = json.optJSONArray("items")
-                for (i in 0 until (list?.length() ?: 0)) {
-                    val v = list!!.getJSONObject(i)
-                    val content = v.optJSONObject("contentDetails")
-                    val status = v.optJSONObject("status")
-                    val region = content?.optJSONObject("regionRestriction")
-                    val blocked = country != null && region != null && (
-                        region.optJSONArray("blocked")?.let { a -> (0 until a.length()).any { a.optString(it).equals(country, true) } } == true ||
-                            region.optJSONArray("allowed")?.let { a -> (0 until a.length()).none { a.optString(it).equals(country, true) } } == true
-                        )
-                    val state = when {
-                        status?.optString("privacyStatus") == "private" -> YouTubePlaylists.Status.PRIVATE_OR_DELETED
-                        status?.optBoolean("embeddable", true) == false -> YouTubePlaylists.Status.NOT_EMBEDDABLE
-                        blocked -> YouTubePlaylists.Status.BLOCKED_HERE
-                        else -> YouTubePlaylists.Status.OK
-                    }
-                    val id = v.optString("id")
-                    info[id] = YouTubePlaylists.Item(id, "", "", YouTubeText.isoSeconds(content?.optString("duration")), state)
-                }
-            }
-            PlaylistRead.Found(
-                title,
-                items.map { item ->
-                    val more = info[item.videoId]
-                    if (more == null) item.copy(status = YouTubePlaylists.Status.PRIVATE_OR_DELETED) else item.copy(seconds = more.seconds, status = more.status)
-                },
-            )
-        } catch (e: Http.HttpError) {
-            val body = e.body.lowercase()
-            when {
-                e.code == 404 -> PlaylistRead.NotFound
-                // A Private playlist read with a key.
-                e.code == 403 && ("playlistitemsnotaccessible" in body || "\"forbidden\"" in body) -> PlaylistRead.NotFound
-                else -> PlaylistRead.Refused(YouTubeText.keyProblem(e.code, e.body))
-            }
-        } catch (_: IOException) {
-            PlaylistRead.Offline
-        } catch (_: org.json.JSONException) {
-            PlaylistRead.Refused(YouTubeText.KeyProblem.OTHER)
+    suspend fun playlist(listId: String, access: Access, details: Boolean, country: String?): Reply<Playlist> = ask(access) {
+        var title = ""
+        var private = false
+        if (details) {
+            val first = get("playlists?part=snippet,status&id=${enc(listId)}", access).optJSONArray("items")?.optJSONObject(0)
+            // YouTube doesn't always describe Liked videos, but lists them all the same.
+            if (first == null && listId !in YouTubeLinks.LIKED) return@ask Reply.NotFound
+            title = YouTubeText.unescape(first?.optJSONObject("snippet")?.optString("title").orEmpty())
+            private = listId in YouTubeLinks.LIKED || first?.optJSONObject("status")?.optString("privacyStatus") == "private"
+            if (listId in YouTubeLinks.LIKED) title = LIKED_VIDEOS
         }
+        val items = mutableListOf<YouTubePlaylists.Item>()
+        pages("playlistItems?part=${if (details) "snippet,contentDetails" else "contentDetails"}&playlistId=${enc(listId)}", access) { item ->
+            val id = item.optJSONObject("contentDetails")?.optString("videoId").orEmpty()
+            if (id.length != 11) return@pages
+            val snippet = item.optJSONObject("snippet")
+            items += YouTubePlaylists.Item(
+                videoId = id,
+                title = YouTubeText.unescape(snippet?.optString("title").orEmpty()),
+                channel = YouTubeText.unescape(snippet?.optString("videoOwnerChannelTitle").orEmpty()),
+            )
+        }
+        if (!details) return@ask Reply.Ok(Playlist("", items))
+        // Lengths, and whether each video can still play here (deleted and private videos aren't returned).
+        val info = HashMap<String, YouTubePlaylists.Item>()
+        for (batch in items.map { it.videoId }.distinct().chunked(50)) {
+            val list = get("videos?part=contentDetails,status&id=${batch.joinToString(",")}", access).optJSONArray("items")
+            for (i in 0 until (list?.length() ?: 0)) {
+                val v = list!!.getJSONObject(i)
+                val content = v.optJSONObject("contentDetails")
+                val status = v.optJSONObject("status")
+                val region = content?.optJSONObject("regionRestriction")
+                val blocked = country != null && region != null && (
+                    region.optJSONArray("blocked")?.let { a -> (0 until a.length()).any { a.optString(it).equals(country, true) } } == true ||
+                        region.optJSONArray("allowed")?.let { a -> (0 until a.length()).none { a.optString(it).equals(country, true) } } == true
+                    )
+                val state = when {
+                    status?.optString("privacyStatus") == "private" -> YouTubePlaylists.Status.PRIVATE_OR_DELETED
+                    status?.optBoolean("embeddable", true) == false -> YouTubePlaylists.Status.NOT_EMBEDDABLE
+                    blocked -> YouTubePlaylists.Status.BLOCKED_HERE
+                    else -> YouTubePlaylists.Status.OK
+                }
+                val id = v.optString("id")
+                info[id] = YouTubePlaylists.Item(id, "", "", YouTubeText.isoSeconds(content?.optString("duration")), state)
+            }
+        }
+        val checked = items.map { item ->
+            val more = info[item.videoId]
+            if (more == null) item.copy(status = YouTubePlaylists.Status.PRIVATE_OR_DELETED) else item.copy(seconds = more.seconds, status = more.status)
+        }
+        Reply.Ok(Playlist(title, checked, private))
+    }
+
+    /** Who signed in, on YouTube (1 unit); [Reply.NotFound] for a Google account that has never used it. */
+    suspend fun channel(access: Access): Reply<Channel> = ask(access) {
+        val first = get("channels?part=snippet&mine=true", access).optJSONArray("items")?.optJSONObject(0) ?: return@ask Reply.NotFound
+        val name = YouTubeText.unescape(first.optJSONObject("snippet")?.optString("title").orEmpty())
+        Reply.Ok(Channel(first.getString("id"), name.ifBlank { "YouTube user" }))
+    }
+
+    /** The signed-in account's own playlists, in YouTube's order, then its Liked videos (1 unit per 50, and 1). */
+    suspend fun ownPlaylists(access: Access): Reply<List<OwnPlaylist>> = ask(access) {
+        val lists = mutableListOf<OwnPlaylist>()
+        pages("playlists?part=snippet,contentDetails,status&mine=true", access) { item ->
+            lists += OwnPlaylist(
+                listId = item.getString("id"),
+                title = YouTubeText.unescape(item.optJSONObject("snippet")?.optString("title").orEmpty()).ifBlank { "Playlist with no name" },
+                videos = item.optJSONObject("contentDetails")?.optInt("itemCount", -1)?.takeIf { it >= 0 },
+                kind = if (item.optJSONObject("status")?.optString("privacyStatus") == "private") OwnPlaylist.Kind.PRIVATE else OwnPlaylist.Kind.SHARED,
+            )
+        }
+        val liked = try {
+            get("playlistItems?part=id&playlistId=LL&maxResults=1", access).optJSONObject("pageInfo")?.optInt("totalResults") ?: 0
+        } catch (_: Http.HttpError) {
+            0
+        }
+        if (liked > 0) lists += OwnPlaylist("LL", LIKED_VIDEOS, liked, OwnPlaylist.Kind.LIKED)
+        Reply.Ok(lists)
+    }
+
+    /** Runs [work] and turns Google's refusals into a [Reply]. */
+    private suspend fun <T> ask(access: Access, work: () -> Reply<T>): Reply<T> = withContext(Dispatchers.IO) {
+        try {
+            work()
+        } catch (e: Http.HttpError) {
+            YouTubeText.refusal(e.code, e.body, account = access is Access.Account)
+        } catch (_: IOException) {
+            Reply.Offline
+        } catch (_: org.json.JSONException) {
+            Reply.Refused(YouTubeText.KeyProblem.OTHER, account = access is Access.Account)
+        }
+    }
+
+    private fun get(request: String, access: Access): JSONObject = JSONObject(
+        when (access) {
+            is Access.Key -> http.getText("$API/$request&key=${enc(access.key)}")
+            is Access.Account -> http.getText("$API/$request", headers = mapOf("Authorization" to "Bearer ${access.token}"))
+        },
+    )
+
+    /** Every item of a list, 50 at a time. */
+    private fun pages(request: String, access: Access, each: (JSONObject) -> Unit) {
+        var page: String? = null
+        var pages = 0
+        do {
+            val json = get("$request&maxResults=50" + (page?.let { "&pageToken=${enc(it)}" } ?: ""), access)
+            val list = json.optJSONArray("items")
+            for (i in 0 until (list?.length() ?: 0)) each(list!!.getJSONObject(i))
+            page = json.optString("nextPageToken").ifEmpty { null }
+            pages++
+        } while (page != null && pages < MAX_PLAYLIST_PAGES)
     }
 
     /** Tries [key] with the cheapest request there is (1 unit). Null means it works. */
@@ -231,5 +291,6 @@ class YouTubeApi(private val http: Http) {
 
         /** YouTube playlists hold at most 5,000 videos. */
         const val MAX_PLAYLIST_PAGES = 100
+        const val LIKED_VIDEOS = "Liked videos"
     }
 }

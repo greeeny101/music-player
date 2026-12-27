@@ -1,5 +1,6 @@
 package io.github.greeeny101.musicplayer.library
 
+import io.github.greeeny101.musicplayer.data.TabletSongEntity
 import io.github.greeeny101.musicplayer.data.SongEntity
 import io.github.greeeny101.musicplayer.data.SongListEntry
 import org.junit.Assert.assertEquals
@@ -133,5 +134,36 @@ class ScanPlanTest {
         val again = ScanPlan.plan(listOf(song.copy(fileListId = "", sizeBytes = 1)), mapOf(1L to saved), { null }, now).changed.single()
         assertEquals("", again.fileListId)
         assertNull(again.listId)
+    }
+
+    // ---------------------------------------------------------------- files added by hand
+
+    private val sailor = TabletSongEntity("aa", null, "Sailor", "Girls Girls Girls", 1976, "Pop", null)
+
+    @Test
+    fun `a file added by hand gets the companion's details, and keeps its own names underneath`() {
+        val saved = listed(1).copy(fileListId = "", fileId = "aa", isrc = "X")
+        val result = ScanPlan.plan(listOf(listed(1).copy(fileListId = "")), mapOf(1L to saved), { null }, now, mapOf("aa" to sailor)::get)
+        val song = result.changed.single()
+        assertEquals(listOf("aa", "X", "Song 1", "Girls Girls Girls", 1976), listOf(song.fileId, song.isrc, song.title, song.listTitle, song.listYear))
+        // And nothing to write the next time.
+        assertTrue(ScanPlan.plan(listOf(listed(1).copy(fileListId = "")), mapOf(1L to song), { null }, now, mapOf("aa" to sailor)::get).changed.isEmpty())
+    }
+
+    @Test
+    fun `a file that changed has its id worked out again`() {
+        val saved = listed(1).copy(fileListId = "", fileId = "aa").withListInfo(sailor, null)
+        val song = ScanPlan.plan(listOf(listed(1, size = 6_000_000).copy(fileListId = "")), mapOf(1L to saved), { null }, now, mapOf("aa" to sailor)::get).changed.single()
+        assertNull(song.fileId)
+        assertNull(song.listTitle)
+    }
+
+    @Test
+    fun `the companion's own copies aren't files added by hand`() {
+        assertEquals(false, listed(1).copy(fileListId = "djV11Xbc914").isHandAdded)
+        assertEquals(false, listed(1).isHandAdded) // an MP3 not looked at yet
+        assertEquals(true, listed(1).copy(fileListId = "").isHandAdded)
+        assertEquals(true, listed(1, file = "a.flac").isHandAdded)
+        assertNull(listed(1).copy(fileListId = "djV11Xbc914").withListInfo(sailor, null).listTitle)
     }
 }

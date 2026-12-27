@@ -2,6 +2,7 @@ package io.github.greeeny101.musicplayer.library
 
 import io.github.greeeny101.musicplayer.data.SongEntity
 import io.github.greeeny101.musicplayer.data.SongListEntry
+import io.github.greeeny101.musicplayer.data.TabletSongEntity
 
 /**
  * Works out what a library scan changes, from what Android lists now and what the app has saved.
@@ -33,6 +34,8 @@ object ScanPlan {
         saved: Map<Long, SongEntity>,
         listed: (SongEntity) -> SongListEntry?,
         now: Long,
+        /** What the song list says about a file added by hand, by the file's id. */
+        own: (String) -> TabletSongEntity? = { null },
     ): Result {
         val foundIds = found.mapTo(HashSet()) { it.id }
         val notFound = saved.values.filter { it.id !in foundIds }
@@ -41,7 +44,6 @@ object ScanPlan {
 
         val changed = found.mapNotNullTo(ArrayList()) { row ->
             val old = saved[row.id] ?: notFoundByPath[row.folder + row.fileName]?.also { moved[it.id] = row.id }
-            val list = listed(row)
             // Keep what was set in the app or found online; refresh everything that comes from the file.
             val merged = row.copy(
                 dateAdded = earlierDate(old?.dateAdded, row.dateAdded),
@@ -50,10 +52,6 @@ object ScanPlan {
                 hidden = old?.hidden ?: false,
                 playCount = old?.playCount ?: 0,
                 lastPlayedAt = old?.lastPlayedAt,
-                listYear = list?.year,
-                listCoverUrl = list?.coverUrl,
-                listGenre = list?.genre,
-                listId = list?.listId,
                 onlineYear = old?.onlineYear,
                 onlineStatus = old?.onlineStatus,
                 onlineCheckedAt = old?.onlineCheckedAt,
@@ -61,7 +59,8 @@ object ScanPlan {
                 savedTrimDb = old?.savedTrimDb,
                 savedEq = old?.savedEq,
                 missingSince = null,
-            ).let { if (old != null && sameFile(old, row)) it.withLoudnessOf(old) else it }
+            ).let { if (old != null && sameFile(old, row)) it.withFileInfoOf(old) else it }
+                .let { it.withListInfo(it.fileId?.let(own), listed(it)) }
             merged.takeIf { it != saved[row.id] }
         }
 
@@ -87,10 +86,12 @@ object ScanPlan {
         else -> minOf(old, new)
     }
 
-    /** A file that changed is measured again. */
+    /** A file that changed is measured, and its id worked out, again. */
     private fun sameFile(old: SongEntity, new: SongEntity) =
         old.sizeBytes == new.sizeBytes && old.dateModified == new.dateModified
 
-    private fun SongEntity.withLoudnessOf(old: SongEntity) =
-        copy(loudnessLufs = old.loudnessLufs, peakDb = old.peakDb, loudnessCheckedAt = old.loudnessCheckedAt)
+    private fun SongEntity.withFileInfoOf(old: SongEntity) = copy(
+        loudnessLufs = old.loudnessLufs, peakDb = old.peakDb, loudnessCheckedAt = old.loudnessCheckedAt,
+        fileId = old.fileId, isrc = old.isrc, deezerId = old.deezerId, mbRecordingId = old.mbRecordingId,
+    )
 }

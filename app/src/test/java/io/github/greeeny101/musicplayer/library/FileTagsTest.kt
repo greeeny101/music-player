@@ -267,4 +267,23 @@ class FileTagsTest {
         assertNull(listId(mp3("TIT2".toByteArray() + be32(-1) + ByteArray(2), userText(id, "djV11Xbc914"))))
         assertNull(listId(mp3("TIT2".toByteArray() + be32(Int.MAX_VALUE) + ByteArray(2), userText(id, "djV11Xbc914"))))
     }
+
+    // ---- recording codes
+
+    @Test
+    fun `recording codes come from FLAC and MP3 tags`() {
+        assertEquals(
+            FileTags.Codes("GBBBN7500012", "664107", "0b5bd1a3-9b65-4a5f-9f6d-0e2f3f1f8a11"),
+            FileTags.codes(flac("isrc=GBBBN7500012", "DEEZER_TRACK_ID=664107", "MUSICBRAINZ_RECORDING_ID=0b5bd1a3-9b65-4a5f-9f6d-0e2f3f1f8a11").inputStream()),
+        )
+        fun frame(name: String, text: String): ByteArray {
+            val data = byteArrayOf(3) + text.toByteArray()
+            return name.toByteArray() + byteArrayOf(0, 0, 0, data.size.toByte(), 0, 0) + data
+        }
+        val frames = frame("TIT2", "A title") + frame("TSRC", "GBBBN7500012") + frame("TXXX", "DEEZER_TRACK_ID\u0000664107")
+        val mp3 = "ID3".toByteArray() + byteArrayOf(4, 0, 0, 0, 0, (frames.size shr 7).toByte(), (frames.size and 0x7f).toByte()) + frames + audio
+        assertEquals(FileTags.Codes("GBBBN7500012", "664107"), FileTags.codes(mp3.inputStream()))
+        assertEquals(FileTags.Codes(), FileTags.codes(audio.inputStream()))
+        assertEquals(FileTags.Codes(), FileTags.codes(ByteArray(0).inputStream()))
+    }
 }

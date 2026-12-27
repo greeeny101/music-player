@@ -97,6 +97,12 @@ fun MusicPlayerApp(vm: AppViewModel = viewModel()) {
             vm.pendingDelete?.let { deleteLauncher.launch(IntentSenderRequest.Builder(it.intentSender).build()) }
         }
 
+        // Google's own screens: which account, and may MusicPlayer see its playlists (step 6e).
+        val signInLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { vm.onSignInAnswered(it.data) }
+        LaunchedEffect(vm.pendingSignIn) {
+            vm.pendingSignIn?.let { signInLauncher.launch(IntentSenderRequest.Builder(it.intentSender).build()) }
+        }
+
         val videoSlot = remember { VideoSlot() }
         CompositionLocalProvider(LocalVideoSlot provides videoSlot) {
             Box(Modifier.fillMaxSize()) {

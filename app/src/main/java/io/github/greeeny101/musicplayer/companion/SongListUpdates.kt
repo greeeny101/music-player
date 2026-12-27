@@ -365,6 +365,6 @@ class SongListUpdates(
         private const val CHECK_EVERY_MS = 20 * 60 * 60_000L
 
         /** Put this up by one when the app reads something new from the list, so every tablet fetches it again. */
-        private const val LIST_READER = 1
+        private const val LIST_READER = 2
     }
 }

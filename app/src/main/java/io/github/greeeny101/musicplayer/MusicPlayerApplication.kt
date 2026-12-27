@@ -20,6 +20,7 @@ import io.github.greeeny101.musicplayer.data.SavedSettings
 import io.github.greeeny101.musicplayer.data.SessionStore
 import io.github.greeeny101.musicplayer.data.SettingsStore
 import io.github.greeeny101.musicplayer.data.appVersion
+import io.github.greeeny101.musicplayer.library.HandAddedFiles
 import io.github.greeeny101.musicplayer.library.LibraryRepository
 import io.github.greeeny101.musicplayer.library.OnlineLookup
 import io.github.greeeny101.musicplayer.library.SongListImporter
@@ -37,6 +38,7 @@ import io.github.greeeny101.musicplayer.update.Updater
 import io.github.greeeny101.musicplayer.update.Updates
 import io.github.greeeny101.musicplayer.upload.UploadStore
 import io.github.greeeny101.musicplayer.upload.Uploads
+import io.github.greeeny101.musicplayer.youtube.GoogleAccount
 import io.github.greeeny101.musicplayer.youtube.RecentRequests
 import io.github.greeeny101.musicplayer.youtube.YouTubeApi
 import io.github.greeeny101.musicplayer.youtube.YouTubeController
@@ -91,6 +93,8 @@ class AppContainer(app: Application) {
     val songListUpdates = SongListUpdates(app, http, songListImporter, playlistInbox, tabletReport, scope)
     val lookup = OnlineLookup(database, http, scope, library.songs)
     val covers = CoverStore(app, http)
+    /** Songs added by hand: their files' ids, so the companion can say which songs they are. */
+    private val handAddedFiles = HandAddedFiles(app, library, scope)
     /** Shared by the queue (main thread) and the player's sound chain (audio thread). */
     val sound = SoundControl()
     val youTube = YouTubeController(app, scope)
@@ -126,8 +130,10 @@ class AppContainer(app: Application) {
         youTubeSearch,
         neighbours = { settings.settings.value?.numberOneNeighbours == true },
     ) { settings.settings.value?.youTubeKey }
+    /** The bar owner's Google account, for Private YouTube playlists (step 6e). */
+    val google = GoogleAccount(app, http, youTubeApi, scope)
     /** YouTube playlists imported as tablet copies, and their daily check (step 6d). */
-    val youTubePlaylists = YouTubePlaylistImport(youTubeApi, playlists, database, scope) { settings.settings.value?.youTubeKey }
+    val youTubePlaylists = YouTubePlaylistImport(youTubeApi, playlists, database, scope, google) { settings.settings.value?.youTubeKey }
     /** Importing playlist files and YouTube playlists, from the tablet or a phone (steps 6c, 6d and 6f). */
     val imports = Imports(playlists, library.songs, youTubePlaylists, youTubeSearch)
     /** Songs sent from a phone, through the phone link page (phase 7). */
@@ -179,6 +185,7 @@ class AppContainer(app: Application) {
         }
         scope.launch { presets.addStartingPresets(session) }
         youTubePlaylists.startDailyCheck()
+        handAddedFiles.start()
         songListUpdates.start()
         scope.launch { uploads.catchUp() }
         // Pasted links don't say how long they are; the video does once it plays.

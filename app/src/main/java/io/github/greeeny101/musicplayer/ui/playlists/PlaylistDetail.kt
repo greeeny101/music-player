@@ -60,6 +60,7 @@ import io.github.greeeny101.musicplayer.playlists.FolderPlaylists
 import io.github.greeeny101.musicplayer.playlists.PlaylistRules
 import io.github.greeeny101.musicplayer.playlists.PlaylistSort
 import io.github.greeeny101.musicplayer.ui.AppViewModel
+import io.github.greeeny101.musicplayer.ui.Screen
 import io.github.greeeny101.musicplayer.upload.Uploads
 import io.github.greeeny101.musicplayer.ui.components.DropdownButton
 import io.github.greeeny101.musicplayer.ui.components.EmptyState
@@ -168,7 +169,13 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
             UploadNote(playlist, upload, onStopWaiting = { vm.stopWaitingForPhone(playlist.id) })
         }
         if (playlist.fromYouTube) {
-            YouTubeNote(playlist, updating = playlist.id in vm.updatingFromYouTube, onUpdate = { vm.updateFromYouTube(playlist.id) })
+            YouTubeNote(
+                playlist,
+                updating = playlist.id in vm.updatingFromYouTube,
+                cannotRead = playlist.youTubeListId?.let(vm.googleAccount::cannotRead),
+                onUpdate = { vm.updateFromYouTube(playlist.id) },
+                onSettings = { vm.open(Screen.SETTINGS) },
+            )
         }
         if (songs.size > SEARCH_FROM) {
             OutlinedTextField(
@@ -258,14 +265,23 @@ private fun SentNote(playlist: Playlist, library: Map<String, Track>, sentAt: Lo
 
 /** "From YouTube, checked today", with Update when a change is waiting, or Check now (step 6d). */
 @Composable
-private fun YouTubeNote(playlist: Playlist, updating: Boolean, onUpdate: () -> Unit) {
+private fun YouTubeNote(
+    playlist: Playlist,
+    updating: Boolean,
+    /** Why a Private playlist can't be checked now: the owner has to sign in to Google (step 6e). */
+    cannotRead: String?,
+    onUpdate: () -> Unit,
+    onSettings: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     Surface(shape = RoundedCornerShape(12.dp), color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.OndemandVideo, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(10.dp))
             Text(
-                if (playlist.youTubeGone) {
+                if (cannotRead != null) {
+                    "A copy of a YouTube playlist, last checked ${checkedText(playlist.youTubeCheckedAt)}. $cannotRead."
+                } else if (playlist.youTubeGone) {
                     "This playlist is no longer on YouTube (deleted, or made Private there). The tablet's copy stays."
                 } else {
                     "A copy of a YouTube playlist, checked ${checkedText(playlist.youTubeCheckedAt)}. " +
@@ -276,6 +292,7 @@ private fun YouTubeNote(playlist: Playlist, updating: Boolean, onUpdate: () -> U
             )
             Spacer(Modifier.width(10.dp))
             when {
+                cannotRead != null -> TextButton(onClick = onSettings) { Text("Settings", maxLines = 1) }
                 playlist.youTubeChanged -> YouTubeUpdateButton(playlist, updating, onUpdate)
                 updating -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 else -> TextButton(onClick = onUpdate) { Text(if (playlist.youTubeGone) "Try again" else "Check now", maxLines = 1) }

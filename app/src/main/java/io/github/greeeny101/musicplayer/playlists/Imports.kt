@@ -17,8 +17,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Importing a playlist: a playlist file (step 6c) or a YouTube playlist link (step 6d), from the tablet's screens
- * or, since step 6f, from a phone. One set of steps for both, so they ask the same questions and give the same
+ * Importing a playlist: a playlist file (step 6c), a YouTube playlist link (step 6d) or one of the signed-in Google
+ * account's own YouTube playlists (step 6e, tablet only), from the tablet's screens or, since step 6f, from a phone. One set of steps for both, so they ask the same questions and give the same
  * summary: read → which playlist (a file with several) → Replace or Keep both when the name is taken, or Update
  * when the same YouTube playlist was imported before → saved → what it did.
  *
@@ -134,16 +134,20 @@ class Imports(
 
         internal suspend fun readLink(link: String) = work("Couldn't import that playlist") {
             val listId = YouTubeLinks.playlistId(link) ?: return@work Step.Failed("That isn't a YouTube playlist link")
-            when (val read = youTube.read(listId)) {
-                is YouTubePlaylistImport.Read.Failed -> Step.Failed(read.message)
-                is YouTubePlaylistImport.Read.Ready -> {
-                    ready = read
-                    val same = playlists.youTubeCopy(listId)
-                    if (same != null) {
-                        Step.Clash(same.id, same.name, read.converted.entries.size, sameList = true, fromFile = false)
-                    } else {
-                        clashOrSave()
-                    }
+            readList(listId, own = false)
+        }
+
+        internal suspend fun readOwn(listId: String) = work("Couldn't import that playlist") { readList(listId, own = true) }
+
+        private suspend fun readList(listId: String, own: Boolean): Step = when (val read = youTube.read(listId, own)) {
+            is YouTubePlaylistImport.Read.Failed -> Step.Failed(read.message)
+            is YouTubePlaylistImport.Read.Ready -> {
+                ready = read
+                val same = playlists.youTubeCopy(listId)
+                if (same != null) {
+                    Step.Clash(same.id, same.name, read.converted.entries.size, sameList = true, fromFile = false)
+                } else {
+                    clashOrSave()
                 }
             }
         }
@@ -203,6 +207,9 @@ class Imports(
     /** Reads the YouTube playlist in [link] and saves it, unless there's a question first. */
     suspend fun link(link: String, fromPhone: Boolean): Import =
         Import(fromPhone, fromFile = false).also { it.readLink(link) }
+
+    /** The same for [listId], one of the signed-in Google account's own YouTube playlists, picked on the tablet. */
+    suspend fun own(listId: String): Import = Import(fromPhone = false, fromFile = false).also { it.readOwn(listId) }
 
     private fun tell(step: Step) {
         val text = when (step) {

@@ -56,7 +56,7 @@ class SongListImporter(
             // Off the main thread: it can happen by itself while staff are using the tablet.
             val result = withContext(Dispatchers.Default) {
                 val before = listed()
-                val imported = library.importSongList(list.rows)
+                val imported = library.importSongList(list)
                 playlists.replaceSongList(imported.playlist)
                 val filled = playlists.fillYearsFromSongList()
                 val changes = if (before.isEmpty()) null else SongListChanges.between(before, listed())

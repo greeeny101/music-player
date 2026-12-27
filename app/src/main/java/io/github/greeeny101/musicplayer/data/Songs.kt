@@ -13,6 +13,7 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
 import io.github.greeeny101.musicplayer.library.DecadeSource
+import io.github.greeeny101.musicplayer.library.FileTags
 import io.github.greeeny101.musicplayer.library.SongInfoRules
 import io.github.greeeny101.musicplayer.library.YearSource
 import io.github.greeeny101.musicplayer.model.Decade
@@ -53,6 +54,14 @@ data class SongEntity(
      * "" when the file was looked at and has none, null when it hasn't been looked at (or can't have one).
      */
     val fileListId: String? = null,
+    /**
+     * For a file added by hand (database version 13): its id ([io.github.greeeny101.musicplayer.library.FileId]) and
+     * recording codes, read in the background. Null until read; "" when the file couldn't be read.
+     */
+    val fileId: String? = null,
+    val isrc: String? = null,
+    val deezerId: String? = null,
+    val mbRecordingId: String? = null,
 
     // Worked out from the tags by SongInfoRules on every scan.
     val decade: String?,
@@ -75,6 +84,9 @@ data class SongEntity(
     val listGenre: String? = null,
     /** Which song of the list it is (database version 12), whichever way it was matched. */
     val listId: String? = null,
+    /** What the companion says a file added by hand is (database version 13): these win over the file's own names. */
+    val listArtist: String? = null,
+    val listTitle: String? = null,
 
     // The online lookup (only for songs nothing else gives a decade to).
     val onlineYear: Int? = null,
@@ -113,6 +125,27 @@ data class SongEntity(
     val needsLookup: Boolean
         get() = decadeOverride == null && songYear().decade == null
 
+    /** Not one of the companion's copies, which have the song list's id inside. An MP3 not looked at yet doesn't count. */
+    val isHandAdded: Boolean
+        get() = if (fileName.substringAfterLast('.', "").lowercase() in FileTags.SONG_ID_EXTENSIONS) fileListId == "" else fileListId.isNullOrEmpty()
+
+    /**
+     * With what the owner's song list says about it: [own], found by the file's id, before [listed], found by the song
+     * list's id in the file or by its names.
+     */
+    fun withListInfo(own: TabletSongEntity?, listed: SongListEntry?): SongEntity =
+        if (own != null && isHandAdded) {
+            copy(
+                listYear = own.year, listCoverUrl = own.coverUrl, listGenre = own.genre, listId = own.listId,
+                listArtist = own.artist, listTitle = own.title,
+            )
+        } else {
+            copy(
+                listYear = listed?.year, listCoverUrl = listed?.coverUrl, listGenre = listed?.genre, listId = listed?.listId,
+                listArtist = null, listTitle = null,
+            )
+        }
+
     companion object {
         const val ONLINE_FOUND = "FOUND"
         const val ONLINE_NOT_FOUND = "NOT_FOUND"
@@ -124,8 +157,8 @@ fun SongEntity.toTrack(): Track {
     val override = decadeOverride?.let(::decadeNamed)
     return Track(
         id = id.toString(),
-        title = title,
-        artist = artist ?: UNKNOWN_ARTIST,
+        title = listTitle ?: title,
+        artist = listArtist ?: artist ?: UNKNOWN_ARTIST,
         album = album,
         // A year from another decade than the one staff chose would only confuse ("70s" but "1986").
         year = chosen.year?.takeIf { override == null || Decade.of(it) == override },
@@ -140,7 +173,8 @@ fun SongEntity.toTrack(): Track {
         lastPlayedAt = lastPlayedAt,
         coverUrl = listCoverUrl,
         foundOnlineToCheck = chosen.source == YearSource.ONLINE && !onlineConfirmed && decadeOverride == null,
-        inSongList = listId != null || listYear != null || listCoverUrl != null || listGenre != null,
+        // A file the companion knows, but whose song isn't in the list, has details and no id.
+        inSongList = listId != null || (listTitle == null && (listYear != null || listCoverUrl != null || listGenre != null)),
         loudnessLufs = loudnessLufs,
         loudnessMeasured = loudnessCheckedAt != null,
         savedSound = savedTrimDb?.let { SavedSound(it, decodeEq(savedEq)) },
@@ -159,6 +193,24 @@ fun decodeEq(text: String?): List<Float> {
     val values = text?.split(',')?.map { it.toFloatOrNull() ?: 0f }.orEmpty()
     return List(EQ_BAND_LABELS.size) { values.getOrElse(it) { 0f } }
 }
+
+/**
+ * What the owner's song list says about a file added to a tablet by hand (database version 13), by the file's id:
+ * `tablet_files` on the list's songs, and `tablet_songs` for files whose song isn't in the list (no [listId]).
+ */
+@Entity(tableName = "tablet_songs")
+data class TabletSongEntity(
+    @PrimaryKey val fileId: String,
+    val listId: String?,
+    val artist: String?,
+    val title: String?,
+    val year: Int?,
+    val genre: String?,
+    val coverUrl: String?,
+)
+
+/** What was read from a file added by hand, while it had this size and date. */
+class FileInfo(val songId: Long, val sizeBytes: Long, val dateModified: Long, val fileId: String, val codes: FileTags.Codes)
 
 /** One song's measurement; [lufs] and [peakDb] are null when it couldn't be measured. */
 data class LoudnessResult(val id: Long, val lufs: Float?, val peakDb: Float?, val at: Long)
@@ -199,8 +251,30 @@ abstract class SongDao {
     @Query("UPDATE songs SET onlineConfirmed = 1 WHERE id IN (:ids)")
     abstract suspend fun confirmOnline(ids: List<Long>)
 
-    @Query("UPDATE songs SET listYear = :year, listCoverUrl = :cover, listGenre = :genre, listId = :listId WHERE id = :id")
-    abstract suspend fun setListInfo(id: Long, year: Int?, cover: String?, genre: String?, listId: String?)
+    @Query("UPDATE songs SET listYear = :year, listCoverUrl = :cover, listGenre = :genre, listId = :listId, listArtist = :artist, listTitle = :title WHERE id = :id")
+    abstract suspend fun setListInfo(id: Long, year: Int?, cover: String?, genre: String?, listId: String?, artist: String?, title: String?)
+
+    /** Only while the file is still the one that was read. */
+    @Query(
+        "UPDATE songs SET fileId = :fileId, isrc = :isrc, deezerId = :deezerId, mbRecordingId = :mbRecordingId " +
+            "WHERE id = :id AND sizeBytes = :size AND dateModified = :modified",
+    )
+    abstract suspend fun setFileInfo(id: Long, size: Long, modified: Long, fileId: String, isrc: String?, deezerId: String?, mbRecordingId: String?)
+
+    @Query("SELECT * FROM tablet_songs")
+    abstract suspend fun tabletSongs(): List<TabletSongEntity>
+
+    @Query("DELETE FROM tablet_songs")
+    abstract suspend fun clearTabletSongs()
+
+    @Upsert
+    abstract suspend fun insertTabletSongs(songs: List<TabletSongEntity>)
+
+    @Transaction
+    open suspend fun replaceTabletSongs(songs: List<TabletSongEntity>) {
+        clearTabletSongs()
+        songs.chunked(500).forEach { insertTabletSongs(it) }
+    }
 
     /** Keeps playlists pointing at a song whose media-list id changed (see LibraryRepository.scan). */
     @Query("UPDATE playlist_songs SET songId = :newId WHERE songId = :oldId")
@@ -239,7 +313,7 @@ abstract class SongDao {
 
     @Transaction
     open suspend fun setListInfo(updates: List<SongEntity>) {
-        updates.forEach { setListInfo(it.id, it.listYear, it.listCoverUrl, it.listGenre, it.listId) }
+        updates.forEach { setListInfo(it.id, it.listYear, it.listCoverUrl, it.listGenre, it.listId, it.listArtist, it.listTitle) }
     }
 }
 
@@ -251,8 +325,9 @@ abstract class SongDao {
         PresetEntity::class,
         SongListEntry::class,
         RemovedSongEntity::class,
+        TabletSongEntity::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5),
@@ -270,6 +345,8 @@ abstract class SongDao {
         AutoMigration(from = 10, to = 11),
         // 12 (step 9b): the song list's ids (songs.fileListId and listId, song_list.listIds, removed_songs.listId).
         AutoMigration(from = 11, to = 12),
+        // 13 (2026-12-27): files added by hand (songs.fileId, its codes, listArtist and listTitle; tablet_songs).
+        AutoMigration(from = 12, to = 13),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {

@@ -1,7 +1,9 @@
 package io.github.greeeny101.musicplayer.ui
 
 import android.app.Application
+import android.app.PendingIntent
 import android.content.ComponentName
+import android.content.Intent
 import android.content.IntentSender
 import android.net.Uri
 import androidx.compose.runtime.getValue
@@ -49,7 +51,11 @@ import io.github.greeeny101.musicplayer.remote.PhoneServer
 import io.github.greeeny101.musicplayer.playback.Requests
 import io.github.greeeny101.musicplayer.model.youTubeTrack
 import io.github.greeeny101.musicplayer.upload.Uploads
+import io.github.greeeny101.musicplayer.youtube.GoogleAccount
+import io.github.greeeny101.musicplayer.youtube.SignInProblem
+import io.github.greeeny101.musicplayer.youtube.YouTubeAccount
 import io.github.greeeny101.musicplayer.youtube.YouTubeApi
+import io.github.greeeny101.musicplayer.youtube.YouTubePlaylistImport
 import io.github.greeeny101.musicplayer.youtube.TabletMatch
 import io.github.greeeny101.musicplayer.youtube.YouTubeText
 import io.github.greeeny101.musicplayer.youtube.YouTubeLinks
@@ -301,6 +307,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The key's last 4 characters, enough to tell keys apart without showing it. */
     val youTubeKeyEnding: String? get() = saved?.youTubeKey?.takeLast(4)
 
+    // The bar owner's Google account, for Private YouTube playlists (step 6e)
+    var googleAccount by mutableStateOf(YouTubeAccount())
+        private set
+
+    /** Signing in or out: Settings shows it's busy. */
+    var googleBusy by mutableStateOf(false)
+        private set
+
+    /** Why the last sign-in didn't work, shown in Settings until the next try. */
+    var signInProblem by mutableStateOf<String?>(null)
+        private set
+
+    /** Google's own sign-in screens, to be shown now. */
+    var pendingSignIn by mutableStateOf<PendingIntent?>(null)
+        private set
+
+    /** The signed-in account's own playlists, for Import YouTube link; null while they're being read. */
+    var ownPlaylists by mutableStateOf<YouTubePlaylistImport.Own?>(null)
+        private set
+    private var ownPlaylistsJob: Job? = null
+
     /** The link in the search box, once checked; null while checking or when there's no link. */
     var linkCheck by mutableStateOf<YouTubeApi.LinkCheck?>(null)
         private set
@@ -429,6 +456,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { container.songListUpdates.status.collect { songListStatus = it } }
         viewModelScope.launch { container.updates.status.collect { updateStatus = it } }
         viewModelScope.launch { container.playlistInbox.sentAt.collect { playlistsSentAt = it } }
+        viewModelScope.launch { container.google.account.filterNotNull().collect { googleAccount = it } }
         viewModelScope.launch {
             while (true) {
                 positionSec = (queue.positionMs() / 1000).toInt()
@@ -1137,6 +1165,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
+    /** Imports [listId], one of the signed-in Google account's own playlists. */
+    fun importOwnPlaylist(listId: String) {
+        if (readingYouTubePlaylist) return
+        readingYouTubePlaylist = true
+        viewModelScope.launch {
+            show(container.imports.own(listId))
+            readingYouTubePlaylist = false
+        }
+    }
+
+    /** Reads the signed-in account's playlists afresh, for the Import YouTube link dialog. */
+    fun loadOwnPlaylists() {
+        ownPlaylistsJob?.cancel()
+        ownPlaylists = null
+        if (googleAccount.signedIn) ownPlaylistsJob = viewModelScope.launch { ownPlaylists = container.youTubePlaylists.own() }
+    }
+
     /** The answer to "Which playlist from …?": the one at [index]. */
     fun pickImport(index: Int) = continueImport { it.pick(index) }
 
@@ -1436,6 +1481,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val problem = container.youTubeSearch.testKey(key)
             message = problem ?: "The YouTube key works. Search is on"
             testingKey = false
+        }
+    }
+
+    // ---------------------------------------------------------------- the owner's Google account (step 6e)
+
+    /** Settings › YouTube account › Sign in: Google's own screens follow, unless it needn't ask. */
+    fun signInToGoogle() = requirePin("Sign in to Google") {
+        if (googleBusy) return@requirePin
+        googleBusy = true
+        signInProblem = null
+        viewModelScope.launch { onSignIn(container.google.signIn()) }
+    }
+
+    /** Google's screens have closed, with their [answer] (null when they were just closed). */
+    fun onSignInAnswered(answer: Intent?) {
+        pendingSignIn = null
+        googleBusy = true
+        viewModelScope.launch { onSignIn(container.google.finishSignIn(answer)) }
+    }
+
+    private fun onSignIn(result: GoogleAccount.SignIn) {
+        googleBusy = false
+        when (result) {
+            is GoogleAccount.SignIn.Ask -> pendingSignIn = result.screens
+            is GoogleAccount.SignIn.Done -> message = "Signed in as ${result.name}. Import YouTube link now lists their playlists"
+            is GoogleAccount.SignIn.Failed -> signInProblem = result.problem
+            GoogleAccount.SignIn.Cancelled -> message = SignInProblem.CANCELLED.text
+        }
+    }
+
+    fun signOutOfGoogle() = requirePin("Sign out of Google") {
+        if (googleBusy) return@requirePin
+        googleBusy = true
+        signInProblem = null
+        viewModelScope.launch {
+            message = container.google.signOut()
+            googleBusy = false
         }
     }
 

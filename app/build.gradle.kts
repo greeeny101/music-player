@@ -18,8 +18,8 @@ android {
         minSdk = 29
         // 35, not 36: apps targeting 36 can't lock orientation on Android 16+ tablets.
         targetSdk = 35
-        versionCode = 30
-        versionName = "0.9.2-beta"
+        versionCode = 31
+        versionName = "0.9.3-beta"
 
         // Where new versions come from. For trying updates on the virtual tablet: -PtestUpdatePage=http://… (a small
         // server on the Mac) and -PtestVersion=<code>. tools/release.sh refuses to publish a build made with either.
@@ -97,6 +97,8 @@ dependencies {
     // The phone link page (phase 5c): a small web server while the app runs, and its QR code.
     implementation(libs.ktor.server.cio)
     implementation(libs.zxing.core)
+    // Signing in with Google, to read the bar owner's Private YouTube playlists (step 6e).
+    implementation(libs.play.services.auth)
 
     testImplementation(libs.junit)
 }

@@ -26,10 +26,34 @@ data class InboxPlaylist(
     val joinTo: Int?,
     val songs: List<Song>,
 ) {
-    /** One of the tablet's playlists as saved, with what its file in the inbox is named after. */
-    class Saved(val id: Long, val createdAt: Long, val playlist: InboxPlaylist)
+    /**
+     * One of the tablet's playlists as saved, with what its file in the inbox is named after. [ready]: false while ids of
+     * its files are still being worked out; it's sent once they're known, not twice.
+     */
+    class Saved(val id: Long, val createdAt: Long, val playlist: InboxPlaylist, val ready: Boolean = true) {
+        fun path(tabletName: String): String = if (playlist.kind == Kind.LIBRARY) libraryPath(tabletName) else path(tabletName, id, createdAt)
+    }
 
-    enum class Kind(val text: String) { FILE("file"), YOUTUBE("youtube"), FOLDER("folder"), HAND_MADE("hand_made") }
+    /** A file added to the tablet by hand, as it says itself, so the companion can find out what song it is. */
+    data class HandAdded(
+        val id: String,
+        val name: String,
+        val folder: String? = null,
+        val album: String? = null,
+        val albumArtist: String? = null,
+        val isrc: String? = null,
+        val deezerId: String? = null,
+        val mbRecordingId: String? = null,
+        /** The file's own names: the tablet may show the companion's, and what's sent mustn't change because of that. */
+        val artist: String? = null,
+        val title: String? = null,
+    )
+
+    enum class Kind(val text: String) { FILE("file"), YOUTUBE("youtube"), FOLDER("folder"), HAND_MADE("hand_made"),
+
+        /** Every song added to the tablet by hand, for their details only: the companion never adds these to the list. */
+        LIBRARY("library"),
+    }
 
     data class Song(
         val artist: String?,
@@ -42,6 +66,7 @@ data class InboxPlaylist(
         val endSec: Int? = null,
         /** The song list's id, when the list has the song. */
         val id: String? = null,
+        val file: HandAdded? = null,
     )
 
     /**
@@ -52,7 +77,7 @@ data class InboxPlaylist(
         get() = hex(
             "SHA-256",
             (listOf(name, kind.text, youTubePlaylistId, keptOut, joinFrom, joinTo) +
-                songs.flatMap { listOf(it.artist, it.title, it.videoId, it.startSec, it.endSec) })
+                songs.flatMap { listOf(it.artist, it.title, it.videoId, it.startSec, it.endSec) + listOfNotNull(it.file?.id) })
                 .joinToString("\u0001") { it?.toString().orEmpty() }
                 .toByteArray(),
         )
@@ -82,25 +107,40 @@ data class InboxPlaylist(
         startSec?.let { "\"start\": $it" },
         endSec?.let { "\"end\": $it" },
         id?.let { "\"id\": ${quote(it)}" },
+        file?.let { "\"file\": ${it.toJson()}" },
     ).joinToString(", ", "{", "}")
 
+    private fun HandAdded.toJson(): String = listOf(
+        "id" to id, "name" to name, "folder" to folder, "album" to album, "album_artist" to albumArtist,
+        "isrc" to isrc, "deezer_id" to deezerId, "mb_recording_id" to mbRecordingId,
+    ).filter { it.second != null }.joinToString(", ", "{", "}") { (key, value) -> "\"$key\": ${quote(value!!)}" }
+
     companion object {
+        /** The [Saved.id] of the file with every song added by hand; playlists' own ids start at 1. */
+        const val LIBRARY_ID = 0L
+
         /**
          * The songs of a saved playlist. [tablet]: every song the tablet knows, missing ones too (a playlist mustn't
          * shrink while the SD card is out); [index]: the owner's song list ([SongList.index]).
          *
          * Long mixes are left out: they aren't songs, and in the song list one could come up at random. So are songs
-         * nothing is known about, which the companion would skip.
+         * nothing is known about, which the companion would skip. [files]: those added by hand, by song id.
          */
-        fun songs(entries: List<PlaylistEntries.Entry>, tablet: Map<String, Track>, index: Map<String, SongListEntry>): List<Song> =
+        fun songs(
+            entries: List<PlaylistEntries.Entry>,
+            tablet: Map<String, Track>,
+            index: Map<String, SongListEntry>,
+            files: Map<String, HandAdded> = emptyMap(),
+        ): List<Song> =
             entries.filter { it.kind != PlaylistEntries.WHOLE_VIDEO }.mapNotNull { entry ->
                 val track = tablet[entry.songId]
-                val artist = entry.artist.known() ?: track?.artist.known()
-                val title = entry.title.known() ?: track?.title.known()
                 val video = entry.video
+                val file = files[entry.songId]?.takeIf { video == null }
+                val artist = file?.artist.known() ?: entry.artist.known() ?: track?.artist.known().takeIf { file == null }
+                val title = file?.title.known() ?: entry.title.known() ?: track?.title.known().takeIf { file == null }
                 val start = entry.startSec?.takeIf { it > 0 }
                 val id = track?.knownListId ?: SongList.find(index, video?.listId, artist, title)?.listId
-                if ((artist == null || title == null) && video == null && id == null) return@mapNotNull null
+                if ((artist == null || title == null) && video == null && id == null && file == null) return@mapNotNull null
                 Song(
                     artist = artist,
                     title = title,
@@ -111,8 +151,9 @@ data class InboxPlaylist(
                     startSec = if (video == null) null else start ?: entry.endSec?.let { 0 },
                     endSec = entry.endSec?.takeIf { video != null },
                     id = id,
+                    file = file,
                 )
-            }.distinctBy { listOf(it.artist, it.title, it.videoId, it.startSec) }
+            }.distinctBy { listOf(it.artist, it.title, it.videoId, it.startSec, it.file?.id) }
 
         /**
          * "30 of 40 songs now in it": how many of an opened playlist's songs the newest song list has, of those that
@@ -138,6 +179,8 @@ data class InboxPlaylist(
          */
         fun path(tabletName: String, playlistId: Long, createdAt: Long): String =
             "inbox/${folderName(tabletName)}/$playlistId-${createdAt / 1000}.json"
+
+        fun libraryPath(tabletName: String): String = "inbox/${folderName(tabletName)}/library.json"
 
         /** The tablet's name as a folder: no slashes, and nothing git refuses. */
         fun folderName(tabletName: String): String =

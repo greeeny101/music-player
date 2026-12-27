@@ -5,6 +5,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Info
@@ -69,6 +70,7 @@ fun SettingsScreen(vm: AppViewModel) {
             SettingsPanel("YouTube", Icons.Filled.OndemandVideo) {
                 YouTubeKeySection(vm, onHelp = { showKeyHelp = true })
             }
+            SettingsPanel("YouTube account", Icons.Filled.AccountCircle) { GoogleAccountSection(vm) }
             SettingsPanel("Song list", Icons.Filled.Sync) { SongListSection(vm) }
             SettingsPanel("Sound", Icons.Filled.Equalizer) {
                 LabeledSlider(
@@ -295,6 +297,49 @@ private fun SongListSection(vm: AppViewModel) {
                 }) { Text("Forget") }
             },
             dismissButton = { TextButton(onClick = { confirmForget = false }) { Text("Keep it") } },
+        )
+    }
+}
+
+/** The bar owner's Google account, only for reading their playlists (step 6e). Google's own screens do the signing in. */
+@Composable
+private fun GoogleAccountSection(vm: AppViewModel) {
+    val account = vm.googleAccount
+    var confirmSignOut by remember { mutableStateOf(false) }
+    Text(if (account.signedIn) "Signed in as ${account.name}" else "Nobody is signed in", style = MaterialTheme.typography.bodyLarge)
+    val problem = vm.signInProblem ?: "Google wants you to sign in again. Until then Private playlists aren't checked for changes.".takeIf { account.signInAgain }
+    if (problem != null) {
+        Text(problem, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!account.signedIn || account.signInAgain) {
+            Button(onClick = vm::signInToGoogle, enabled = !vm.googleBusy) {
+                Text(if (account.signedIn) "Sign in again" else "Sign in with Google", maxLines = 1)
+            }
+        }
+        if (account.signedIn) OutlinedButton(onClick = { confirmSignOut = true }, enabled = !vm.googleBusy) { Text("Sign out", maxLines = 1) }
+        if (vm.googleBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+    }
+    Hint(
+        if (account.signedIn) {
+            "Playlists › Import YouTube link lists this account's playlists, Private ones and Liked videos too. MusicPlayer can only look, never change anything."
+        } else {
+            "Only needed for the owner's Private playlists and Liked videos. MusicPlayer can only look, never change anything. " +
+                "Public and Unlisted playlists work without it."
+        },
+    )
+    if (confirmSignOut) {
+        AlertDialog(
+            onDismissRequest = { confirmSignOut = false },
+            title = { Text("Sign out of Google?") },
+            text = { Text("The playlists already on this tablet stay and keep playing, but Private ones aren't checked for changes any more.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.signOutOfGoogle()
+                    confirmSignOut = false
+                }) { Text("Sign out") }
+            },
+            dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Stay signed in") } },
         )
     }
 }

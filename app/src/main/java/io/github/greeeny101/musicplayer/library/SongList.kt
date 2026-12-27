@@ -3,6 +3,7 @@ package io.github.greeeny101.musicplayer.library
 import android.util.JsonReader
 import android.util.JsonToken
 import io.github.greeeny101.musicplayer.data.SongListEntry
+import io.github.greeeny101.musicplayer.data.TabletSongEntity
 import io.github.greeeny101.musicplayer.model.YouTubeVideo
 import io.github.greeeny101.musicplayer.playlists.PlaylistEntries
 import java.io.Reader
@@ -32,14 +33,22 @@ object SongList {
         val genre: String? = null,
         /** The song's id in the list: "<video id>", "<video id>@<start second>", "amazon:…" or "tablet:…". */
         val id: String? = null,
+        /** The ids ([FileId]) of files on a tablet that are this song. */
+        val tabletFiles: List<String> = emptyList(),
     )
 
     /** A song list file as read. [version] goes up by one each time the companion publishes the list on GitHub (step 9c). */
-    class Contents(val rows: List<Row>, val version: Int? = null)
+    class Contents(
+        val rows: List<Row>,
+        val version: Int? = null,
+        /** Files on a tablet whose song isn't in the list: only for their details, never songs of the list. */
+        val tabletSongs: List<Row> = emptyList(),
+    )
 
     /** Reads the file a song at a time, so a large list doesn't need much memory. */
     fun read(reader: Reader): Contents {
         val rows = mutableListOf<Row>()
+        val tabletSongs = mutableListOf<Row>()
         var version: Int? = null
         JsonReader(reader).use { json ->
             json.isLenient = true
@@ -51,6 +60,7 @@ object SongList {
                         val name = json.nextName()
                         when {
                             name == "songs" && json.peek() == JsonToken.BEGIN_ARRAY -> readSongs(json, rows)
+                            name == "tablet_songs" && json.peek() == JsonToken.BEGIN_ARRAY -> readSongs(json, tabletSongs)
                             name == "version" -> version = json.stringOrSkip()?.toIntOrNull()
                             else -> json.skipValue()
                         }
@@ -60,7 +70,7 @@ object SongList {
                 else -> throw IllegalArgumentException("Not a song list")
             }
         }
-        return Contents(rows, version)
+        return Contents(rows, version, tabletSongs)
     }
 
     private fun readSongs(json: JsonReader, rows: MutableList<Row>) {
@@ -78,6 +88,7 @@ object SongList {
             var kind: String? = null
             var genre: String? = null
             var id: String? = null
+            var files: List<String> = emptyList()
             json.beginObject()
             while (json.hasNext()) {
                 val name = json.nextName()
@@ -89,7 +100,9 @@ object SongList {
                     "artist" -> artist = json.stringOrSkip()
                     "song", "title" -> title = json.stringOrSkip() ?: title
                     "year" -> year = json.stringOrSkip()?.take(4)?.toIntOrNull()
-                    "cover_art" -> cover = json.stringOrSkip()
+                    "tablet_files" -> files = readTexts(json)
+                    "file" -> files = listOfNotNull(json.stringOrSkip())
+                    "cover_art", "cover" -> cover = json.stringOrSkip()
                     "youtube" -> video = readVideo(json)
                     "type" -> kind = json.stringOrSkip()
                     "genre" -> genre = json.stringOrSkip()
@@ -98,9 +111,21 @@ object SongList {
                 }
             }
             json.endObject()
-            rows += Row(artist, title, year, cover, video.first, video.second, video.third, kind, genre, id)
+            rows += Row(artist, title, year, cover, video.first, video.second, video.third, kind, genre, id, files)
         }
         json.endArray()
+    }
+
+    private fun readTexts(json: JsonReader): List<String> {
+        if (json.peek() != JsonToken.BEGIN_ARRAY) {
+            json.skipValue()
+            return emptyList()
+        }
+        val texts = mutableListOf<String>()
+        json.beginArray()
+        while (json.hasNext()) json.stringOrSkip()?.let { texts += it }
+        json.endArray()
+        return texts
     }
 
     /** {"video_id": "…", "start_seconds": 0, "stop_seconds": 229, …} -> id, start, stop. */
@@ -223,6 +248,24 @@ object SongList {
             byKey[key] = better
         }
         return byKey.values.toList()
+    }
+
+    /**
+     * What the list says about files added to a tablet by hand, for its songs and for those that aren't in it. A song's
+     * year, genre and cover are as in [entries] (the earliest year wins), and so is its id.
+     */
+    fun tabletSongs(list: Contents, entries: List<SongListEntry>, thisYear: Int): List<TabletSongEntity> {
+        val index = index(entries)
+        val songs = list.rows.filter { it.tabletFiles.isNotEmpty() }.flatMap { row ->
+            val entry = find(index, row.id, row.artist, row.title)
+            row.tabletFiles.map { TabletSongEntity(it, entry?.listId ?: row.id, row.artist, row.title, entry?.year, entry?.genre, entry?.coverUrl) }
+        }
+        val apart = list.tabletSongs.flatMap { row ->
+            val year = row.year?.takeIf { it in 1900..thisYear }
+            val cover = row.coverUrl?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+            row.tabletFiles.map { TabletSongEntity(it, null, row.artist, row.title, year, row.genre, cover) }
+        }
+        return (songs + apart).filter { it.artist != null && it.title != null }.distinctBy { it.fileId }
     }
 
     /** The saved list for looking songs up in with [find]: by artist and title, and by each id. */

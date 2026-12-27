@@ -104,13 +104,13 @@ if [ $trial = yes ]; then
   gh release edit "$tag" --repo "$repo" --draft=false --prerelease
 else
   gh release edit "$tag" --repo "$repo" --draft=false --latest
-  # GitHub can take up to a minute to show a new release at this address.
+  # GitHub can take a few minutes to show a new release at this address.
   seen=nothing
-  for _ in 1 2 3 4 5 6 7 8 9; do
+  for _ in $(seq 30); do
     seen="$(curl -fsSL "$page/releases/latest/download/update.json" 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["versionCode"])' 2>/dev/null)" || seen=nothing
     [ "$seen" = "$code" ] && break
     sleep 10
   done
-  [ "$seen" = "$code" ] || fail "published, but after 90 seconds tablets would still see $seen"
+  [ "$seen" = "$code" ] || fail "published, but after 5 minutes tablets would still see $seen"
 fi
 echo "Published: $page/releases/tag/$tag"

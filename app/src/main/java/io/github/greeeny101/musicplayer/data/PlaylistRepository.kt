@@ -255,12 +255,29 @@ class PlaylistRepository(
      */
     suspend fun forInbox(): List<InboxPlaylist.Saved> = withContext(Dispatchers.Default) {
         val saved = dao.allPlaylists().filter { !it.removed && it.builtIn == null }.sortedBy { it.id }
-        if (saved.isEmpty()) return@withContext emptyList()
-        val tracks = db.songs().all().map { it.toTrack() }
+        val songs = db.songs().all()
+        val byHand = songs.filter { it.isHandAdded }
+        val files = byHand.mapNotNull { song -> song.handAdded()?.let { song.id.toString() to it } }.toMap()
+        val unread = byHand.filter { it.fileId == null && it.missingSince == null }.mapTo(HashSet()) { it.id.toString() }
+        val tracks = songs.map { it.toTrack() }
         val byId = tracks.associateBy { it.id }
         val byFolder = FolderPlaylists.songsByFolder(tracks)
         val index = songListIndex()
-        saved.map { p ->
+        val library = InboxPlaylist.Saved(
+            InboxPlaylist.LIBRARY_ID,
+            0,
+            InboxPlaylist(
+                name = "Songs added by hand",
+                kind = InboxPlaylist.Kind.LIBRARY,
+                youTubePlaylistId = null,
+                keptOut = false,
+                joinFrom = null,
+                joinTo = null,
+                songs = InboxPlaylist.songs(files.keys.sorted().map { PlaylistEntries.Entry(it) }, byId, index, files),
+            ),
+            ready = unread.isEmpty(),
+        )
+        listOf(library) + saved.map { p ->
             val entries = if (p.folder != null) {
                 byFolder[FolderPlaylists.key(p.folder)]?.trackIds.orEmpty().map { PlaylistEntries.Entry(it) }
             } else {
@@ -276,10 +293,27 @@ class PlaylistRepository(
                     keptOut = p.keptOut,
                     joinFrom = p.joinFrom,
                     joinTo = p.joinTo,
-                    songs = InboxPlaylist.songs(entries, byId, index),
+                    songs = InboxPlaylist.songs(entries, byId, index, files),
                 ),
+                ready = entries.none { it.songId in unread },
             )
         }
+    }
+
+    /** What the companion is told about a file added by hand; null until its id is known. */
+    private fun SongEntity.handAdded(): InboxPlaylist.HandAdded? {
+        return InboxPlaylist.HandAdded(
+            id = fileId?.ifEmpty { null } ?: return null,
+            name = fileName,
+            folder = folder.trim('/').removePrefix("Music/").ifEmpty { null },
+            album = album,
+            albumArtist = albumArtist,
+            isrc = isrc,
+            deezerId = deezerId,
+            mbRecordingId = mbRecordingId,
+            artist = artist,
+            title = title,
+        )
     }
 
     /**

@@ -35,15 +35,19 @@ object YouTubeLinks {
 
     /**
      * Why the playlist [listId] can't be imported, or null if it can: YouTube's own Mixes and radio ("RD…") are
-     * made up afresh for each person, and Liked videos and Watch later belong to one account.
+     * made up afresh for each person, and a link to Liked videos or Watch later means whoever opens it. (The signed-in
+     * owner's own Liked videos are imported from the list in Import YouTube link instead, step 6e.)
      */
     fun cannotImport(listId: String): String? = when {
         listId.startsWith("RD") ->
             "That's one of YouTube's own Mixes, which it makes up for each person. Only playlists someone made can be imported"
-        listId == "LL" || listId == "LM" || listId == "WL" ->
-            "Liked videos and Watch later belong to one person's account and can't be imported. Save the songs to a playlist set to Unlisted instead"
+        listId in LIKED || listId == "WL" ->
+            "A link to Liked videos or Watch later only works for the person it belongs to. Save the songs to a playlist set to Unlisted instead"
         else -> null
     }
+
+    /** Liked videos, on YouTube and YouTube Music. */
+    val LIKED = setOf("LL", "LM")
 
     /** "90", "90s", "1m30s", "1h2m3s" -> seconds; null if it isn't a time. */
     internal fun seconds(text: String): Int? {

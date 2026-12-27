@@ -22,9 +22,9 @@ class Http(context: Context) {
     /** A refusal. [body] is the server's explanation (e.g. Google's error reason), at most a few KB. */
     class HttpError(val code: Int, val body: String = "") : IOException("HTTP $code")
 
-    /** The body as text; [HttpError] for a refusal, other IOExceptions when offline. */
-    fun getText(url: String, accept: String = "application/json"): String =
-        open(url, accept).use { it.bufferedReader().readText() }
+    /** The body as text; [HttpError] for a refusal, other IOExceptions when offline. [headers]: as in [fetch]. */
+    fun getText(url: String, accept: String = "application/json", headers: Map<String, String> = emptyMap()): String =
+        open(url, accept, headers).use { it.bufferedReader().readText() }
 
     /** The body as bytes, at most [maxBytes] (e.g. a YouTube picture, kept in memory only). */
     fun getBytes(url: String, maxBytes: Int = 1024 * 1024): ByteArray =
@@ -67,8 +67,15 @@ class Http(context: Context) {
     }
 
     /** Sends [json] to [url] ([method]: PUT or DELETE), with [headers] as in [fetch]. Only what the answer was matters. */
-    fun send(method: String, url: String, json: ByteArray, headers: Map<String, String>): Answer {
-        val c = connect(url, headers + ("Content-Type" to "application/json; charset=utf-8"), method, json)
+    fun send(method: String, url: String, json: ByteArray, headers: Map<String, String>): Answer =
+        send(method, url, json, "application/json; charset=utf-8", headers)
+
+    /** Sends [form] (already coded, "name=value") to [url] as a web page's form would. */
+    fun postForm(url: String, form: String): Answer =
+        send("POST", url, form.toByteArray(), "application/x-www-form-urlencoded", emptyMap())
+
+    private fun send(method: String, url: String, body: ByteArray, type: String, headers: Map<String, String>): Answer {
+        val c = connect(url, headers + ("Content-Type" to type), method, body)
         try {
             return answer(c.responseCode, c)
         } finally {
@@ -100,8 +107,8 @@ class Http(context: Context) {
         if (!part.renameTo(target)) throw IOException("Couldn't save")
     }
 
-    private fun open(url: String, accept: String): java.io.InputStream {
-        val c = connect(url, mapOf("Accept" to accept))
+    private fun open(url: String, accept: String, headers: Map<String, String> = emptyMap()): java.io.InputStream {
+        val c = connect(url, headers + ("Accept" to accept))
         val code = c.responseCode
         if (code !in 200..299) {
             val body = runCatching { c.errorStream?.use { it.readBytes(MAX_ERROR_BYTES) } }.getOrNull().orEmpty()

@@ -65,16 +65,22 @@ class PlaylistInbox(
         if (known.keys.any { it !in ids }) store.edit { saved -> known.keys.filter { it !in ids }.forEach { saved.remove(keyOf(it)) } }
         val tablet = tabletName()
         var count = 0
+        var requests = 0
+        var waiting = false
         var refused: Problem? = null
         for (saved in now) {
             val playlist = saved.playlist
-            val path = InboxPlaylist.path(tablet, saved.id, saved.createdAt)
+            val path = saved.path(tablet)
             val last = known[saved.id]
+            if (!saved.ready) {
+                waiting = true
+                continue
+            }
             val signature = playlist.signature
             if (last?.path == path && last.signature == signature) continue
             if (last == null && playlist.songs.isEmpty()) continue
             // GitHub asks for a second between changes.
-            if (count > 0) delay(1_000)
+            if (requests++ > 0) delay(1_000)
             try {
                 // The tablet has a new name, so its playlists move to another folder.
                 if (last != null && last.path != path) {
@@ -84,9 +90,9 @@ class PlaylistInbox(
                 val at = System.currentTimeMillis()
                 val content = playlist.toJson(Instant.ofEpochMilli(at)).toByteArray()
                 val songs = if (playlist.songs.size == 1) "1 song" else "${playlist.songs.size} songs"
-                put(key, path, content, "Playlist from $tablet: ${playlist.name} ($songs)", last?.sha?.takeIf { last.path == path })
+                put(key, path, content, "${if (playlist.kind == InboxPlaylist.Kind.LIBRARY) "Songs added by hand" else "Playlist"} from $tablet: ${playlist.name} ($songs)", last?.sha?.takeIf { last.path == path })
                 store.edit { it[keyOf(saved.id)] = Sent(at, signature, InboxPlaylist.gitSha(content), path).toText() }
-                count++
+                if (playlist.kind != InboxPlaylist.Kind.LIBRARY) count++
             } catch (e: Refused) {
                 Log.i(TAG, "GitHub answered ${e.code} to playlist ${saved.id}")
                 // Only this playlist's fault: the others may still go.
@@ -97,7 +103,8 @@ class PlaylistInbox(
                 return finished(count, Problem.OFFLINE)
             }
         }
-        return finished(count, refused)
+        // Files still being read: tried again within the hour.
+        return finished(count, refused ?: if (waiting) Problem.LATER else null)
     }
 
     private fun finished(count: Int, problem: Problem?): Result {

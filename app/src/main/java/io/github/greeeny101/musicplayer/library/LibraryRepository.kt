@@ -14,7 +14,10 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.room.withTransaction
 import io.github.greeeny101.musicplayer.data.AppDatabase
+import io.github.greeeny101.musicplayer.data.FileInfo
+import io.github.greeeny101.musicplayer.data.TabletSongEntity
 import io.github.greeeny101.musicplayer.data.LoudnessResult
 import io.github.greeeny101.musicplayer.data.SongEntity
 import io.github.greeeny101.musicplayer.data.encodeEq
@@ -71,6 +74,10 @@ class LibraryRepository(
     /** The owner's song list by song key and id ([SongList.index]), loaded on the first scan. */
     @Volatile
     private var listIndex: Map<String, SongListEntry>? = null
+
+    /** What the song list says about files added by hand, by file id ([SongList.tabletSongs]). */
+    @Volatile
+    private var ownIndex: Map<String, TabletSongEntity>? = null
     private var pendingScan: Job? = null
     private var watching = false
 
@@ -137,7 +144,8 @@ class LibraryRepository(
                 val saved = db.songs().all().associateBy { it.id }
                 val found = readMediaList(saved)
                 val index = songListIndex()
-                val plan = ScanPlan.plan(found, saved, { SongList.find(index, it.fileListId, it.artist, it.title) }, System.currentTimeMillis())
+                val own = ownSongs()
+                val plan = ScanPlan.plan(found, saved, { SongList.find(index, it.fileListId, it.artist, it.title) }, System.currentTimeMillis(), own::get)
                 if (plan.changed.isNotEmpty() || plan.gone.isNotEmpty()) db.songs().applyScan(plan.changed, plan.gone, plan.moved)
                 Log.i(TAG, "Scanned ${found.size} songs in ${System.currentTimeMillis() - startedAt} ms: ${plan.changed.size} changed, $filesRead files read")
             }
@@ -279,19 +287,24 @@ class LibraryRepository(
      * tablet straight away. The list is kept, so songs added later get their year too. Only a part of importing a
      * list: see [SongListImporter].
      */
-    suspend fun importSongList(rows: List<SongList.Row>): ImportResult = scanLock.withLock {
+    suspend fun importSongList(list: SongList.Contents): ImportResult = scanLock.withLock {
         withContext(Dispatchers.IO) {
+            val rows = list.rows
             val entries = SongList.entries(rows, Year.now().value)
             require(entries.isNotEmpty()) { "No songs with a year or cover were found in that file" }
             db.songList().replace(entries)
             val index = SongList.index(entries)
             listIndex = index
+            val tabletSongs = SongList.tabletSongs(list, entries, Year.now().value)
+            db.songs().replaceTabletSongs(tabletSongs)
+            val own = tabletSongs.associateBy { it.fileId }
+            ownIndex = own
             var matched = 0
             var decadeChanged = 0
             val updates = db.songs().all().mapNotNull { song ->
                 val listed = SongList.find(index, song.fileListId, song.artist, song.title)
-                if (listed != null) matched++
-                val updated = song.copy(listYear = listed?.year, listCoverUrl = listed?.coverUrl, listGenre = listed?.genre, listId = listed?.listId)
+                val updated = song.withListInfo(song.fileId?.let(own::get), listed)
+                if (listed != null || updated.listId != null) matched++
                 if (updated == song) return@mapNotNull null
                 if (song.decadeOverride == null && updated.songYear().decade != song.songYear().decade) decadeChanged++
                 updated
@@ -305,6 +318,33 @@ class LibraryRepository(
             )
         }
     }
+
+    private suspend fun ownSongs(): Map<String, TabletSongEntity> =
+        ownIndex ?: db.songs().tabletSongs().associateBy { it.fileId }.also { ownIndex = it }
+
+    // ------------------------------------------------------------------ files added by hand (see HandAddedFiles)
+
+    /** The files on the tablet now whose id hasn't been worked out yet. */
+    suspend fun filesWithoutId(): List<SongEntity> = db.songs().all().filter { it.missingSince == null && it.isHandAdded && it.fileId == null }
+
+    /** Saves what was read from files, and what the song list says about each of them. */
+    suspend fun saveFileInfo(read: List<FileInfo>) = scanLock.withLock {
+        withContext(Dispatchers.IO) {
+            val own = ownSongs()
+            db.withTransaction {
+                read.forEach { db.songs().setFileInfo(it.songId, it.sizeBytes, it.dateModified, it.fileId, it.codes.isrc, it.codes.deezerId, it.codes.mbRecordingId) }
+                val known = read.filter { it.fileId in own }.associateBy { it.songId }
+                if (known.isNotEmpty()) {
+                    val songs = db.songs().all().filter { it.fileId != null && it.fileId == known[it.id]?.fileId }
+                    db.songs().setListInfo(songs.map { it.withListInfo(own[it.fileId], null) })
+                }
+            }
+        }
+    }
+
+    /** The ids of the files added by hand that are on the tablet now. */
+    suspend fun ownFileIds(): List<String> =
+        db.songs().all().filter { it.missingSince == null && it.isHandAdded }.mapNotNull { it.fileId?.ifEmpty { null } }.distinct().sorted()
 
     /** "Remember for this song"; null forgets it. */
     suspend fun setSavedSound(id: String, sound: SavedSound?) {
