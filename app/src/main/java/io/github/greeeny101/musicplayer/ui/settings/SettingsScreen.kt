@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TabletAndroid
 import androidx.compose.material.icons.filled.Tune
@@ -43,6 +44,7 @@ import io.github.greeeny101.musicplayer.ui.fixinfo.SongListDetailsDialog
 import io.github.greeeny101.musicplayer.ui.fixinfo.SongListWarning
 import io.github.greeeny101.musicplayer.ui.fixinfo.rememberNow
 import io.github.greeeny101.musicplayer.ui.pin.PinDialog
+import io.github.greeeny101.musicplayer.ui.youtube.PhoneLinkDialog
 import io.github.greeeny101.musicplayer.ui.components.Panel
 import io.github.greeeny101.musicplayer.ui.components.SectionLabel
 import java.util.Locale
@@ -112,6 +114,10 @@ fun SettingsScreen(vm: AppViewModel) {
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            SettingsPanel("Phone link", Icons.Filled.PhoneAndroid) {
+                OutlinedButton(onClick = { vm.openPhoneLink() }) { Text("Show the QR code") }
+                Hint("Staff scan it once to add songs, skip and upload from their phones.")
+            }
             SettingsPanel("Appearance", Icons.Filled.Palette) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Dark theme", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
@@ -171,6 +177,7 @@ fun SettingsScreen(vm: AppViewModel) {
             }
         }
     }
+    if (vm.phoneLinkShown) PhoneLinkDialog(vm)
     if (showKeyHelp) KeyHelpDialog(onDismiss = { showKeyHelp = false })
     if (showChangePin) {
         ChangePinDialogs(
@@ -278,6 +285,14 @@ private fun SongListSection(vm: AppViewModel) {
                 else -> " ${sentAt.size} sent, the last ${formatWhen(sentAt.max(), now)}."
             },
         )
+        vm.handAddedSent?.let { sent ->
+            val songs = when (sent.songs) {
+                null -> "Songs added by hand"
+                1 -> "1 song added by hand"
+                else -> "${"%,d".format(Locale.UK, sent.songs)} songs added by hand"
+            }
+            Hint("$songs: sent ${formatWhen(sent.at, now)}, to find their year, genre and cover.")
+        }
     } else {
         Hint(
             "The song list is imported by hand: Library › Fix song info › Import song info. To have it come by itself, " +

@@ -14,6 +14,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import io.github.greeeny101.musicplayer.companion.PlaylistInbox
 import io.github.greeeny101.musicplayer.MusicPlayerApplication
 import io.github.greeeny101.musicplayer.audio.Equalizer
 import io.github.greeeny101.musicplayer.audio.Limiter
@@ -206,6 +207,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** When each playlist was last sent for the song list (step 9d), by its id. */
     var playlistsSentAt by mutableStateOf<Map<String, Long>>(emptyMap())
+        private set
+
+    /** When the songs added by hand were last sent to the companion, and how many. */
+    var handAddedSent by mutableStateOf<PlaylistInbox.HandAddedSent?>(null)
         private set
 
     // Playlists
@@ -456,6 +461,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { container.songListUpdates.status.collect { songListStatus = it } }
         viewModelScope.launch { container.updates.status.collect { updateStatus = it } }
         viewModelScope.launch { container.playlistInbox.sentAt.collect { playlistsSentAt = it } }
+        viewModelScope.launch { container.playlistInbox.handAddedSent.collect { handAddedSent = it } }
         viewModelScope.launch { container.google.account.filterNotNull().collect { googleAccount = it } }
         viewModelScope.launch {
             while (true) {

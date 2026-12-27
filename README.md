@@ -95,7 +95,7 @@ Someone's birthday? On the **YouTube** screen, tap **Number 1s** and type a date
 
 Staff can add requests and skip songs from their own phone, with nothing to install.
 
-1. On the tablet, go to **YouTube** and tap **Phone link**. A QR code appears.
+1. On the tablet, open **Settings** (the cog, needs your PIN), find **Phone link** and tap **Show the QR code**.
 2. Scan it with the phone's camera. The phone must be on the **bar's Wi-Fi**.
 3. The page opens. Save it to the phone's home screen to find it again easily.
 
@@ -108,7 +108,7 @@ The page can also copy songs from the phone to the tablet: see "Copy songs from 
 <img src="docs/images/phone-page.png" alt="The phone page" width="300">
 
 
-If a phone gets lost or someone leaves, tap **New code** (needs the PIN). Every phone then has to scan the new QR code.
+If a phone gets lost or someone leaves, tap **New code** under the QR code (needs the PIN). Every phone then has to scan the new QR code.
 
 ---
 

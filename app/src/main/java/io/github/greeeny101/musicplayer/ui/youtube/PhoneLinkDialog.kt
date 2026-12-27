@@ -24,9 +24,10 @@ import io.github.greeeny101.musicplayer.ui.components.QrCode
 import kotlinx.coroutines.delay
 
 /**
- * The QR code that opens the phone link page (decided 2026-12-20). Anyone can show it; a new code, which
- * locks out every phone that had the old one, needs the PIN. Opened with Upload songs (phase 7), it says how to
- * send songs instead: the code and the page are the same.
+ * The QR code that opens the phone link page (decided 2026-12-20). Opened from Settings (moved there from the
+ * YouTube screen, 2026-12-27), or by anyone with Playlists › Upload songs (phase 7), when it says how to send songs
+ * instead: the code and the page are the same. A new code, which locks out every phone that had the old one, needs
+ * the PIN.
  */
 @Composable
 fun PhoneLinkDialog(vm: AppViewModel) {

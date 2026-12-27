@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.greeeny101.musicplayer.companion.SongListStatus.Problem
@@ -43,8 +44,15 @@ class PlaylistInbox(
 
     /** When each playlist was last sent, by its id. */
     val sentAt: StateFlow<Map<String, Long>> = store.data
-        .map { saved -> saved.sent().entries.associate { (id, sent) -> id.toString() to sent.at } }
+        .map { saved -> (saved.sent() - InboxPlaylist.LIBRARY_ID).entries.associate { (id, sent) -> id.toString() to sent.at } }
         .stateIn(scope, SharingStarted.Eagerly, emptyMap())
+
+    /** The songs added by hand, as last sent; [songs] is null when 0.9.3 sent them, which didn't keep the number. */
+    data class HandAddedSent(val at: Long, val songs: Int?)
+
+    val handAddedSent: StateFlow<HandAddedSent?> = store.data
+        .map { saved -> saved.sent()[InboxPlaylist.LIBRARY_ID]?.let { HandAddedSent(it.at, saved[HAND_ADDED]) } }
+        .stateIn(scope, SharingStarted.Eagerly, null)
 
     /** [count]: playlists sent; [problem]: why the rest, or one of them, wasn't. */
     data class Result(val count: Int, val problem: Problem?)
@@ -91,7 +99,10 @@ class PlaylistInbox(
                 val content = playlist.toJson(Instant.ofEpochMilli(at)).toByteArray()
                 val songs = if (playlist.songs.size == 1) "1 song" else "${playlist.songs.size} songs"
                 put(key, path, content, "${if (playlist.kind == InboxPlaylist.Kind.LIBRARY) "Songs added by hand" else "Playlist"} from $tablet: ${playlist.name} ($songs)", last?.sha?.takeIf { last.path == path })
-                store.edit { it[keyOf(saved.id)] = Sent(at, signature, InboxPlaylist.gitSha(content), path).toText() }
+                store.edit {
+                    it[keyOf(saved.id)] = Sent(at, signature, InboxPlaylist.gitSha(content), path).toText()
+                    if (playlist.kind == InboxPlaylist.Kind.LIBRARY) it[HAND_ADDED] = playlist.songs.size
+                }
                 if (playlist.kind != InboxPlaylist.Kind.LIBRARY) count++
             } catch (e: Refused) {
                 Log.i(TAG, "GitHub answered ${e.code} to playlist ${saved.id}")
@@ -189,6 +200,7 @@ class PlaylistInbox(
         const val TAG = "PlaylistInbox"
         const val PLAYLIST = "playlist_"
         val REPO = stringPreferencesKey("repo")
+        val HAND_ADDED = intPreferencesKey("hand_added_songs")
 
         /** The companion reads files up to 10 MB; GitHub's answer has them in base64. */
         const val MAX_FILE_BYTES = 20L * 1024 * 1024
