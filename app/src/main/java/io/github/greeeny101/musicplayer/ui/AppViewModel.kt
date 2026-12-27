@@ -190,6 +190,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var songListStatus by mutableStateOf(container.songListUpdates.status.value)
         private set
 
+    /** New versions of MusicPlayer: what's waiting and how it went. */
+    var updateStatus by mutableStateOf(container.updates.status.value)
+        private set
+
+    /** The "A new version is ready" dialog. */
+    var updateShown by mutableStateOf(false)
+        private set
+
     /** When each playlist was last sent for the song list (step 9d), by its id. */
     var playlistsSentAt by mutableStateOf<Map<String, Long>>(emptyMap())
         private set
@@ -419,6 +427,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { container.songListImporter.importing.collect { importingSongList = it } }
         viewModelScope.launch { container.songListImporter.last.collect { songListUpdate = it } }
         viewModelScope.launch { container.songListUpdates.status.collect { songListStatus = it } }
+        viewModelScope.launch { container.updates.status.collect { updateStatus = it } }
         viewModelScope.launch { container.playlistInbox.sentAt.collect { playlistsSentAt = it } }
         viewModelScope.launch {
             while (true) {
@@ -944,6 +953,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { message = container.songListUpdates.checkNow() }
     }
 
+    // ---------------------------------------------------------------- new versions of MusicPlayer
+
+    fun checkForUpdate() {
+        if (updateStatus.working != null) return
+        viewModelScope.launch { message = container.updates.checkNow() }
+    }
+
+    fun showUpdate() {
+        updateShown = true
+    }
+
+    fun hideUpdate() {
+        updateShown = false
+    }
+
+    /** The app closes by itself once Android has the new version. */
+    fun updateNow() {
+        updateShown = false
+        if (updateStatus.working != null) return
+        viewModelScope.launch { container.updates.updateNow()?.let { message = it } }
+    }
+
     fun forgetSongListKey() = requirePin("Forget the GitHub key") {
         viewModelScope.launch {
             container.songListUpdates.forgetKey()
@@ -1411,7 +1442,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Whether the app is on screen: YouTube may only play while its video can be seen. */
     fun setAppOnScreen(onScreen: Boolean) {
         container.youTube.setOnScreen(onScreen)
+        container.updates.onScreen = onScreen
         if (!onScreen) return
+        // Permissions for updates may just have been given in Android's settings.
+        viewModelScope.launch { container.updates.refresh() }
         // The phone link page runs from when the app first opens (and starts again if it failed).
         container.phoneServer.start()
         container.songListUpdates.onScreen()

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -44,6 +45,7 @@ import io.github.greeeny101.musicplayer.ui.pin.PinDialog
 import io.github.greeeny101.musicplayer.ui.playlists.PlaylistsScreen
 import io.github.greeeny101.musicplayer.ui.playlists.ImportDialogs
 import io.github.greeeny101.musicplayer.ui.settings.SettingsScreen
+import io.github.greeeny101.musicplayer.ui.settings.UpdateDialog
 import io.github.greeeny101.musicplayer.ui.theme.MusicPlayerTheme
 import io.github.greeeny101.musicplayer.ui.youtube.YouTubeScreen
 
@@ -138,6 +140,7 @@ fun MusicPlayerApp(vm: AppViewModel = viewModel()) {
         }
 
         ImportDialogs(vm)
+        if (vm.updateShown) UpdateDialog(vm)
         vm.removedAsk?.let { RemovedAskDialog(it, onAnswer = vm::answerRemovedAsk, onDismiss = vm::dismissRemovedAsk) }
         vm.pinRequest?.let { request ->
             PinDialog(reason = request.reason, onSubmit = vm::submitPin, onDismiss = vm::cancelPin)
@@ -181,6 +184,14 @@ private fun TopBar(vm: AppViewModel) {
             NavTab("Playlists", Icons.AutoMirrored.Filled.QueueMusic, vm.screen == Screen.PLAYLISTS) { vm.open(Screen.PLAYLISTS) }
             NavTab("YouTube", Icons.Filled.OndemandVideo, vm.screen == Screen.YOUTUBE) { vm.open(Screen.YOUTUBE) }
             Spacer(Modifier.weight(1f))
+            if (vm.updateStatus.showSign) {
+                FilledTonalButton(onClick = vm::showUpdate, contentPadding = PaddingValues(horizontal = 14.dp)) {
+                    Icon(Icons.Filled.SystemUpdate, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    // With the padlock beside it there's no room for more.
+                    Text(if (vm.isUnlocked) "Update" else "Update ready", maxLines = 1)
+                }
+            }
             // Only while unlocked: locked, whatever needs the PIN asks for it by itself (decided 2026-12-27).
             if (vm.isUnlocked) {
                 IconButton(onClick = vm::lockNow) {

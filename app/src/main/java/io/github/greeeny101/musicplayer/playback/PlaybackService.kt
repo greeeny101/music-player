@@ -40,6 +40,11 @@ class PlaybackService : MediaSessionService() {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        // This version can't start: only the rescue screen runs.
+        if ((application as MusicPlayerApplication).needsRescue) {
+            stopSelf()
+            return
+        }
         val sound = container.sound
         // The sound chain (auto-level, this-song volume, EQ, limiter) sits in the player's audio path.
         val renderers = object : DefaultRenderersFactory(this) {

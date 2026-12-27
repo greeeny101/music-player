@@ -45,6 +45,7 @@ class SongListUpdates(
     private val http: Http,
     private val importer: SongListImporter,
     private val inbox: PlaylistInbox,
+    private val report: TabletReport,
     private val scope: CoroutineScope,
 ) {
     private val store = context.companionDataStore
@@ -61,6 +62,9 @@ class SongListUpdates(
         /** When the tablet's playlists were last gone through, and what went wrong if it won't put itself right. */
         val SENT = longPreferencesKey("playlists_sent_at")
         val SEND_PROBLEM = stringPreferencesKey("playlists_problem")
+
+        /** When the report on this tablet was last sent. */
+        val REPORTED = longPreferencesKey("reported_at")
 
         /** Which list was imported last: GitHub's ETag for it, its version, and the [LIST_READER] that read it. */
         val ETAG = stringPreferencesKey("list_etag")
@@ -93,6 +97,8 @@ class SongListUpdates(
             delay(60_000)
             while (true) {
                 val saved = store.data.first()
+                // First, in case one of the others is what crashes the app.
+                if (isDue(saved[Keys.REPORTED]) || report.hasNews()) sendReport()
                 if (isDue(saved[Keys.CHECKED]) || passing.value != null) check(byHand = false)
                 // After the check, so they go with the newest list's ids. On its own when only the sending didn't work.
                 if (isDue(saved[Keys.SENT])) sendPlaylists()
@@ -120,6 +126,7 @@ class SongListUpdates(
         }
         // GitHub didn't answer, or not to this key: once is enough to say so.
         if (checked is Checked.Failed && checked.problem in setOf(Problem.OFFLINE, Problem.LATER, Problem.KEY_REFUSED)) return list
+        if (report.hasNews()) sendReport()
         val sent = sendPlaylists() ?: return list
         return listOfNotNull(
             list,
@@ -238,6 +245,14 @@ class SongListUpdates(
         }
     }
 
+    /** How this tablet is doing. Tried again within the hour if it doesn't arrive; nothing is said to staff. */
+    private suspend fun sendReport() = lock.withLock {
+        val saved = store.data.first()
+        val key = keyFrom(saved) ?: return@withLock
+        if (saved[Keys.PROBLEM] == Problem.KEY_REFUSED.name) return@withLock
+        if (report.send(key)) store.edit { it[Keys.REPORTED] = System.currentTimeMillis() }
+    }
+
     private suspend fun fetch(key: CompanionKey, etag: String?, version: Int?, file: File): Checked {
         val answer = try {
             withContext(Dispatchers.IO) { http.fetch(key.fileUrl(LIST_FILE), file, headers(key, etag), MAX_LIST_BYTES) }
@@ -309,18 +324,12 @@ class SongListUpdates(
         return Checked.Failed(problem)
     }
 
-    private fun keyFrom(saved: Preferences): CompanionKey? = CompanionKey(
-        repo = saved[Keys.REPO] ?: return null,
-        branch = saved[Keys.BRANCH] ?: return null,
-        token = saved[Keys.TOKEN] ?: return null,
-        api = saved[Keys.API] ?: CompanionKey.GITHUB,
-    )
-
     private fun MutablePreferences.forgetList() {
         remove(Keys.ETAG)
         remove(Keys.VERSION)
         remove(Keys.CHECKED)
         remove(Keys.SENT)
+        remove(Keys.REPORTED)
     }
 
     private fun describe(result: Checked): String = when (result) {
@@ -330,22 +339,32 @@ class SongListUpdates(
         is Checked.Failed -> result.problem.name
     }
 
-    private companion object {
-        const val TAG = "SongListUpdates"
+    companion object {
+        /** The key on this tablet, for the rescue screen, where nothing else of the app runs. */
+        suspend fun savedKey(context: Context): CompanionKey? = keyFrom(context.companionDataStore.data.first())
+
+        private fun keyFrom(saved: Preferences): CompanionKey? = CompanionKey(
+            repo = saved[Keys.REPO] ?: return null,
+            branch = saved[Keys.BRANCH] ?: return null,
+            token = saved[Keys.TOKEN] ?: return null,
+            api = saved[Keys.API] ?: CompanionKey.GITHUB,
+        )
+
+        private const val TAG = "SongListUpdates"
 
         /** What the companion's `tools/tablet_key.py` writes. */
-        const val KEY_FILE = "companion.json"
-        const val MAX_KEY_FILE_BYTES = 16 * 1024L
+        private const val KEY_FILE = "companion.json"
+        private const val MAX_KEY_FILE_BYTES = 16 * 1024L
 
-        const val LIST_FILE = "song-list.json"
+        private const val LIST_FILE = "song-list.json"
 
         /** The list is about 5 MB. */
-        const val MAX_LIST_BYTES = 50L * 1024 * 1024
+        private const val MAX_LIST_BYTES = 50L * 1024 * 1024
 
         /** Checked again after this long (so "once a day" doesn't creep later each day). */
-        const val CHECK_EVERY_MS = 20 * 60 * 60_000L
+        private const val CHECK_EVERY_MS = 20 * 60 * 60_000L
 
         /** Put this up by one when the app reads something new from the list, so every tablet fetches it again. */
-        const val LIST_READER = 1
+        private const val LIST_READER = 1
     }
 }

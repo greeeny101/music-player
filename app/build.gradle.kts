@@ -18,8 +18,18 @@ android {
         minSdk = 29
         // 35, not 36: apps targeting 36 can't lock orientation on Android 16+ tablets.
         targetSdk = 35
-        versionCode = 27
-        versionName = "0.8.8-beta"
+        versionCode = 28
+        versionName = "0.9.0-beta"
+
+        // Where new versions come from. For trying updates on the virtual tablet: -PtestUpdatePage=http://… (a small
+        // server on the Mac) and -PtestVersion=<code>. tools/release.sh refuses to publish a build made with either.
+        val testPage = providers.gradleProperty("testUpdatePage").orNull
+        buildConfigField("String", "UPDATE_PAGE", "\"${testPage ?: "https://github.com/greeeny101/music-player"}\"")
+        manifestPlaceholders["testCleartext"] = (testPage != null).toString()
+        providers.gradleProperty("testVersion").orNull?.let {
+            versionCode = it.toInt()
+            versionName = "0.9.0-test$it"
+        }
     }
 
     // The release key and its password live outside the project, in ~/.gradle/gradle.properties
@@ -55,6 +65,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

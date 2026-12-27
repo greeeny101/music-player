@@ -9,6 +9,7 @@ import io.github.greeeny101.musicplayer.charts.UkNumberOnes
 import io.github.greeeny101.musicplayer.charts.UsNumberOnes
 import io.github.greeeny101.musicplayer.companion.PlaylistInbox
 import io.github.greeeny101.musicplayer.companion.SongListUpdates
+import io.github.greeeny101.musicplayer.companion.TabletReport
 import io.github.greeeny101.musicplayer.data.AppDatabase
 import io.github.greeeny101.musicplayer.data.CoverStore
 import io.github.greeeny101.musicplayer.data.Http
@@ -18,6 +19,7 @@ import io.github.greeeny101.musicplayer.data.RemovedSongs
 import io.github.greeeny101.musicplayer.data.SavedSettings
 import io.github.greeeny101.musicplayer.data.SessionStore
 import io.github.greeeny101.musicplayer.data.SettingsStore
+import io.github.greeeny101.musicplayer.data.appVersion
 import io.github.greeeny101.musicplayer.library.LibraryRepository
 import io.github.greeeny101.musicplayer.library.OnlineLookup
 import io.github.greeeny101.musicplayer.library.SongListImporter
@@ -28,6 +30,11 @@ import io.github.greeeny101.musicplayer.playlists.SongFinder
 import io.github.greeeny101.musicplayer.remote.PhoneLink
 import io.github.greeeny101.musicplayer.remote.PhoneRequests
 import io.github.greeeny101.musicplayer.remote.PhoneServer
+import io.github.greeeny101.musicplayer.update.DataCopy
+import io.github.greeeny101.musicplayer.update.StartGuard
+import io.github.greeeny101.musicplayer.update.UpdateStore
+import io.github.greeeny101.musicplayer.update.Updater
+import io.github.greeeny101.musicplayer.update.Updates
 import io.github.greeeny101.musicplayer.upload.UploadStore
 import io.github.greeeny101.musicplayer.upload.Uploads
 import io.github.greeeny101.musicplayer.youtube.RecentRequests
@@ -35,20 +42,30 @@ import io.github.greeeny101.musicplayer.youtube.YouTubeApi
 import io.github.greeeny101.musicplayer.youtube.YouTubeController
 import io.github.greeeny101.musicplayer.youtube.YouTubePlaylistImport
 import io.github.greeeny101.musicplayer.youtube.YouTubeSearch
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class MusicPlayerApplication : Application() {
     lateinit var container: AppContainer
         private set
 
+    /** This version keeps crashing at its start, so nothing of the app runs but the rescue screen. */
+    var needsRescue = false
+        private set
+
     override fun onCreate() {
         super.onCreate()
+        // The rescue screen has a process of its own, where nothing of the app may run.
+        if (getProcessName() != packageName) return
+        needsRescue = StartGuard(this).begin()
+        if (needsRescue) return
         container = AppContainer(this)
     }
 }
@@ -69,7 +86,9 @@ class AppContainer(app: Application) {
     val songListImporter = SongListImporter(library, playlists, removedSongs, File(app.filesDir, "songlist/last-update.txt"), scope)
     /** The tablet's playlists, sent to the companion so their songs join the song list (step 9d). */
     val playlistInbox = PlaylistInbox(app, http, playlists::forInbox, { settings.settings.filterNotNull().first().tabletName }, scope)
-    val songListUpdates = SongListUpdates(app, http, songListImporter, playlistInbox, scope)
+    /** How this tablet is doing, for the owner's private repository: its version, updates and crashes. */
+    private val tabletReport = TabletReport(app, http) { settings.settings.filterNotNull().first().tabletName }
+    val songListUpdates = SongListUpdates(app, http, songListImporter, playlistInbox, tabletReport, scope)
     val lookup = OnlineLookup(database, http, scope, library.songs)
     val covers = CoverStore(app, http)
     /** Shared by the queue (main thread) and the player's sound chain (audio thread). */
@@ -126,7 +145,30 @@ class AppContainer(app: Application) {
         scope,
     )
 
+    /** New versions of MusicPlayer, from its public GitHub page. */
+    val updates = Updates(
+        app,
+        Updater(app, http, UpdateStore(app)),
+        scope,
+        playing = { queue.state.value.playing },
+        busyWith = {
+            when {
+                uploads.status.value != null -> "A phone is sending songs"
+                songListImporter.importing.value || songListUpdates.status.value.checking -> "The song list is being updated"
+                else -> null
+            }
+        },
+        prepare = {
+            queue.snapshot()?.let { session.save(it) }
+            val version = appVersion(app).orEmpty()
+            withContext(Dispatchers.IO) { DataCopy(app, database).make(version) }
+        },
+    )
+
     init {
+        updates.start()
+        // Anything that changes what's playing or Up Next is somebody using the app, also from a phone.
+        scope.launch { queue.state.collect { updates.touched() } }
         // Only once: from then on the EQ dialog sets it while a fader moves, so a slower save never puts it back.
         scope.launch { sound.globalEq = settings.settings.filterNotNull().first().allSongsEq }
         scope.launch {

@@ -160,6 +160,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 val context = LocalContext.current
                 val version = remember { appVersion(context) }
                 Text("MusicPlayer ${version.orEmpty()}".trim(), style = MaterialTheme.typography.titleMedium)
+                UpdateSection(vm)
                 Hint(
                     "UK number ones come from Wikipedia's \"List of UK singles chart number ones\" pages (CC BY-SA 4.0), " +
                         "checked for new ones about once a week. US number ones, for dates before the UK chart, come from " +

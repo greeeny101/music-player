@@ -1,5 +1,6 @@
 package io.github.greeeny101.musicplayer
 
+import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
@@ -14,13 +15,20 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.MusicPlayerApp
+import io.github.greeeny101.musicplayer.update.RescueActivity
 
 class MainActivity : ComponentActivity() {
     /** The same view model the screens use (both belong to this activity). */
     private val vm: AppViewModel by viewModels()
+    private val app get() = application as MusicPlayerApplication
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (app.needsRescue) {
+            startActivity(Intent(this, RescueActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            finish()
+            return
+        }
         enableEdgeToEdge()
         // The bar tablet should never go to sleep while the app is open.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -51,6 +59,12 @@ class MainActivity : ComponentActivity() {
                 return false // Android tries again next frame
             }
         })
+    }
+
+    /** An update waits until nobody is using the app. */
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        if (!app.needsRescue) app.container.updates.touched()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

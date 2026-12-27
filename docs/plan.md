@@ -898,6 +898,104 @@ All ten mockup screens are there. What differs from the plan above, or was settl
 
 **Not tried:** a real phone, an iPhone, the old tablet's Chrome, a folder of hundreds of songs, and the bar's Wi-Fi speed. Uploads go to the tablet's own storage, not an SD card.
 
+## Phase 8 in detail: updates over the internet (planned 2026-12-27, not built)
+
+**Deadline: proved on the bar tablet by 31 December 2026**, the last day with the cable for months. Version **0.9.0**, no database change.
+
+### What was decided (the user, 2026-12-27)
+
+| Question | Decision |
+|---|---|
+| Google's developer verification (from January 2027 it can refuse installs and updates of unregistered apps) | **A full Android Developer Console account** (25 US dollars, photo ID, proof of address). Nothing to do on any tablet |
+| When a new version goes on | **By itself, only between 2:00 and 12:00** (the tablet's clock), once the music has been stopped for 30 minutes. **Update now** in Settings works at any time |
+| The window keeps being missed | **After 2 days**, an *Update ready* sign in the top bar, which staff can tap at any time |
+| Where versions come from | **Releases on the public MusicPlayer page** (`greeeny101/music-player`); no key needed |
+| Reporting back | **Yes, to the private repository:** version, how the last update went, crash details |
+| Publishing | **One command, only after the user's OK**, with GitHub's `gh` tool (the user signs in once) |
+| Trying it | At the user's home, on their Wi-Fi, with the cable in |
+
+Claude's defaults, not asked: it also waits until nobody has touched the screen for 5 minutes, so opening the app in the morning to play isn't interrupted. No PIN for *Update now*. A new version is looked for a minute after start, then every 6 hours, and is downloaded straight away. The first version leaves 6e out.
+
+### Mockups
+
+```
+SETTINGS › ABOUT
+  MusicPlayer 0.9.0-beta
+  0.9.1-beta is ready. It goes on by itself between 2:00 and
+  12:00, when the music has been stopped for 30 minutes.
+                                  [Check now]  [Update now]
+
+TOP BAR, only after 2 missed days
+  Now Playing  Library  …     [Update ready]   Wi-Fi  Battery  ⚙
+
+UPDATE NOW, or the sign tapped
+┌────────────────────────────────────────────────┐
+│ A new version is ready                       ✕ │
+│ 0.9.1-beta                                     │
+│  • The padlock only shows while unlocked       │
+│ The music stops for about a minute.            │
+│ Playlists and settings are kept.               │
+│                      [Later]   [Update now]    │
+└────────────────────────────────────────────────┘
+
+MUSICPLAYER CAN'T START (after 2 failed starts)
+┌────────────────────────────────────────────────┐
+│ MusicPlayer couldn't start                     │
+│ Looking for a repaired version…                │
+│ Your music and playlists are safe.             │
+│                [Try again]   [Look again]      │
+└────────────────────────────────────────────────┘
+```
+
+### How it works
+
+1. **Which version is newest:** each release holds the APK and a small `update.json` (`versionCode`, `versionName`, the APK's name, size and SHA-256, and what's new in plain words). The tablet reads `https://github.com/greeeny101/music-player/releases/latest/download/update.json`: no key, no GitHub API. A release marked *pre-release* isn't "latest", so it can be tried on the virtual tablet without reaching the bar.
+2. **Before installing:** the size and SHA-256 must match, the app id must be ours, the version code higher, and the signing certificate the same as the installed app's. Otherwise the file is deleted and the problem reported. Android checks the signature again itself.
+3. **Installing:** save the session, copy the database aside (`files/before-update/`, the last one only), then `PackageInstaller` with `USER_ACTION_NOT_REQUIRED`. If Android wants a tap after all (status -1), show its question for *Update now*; by itself, try again the next day and show the *Update ready* sign.
+4. **Afterwards:** a `MY_PACKAGE_REPLACED` receiver reopens the app, paused, if it was on screen before. That needs "appear on top" allowed; without it a notification says *Updated: tap to open MusicPlayer*.
+5. **If a version can't start:** `MusicPlayerApplication` counts starts that crash before 20 s have passed. After 2 in a row it opens a plain screen **before** the database, player or anything else is touched. That screen only looks for a newer version and installs it, at any hour. It must stay tiny, with no Compose, Room or DataStore.
+6. **Going back** is the older code published under a higher version number. Android never installs a lower one over a higher one without wiping the data. **Rule from now on: database changes only add**, and code that goes back keeps the newer database version and its columns, taking out only the feature. The copy from step 3 is a last resort.
+7. **Reports:** `reports/<tablet name>.json` in the private repository, replaced each time, sent with the daily check, after an update and at the first start after a crash: version, when, the update's result, and the last crash's stack trace (cut to 20 KB, without the message, since messages can hold names or addresses). It needs the tablet's GitHub key; updates don't.
+
+### Publishing (`tools/release.sh`, on the Mac)
+
+Checks: a clean commit, tests passing, a version code above the last release's, and `apksigner` showing `CN=MusicPlayer, O=greeeny101`. Then it shows what would go out and stops. Only with the user's OK does it tag the commit, push the tag and create the release with `gh`. Every release keeps its tag, APK and `mapping.txt` (needed to read crash reports; kept on the Mac).
+
+### Order
+
+| By | What | Who |
+|---|---|---|
+| 27–28 Dec | **Open the Android Developer Console account** and pay (Google reviews it, and gives no time) | The user |
+| 28 Dec | Build the updater, the rescue screen and the reports; tests; try it all on the virtual tablet, with pre-releases or a stand-in server | Claude |
+| 28–29 Dec | Register `io.github.greeeny101.musicplayer`: the release key's SHA-256, then an APK signed with that key holding Google's snippet | Claude prepares, the user uploads |
+| 29 Dec | `gh` installed and signed in; `tools/release.sh`. 0.9.0 (code 28) on the bar tablet **by cable**, with both permissions allowed. Tablet on the user's Wi-Fi | Both |
+| 29 Dec | 0.9.1 (code 29) over the internet with *Update now* | Both |
+| 30 Dec, morning | 0.9.2 (code 30), **going back** to 0.9.0's code, left to go on **by itself** in the window | Both |
+| 30–31 Dec | The good version again. Check the bar's Wi-Fi is saved, the report arrived, and Settings shows the right version | Both |
+
+**If Google hasn't accepted the registration by 30 December, midday:** switch on *Developer options › Allow apps from unverified developers* on the bar tablet then. It needs a restart and 24 hours, then choose *indefinitely*. Android may then ask for an *Install anyway* tap at each update, which is better than none going on. It's harmless if the registration comes through later; turn it off then.
+
+### To try
+
+- **Virtual tablet:** window edges (1:59, 2:00, 12:00) and a changed clock; music playing; a touch 4 minutes ago; Wi-Fi lost halfway; a damaged file; another key; a lower version; "install unknown apps" off; "appear on top" off; two updates within a minute; a version made to crash at start, then rescued; the newest version going back with a newer database. Playlists, Up Next, PIN, YouTube key and GitHub key must all survive.
+- **Only the bar tablet can show:** Play Protect with our key, its own Android's behaviour, and how long it takes there.
+
+### What stays risky
+
+- Google's verification hasn't been seen refusing or passing anything here; the registration is the best protection there is.
+- A version that starts but works badly isn't caught by the rescue screen: it's put right by publishing the older code.
+- The bar tablet has to be on Wi-Fi. The trial is on the user's own, so check it connects to the bar's by itself once it's back there.
+
+### As built (2026-12-27, in the worktree `~/MusicPlayer-updates`, branch `updates`; differences from the above)
+
+- **`update/`:** `UpdateRules` (plain Kotlin: the window, the sign, Settings' words), `UpdateStore` (one small file, so the rescue screen can read it), `Updater` (fetch, check, install; blocking), `Updates` (the minute-by-minute loop and the screens' status), `UpdateReceiver` (Android's answers, reopening), `StartGuard` and `CrashText` (crashes at the start), `RescueActivity` (a process of its own, `:rescue`), `DataCopy`. Reports: `companion/TabletReport`. Screens: `ui/settings/UpdateSection`.
+- **The rescue screen comes after 2 crashes within 90 s of starting** (planned: 20 s), because the first daily checks begin 60 s in. It shows the error's name and place in small print, and sends the report too, if one was ever sent before.
+- **No notification when the app can't reopen itself:** Android 13+ wants another permission for that. Settings › About says which of Android's two permissions is missing, with *Allow…*.
+- **While the padlock shows too, the sign only says *Update*:** there's no room for more at the bar tablet's text size.
+- **After a failed check it looks again in 30 minutes**, not 6 hours. An update by itself that didn't go on is tried again after 20 hours.
+- **Nothing is installed by itself while a phone is sending songs or the song list is being updated.** Anything that changes what's playing or Up Next counts as somebody using the app.
+- **Trying it:** `-PtestVersion=<code> -PtestUpdatePage=http://127.0.0.1:9010` with a small server on the Mac (`update.json` and the APKs at the paths GitHub uses) and `adb reverse`. The virtual tablet's clock can't be set, but `adb shell cmd alarm set-timezone <zone>` moves the window. Put it back afterwards (Atlantic/Canary).
+
 ## Parked, for later phases
 
 Noted while starting phase 5 (moved here from the phase 5 handoff note, 2026-12-20):
