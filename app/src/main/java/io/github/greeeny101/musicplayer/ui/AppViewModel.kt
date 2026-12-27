@@ -518,8 +518,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         pinRequest = null
     }
 
-    fun unlock() = requirePin("Unlock owner actions for 5 minutes") { message = "Unlocked for 5 minutes" }
-
     fun lockNow() {
         unlockedUntil = 0
         isUnlocked = false

@@ -14,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.OndemandVideo
@@ -182,12 +181,11 @@ private fun TopBar(vm: AppViewModel) {
             NavTab("Playlists", Icons.AutoMirrored.Filled.QueueMusic, vm.screen == Screen.PLAYLISTS) { vm.open(Screen.PLAYLISTS) }
             NavTab("YouTube", Icons.Filled.OndemandVideo, vm.screen == Screen.YOUTUBE) { vm.open(Screen.YOUTUBE) }
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = { if (vm.isUnlocked) vm.lockNow() else vm.unlock() }) {
-                Icon(
-                    if (vm.isUnlocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
-                    contentDescription = if (vm.isUnlocked) "Lock owner actions" else "Unlock owner actions",
-                    tint = if (vm.isUnlocked) colors.primary else colors.onSurfaceVariant,
-                )
+            // Only while unlocked: locked, whatever needs the PIN asks for it by itself (decided 2026-12-27).
+            if (vm.isUnlocked) {
+                IconButton(onClick = vm::lockNow) {
+                    Icon(Icons.Filled.LockOpen, contentDescription = "Unlocked: tap to lock now", tint = colors.primary)
+                }
             }
             IconButton(onClick = { vm.open(Screen.SETTINGS) }) {
                 Icon(
