@@ -117,7 +117,7 @@ class QueueController(
 
     private var player: Player? = null
     private var resumePositionMs = 0L
-    private val history = ArrayDeque<QueueItem>()
+    private val history = PlayedSongs(HISTORY_SIZE)
     private var playlistCursor = 0
     private var nextKey = 0L
     private var errorsInARow = 0
@@ -172,6 +172,7 @@ class QueueController(
                 val now = everything().keptOut
                 val added = now - keptOut
                 keptOut = now
+                if (added.isNotEmpty()) passOverKeptOut()
                 if (added.isNotEmpty() && _state.value.source == PlaySource.Everything) {
                     edit { s -> s.copy(upNext = s.upNext.filterNot { !it.isRequest && it.track.id in added }) }
                 }
@@ -320,17 +321,34 @@ class QueueController(
         edit { it.copy(current = current.copy(track = current.track.copy(durationSec = seconds))) }
     }
 
-    /** Back to the start of the song, or to the previous song if this one has only just started. */
+    /**
+     * Back to the start of the song, or to the previous song if this one has only just started ([PlayedSongs] says
+     * which that is). This one then goes to the top of Up Next, unless it's a random song left over from a kept-out
+     * playlist that's no longer the source: it would play in the middle of Everything.
+     */
     fun previous() {
         val s = _state.value
         val current = s.current
-        if (current == null || history.isEmpty() || positionMs() > 5_000) {
+        val previous = if (current == null || positionMs() > 5_000) null else history.back()
+        if (current == null || previous == null) {
             seekTo(0)
             return
         }
-        val previous = history.removeLast()
-        edit { it.copy(current = previous, upNext = withoutLastRandom(listOf(current.copy(key = nextKey++)) + it.upNext)).startingSound() }
+        val staysOut = !current.isRequest && history.isPassedOver(current)
+        edit {
+            val upNext = if (staysOut) it.upNext else withoutLastRandom(listOf(current.copy(key = nextKey++)) + it.upNext)
+            it.copy(current = previous, upNext = upNext).startingSound()
+        }
         loadIntoPlayer(0, s.playing)
+    }
+
+    /** After the source or the kept-out playlists changed: Previous passes over kept-out songs the source hasn't got. */
+    private fun passOverKeptOut() {
+        val s = _state.value
+        val chosen = (s.source as? PlaySource.FromPlaylists)?.playlistIds.orEmpty()
+        val inSource = playlists.value.filter { it.id in chosen }.flatMapTo(HashSet()) { it.trackIds }
+        val keepsOut = everything().keepsOut
+        history.passOver(s.current) { it.id !in inSource && keepsOut(it) }
     }
 
     fun seekTo(ms: Long) {
@@ -418,7 +436,7 @@ class QueueController(
         }
         followPlaylistOrder()
         if (current != null) advance(play = s.playing) else if (gone.isNotEmpty()) refill()
-        history.removeAll { just.matches(it.track) }
+        history.remove(just::matches)
         return Dropped(current, gone)
     }
 
@@ -454,7 +472,7 @@ class QueueController(
     /** The song with [key]: playing, in Up Next, or played a moment ago (a phone's page can be a few seconds behind). */
     fun item(key: Long): QueueItem? {
         val s = _state.value
-        return s.current?.takeIf { it.key == key } ?: s.upNext.find { it.key == key } ?: history.lastOrNull { it.key == key }
+        return s.current?.takeIf { it.key == key } ?: s.upNext.find { it.key == key } ?: history.find(key)
     }
 
     /**
@@ -509,7 +527,9 @@ class QueueController(
     }
 
     fun setSource(source: PlaySource) {
+        val changed = source != _state.value.source
         edit { it.copy(source = source) }
+        if (changed) passOverKeptOut()
         playlistCursor = 0
         refill(regenerate = true)
     }
@@ -649,10 +669,7 @@ class QueueController(
 
     /** The current song goes into the history and the first of Up Next becomes current. */
     private fun commitAdvance() {
-        _state.value.current?.let { done ->
-            history.addLast(done)
-            if (history.size > HISTORY_SIZE) history.removeFirst()
-        }
+        _state.value.current?.let(history::add)
         if (_state.value.upNext.isEmpty()) refill(sync = false)
         edit { it.copy(current = it.upNext.firstOrNull(), upNext = it.upNext.drop(1)).startingSound() }
         refill(sync = false)
@@ -993,7 +1010,7 @@ class QueueController(
         val cutoff = System.currentTimeMillis() - noRepeatHours() * HOUR_MS
         val playedRecently = buildSet {
             pool.forEach { if ((it.lastPlayedAt ?: 0L) > cutoff) add(it.id) }
-            history.takeLast(10).forEach { add(it.track.id) } // includes songs skipped before they started
+            history.last(10).forEach { add(it.track.id) } // includes songs skipped before they started
         }
         val kept = if (regenerate) s.upNext.filter { it.isRequest } else s.upNext
         val taken = HashSet<String>().apply {
@@ -1018,7 +1035,7 @@ class QueueController(
 
     /** Artists of the songs just before the slot being filled, played or still to come (requests count too). */
     private fun recentArtists(current: QueueItem?, upNext: List<QueueItem>): Set<String> {
-        val before = history.takeLast(MixEngine.ARTIST_GAP) + listOfNotNull(current) + upNext
+        val before = history.last(MixEngine.ARTIST_GAP) + listOfNotNull(current) + upNext
         return before.takeLast(MixEngine.ARTIST_GAP).mapNotNullTo(HashSet()) { MixEngine.artistKey(it.track.artist) }
     }
 

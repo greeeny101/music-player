@@ -7,6 +7,7 @@ import io.github.greeeny101.musicplayer.model.TrackSource
 import io.github.greeeny101.musicplayer.model.YouTubeVideo
 import io.github.greeeny101.musicplayer.model.youTubeTrack
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -114,6 +115,19 @@ class EverythingTest {
         val pool = Everything.build(library + lastChristmas + mariah, listOf(list, christmas), today = 1101)
         assertEquals(listOf(takeOnMe.id, "1", "2"), ids(pool))
         assertEquals(setOf(listCopy.id, listMistletoe.id, "4"), pool.keptOut)
+    }
+
+    @Test
+    fun `any song can be asked about, also one that only the kept-out playlist has`() {
+        val onlyThere = video("onlyThere12", "The Pogues", "Fairytale of New York")
+        val christmas = playlist("xmas", tabletIds = listOf("2"), videos = listOf(onlyThere), keptOut = true, joinFrom = 1201, joinTo = 1226)
+        val november = Everything.build(library, listOf(christmas), today = 1101)
+        assertTrue(november.keepsOut(onlyThere))
+        assertTrue(november.keepsOut(video("otherUpload", "The Pogues", "Fairytale of New York")))
+        assertTrue(november.keepsOut(tooShy))
+        assertFalse(november.keepsOut(venus))
+        assertFalse(november.keepsOut(video("aRequest123", "Someone", "Asked For")))
+        assertFalse(Everything.build(library, listOf(christmas), today = 1210).keepsOut(onlyThere))
     }
 
     @Test

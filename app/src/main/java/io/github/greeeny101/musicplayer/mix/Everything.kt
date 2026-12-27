@@ -24,8 +24,11 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object Everything {
 
-    /** [songs] in Everything; [keptOut]: songs that would be in it but are kept out today. */
-    data class Pool(val songs: List<Track>, val keptOut: Set<String>)
+    /**
+     * [songs] in Everything; [keptOut]: songs that would be in it but are kept out today; [keepsOut]: whether any song
+     * is one of a kept-out playlist's, also one that wouldn't be in Everything anyway (a video only that playlist has).
+     */
+    class Pool(val songs: List<Track>, val keptOut: Set<String>, val keepsOut: (Track) -> Boolean = { false })
 
     fun build(
         library: List<Track>,
@@ -64,13 +67,9 @@ object Everything {
                 list.track(id, byId)?.let { outKeys += keysOf(it) }
             }
         }
-        val out = HashSet<String>()
-        val songs = candidates.values.filter { track ->
-            val keep = track.id !in outIds && keysOf(track).none { it in outKeys }
-            if (!keep) out += track.id
-            keep
-        }
-        return Pool(songs, out)
+        val keepsOut = { track: Track -> track.id in outIds || keysOf(track).any { it in outKeys } }
+        val (out, songs) = candidates.values.partition(keepsOut)
+        return Pool(songs, out.mapTo(HashSet()) { it.id }, keepsOut)
     }
 
     /**
