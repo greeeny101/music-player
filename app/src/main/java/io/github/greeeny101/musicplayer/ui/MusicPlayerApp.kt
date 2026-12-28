@@ -46,6 +46,7 @@ import io.github.greeeny101.musicplayer.ui.nowplaying.NowPlayingScreen
 import io.github.greeeny101.musicplayer.ui.pin.PinDialog
 import io.github.greeeny101.musicplayer.ui.playlists.PlaylistsScreen
 import io.github.greeeny101.musicplayer.ui.playlists.ImportDialogs
+import io.github.greeeny101.musicplayer.ui.playlists.KeptOutDeleteDialog
 import io.github.greeeny101.musicplayer.ui.settings.SettingsScreen
 import io.github.greeeny101.musicplayer.ui.settings.UpdateDialog
 import io.github.greeeny101.musicplayer.ui.theme.MusicPlayerTheme
@@ -62,7 +63,7 @@ fun MusicPlayerApp(vm: AppViewModel = viewModel()) {
         LaunchedEffect(message) {
             if (message != null) {
                 val button = when {
-                    message.undo != null -> "Undo"
+                    message.undo != null || message.undoDelete != null -> "Undo"
                     message.video != null -> "Open in YouTube"
                     else -> null
                 }
@@ -74,7 +75,7 @@ fun MusicPlayerApp(vm: AppViewModel = viewModel()) {
                 )
                 vm.consumeMessage()
                 if (result == SnackbarResult.ActionPerformed) {
-                    if (message.undo != null) vm.undoRemoval(message.undo) else message.video?.let { uriHandler.openUri(it.watchUrl) }
+                    if (button == "Undo") vm.undo(message) else message.video?.let { uriHandler.openUri(it.watchUrl) }
                 }
             }
         }
@@ -162,6 +163,7 @@ fun MusicPlayerApp(vm: AppViewModel = viewModel()) {
         ImportDialogs(vm)
         if (vm.updateShown) UpdateDialog(vm)
         vm.removedAsk?.let { RemovedAskDialog(it, onAnswer = vm::answerRemovedAsk, onDismiss = vm::dismissRemovedAsk) }
+        vm.keptOutDelete?.let { KeptOutDeleteDialog(it, onAnswer = vm::answerKeptOutDelete, onKeep = vm::keepPlaylist) }
         vm.pinRequest?.let { request ->
             PinDialog(reason = request.reason, onSubmit = vm::submitPin, onDismiss = vm::cancelPin)
         }

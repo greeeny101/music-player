@@ -113,6 +113,9 @@ abstract class PlaylistDao {
     @Query("UPDATE playlists SET removed = 1 WHERE id = :id")
     abstract suspend fun markRemoved(id: Long)
 
+    @Query("UPDATE playlists SET removed = 0 WHERE id = :id")
+    abstract suspend fun unmarkRemoved(id: Long)
+
     @Query("SELECT songId FROM playlist_songs WHERE playlistId = :id ORDER BY position")
     abstract suspend fun songIds(id: Long): List<String>
 
@@ -156,6 +159,13 @@ abstract class PlaylistDao {
     open suspend fun delete(id: Long) {
         clearSongs(id)
         deletePlaylist(id)
+    }
+
+    /** Puts back a playlist that was just deleted, as it was. */
+    @Transaction
+    open suspend fun restore(playlist: PlaylistEntity, entries: List<PlaylistSongEntity>) {
+        insert(playlist)
+        entries.chunked(500).forEach { insertEntries(it) }
     }
 
     /** Removes songs from every playlist (deleted from the tablet), closing the gaps in each. */

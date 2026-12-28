@@ -14,6 +14,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import io.github.greeeny101.musicplayer.playlists.KeptOutSongs
+import io.github.greeeny101.musicplayer.data.PlaylistRepository
 import io.github.greeeny101.musicplayer.companion.PlaylistInbox
 import io.github.greeeny101.musicplayer.MusicPlayerApplication
 import io.github.greeeny101.musicplayer.audio.Equalizer
@@ -82,8 +84,17 @@ data class TabletOffer(
     val say: (String) -> String = { it },
 )
 
-/** A message at the bottom of the screen, with "Open in YouTube" for [video] or Undo for songs just removed for good. */
-data class Message(val text: String, val video: YouTubeVideo? = null, val undo: Long? = null)
+/** A message at the bottom of the screen, with "Open in YouTube" for [video] or Undo for songs just removed for good
+ * ([undo]) or a kept-out playlist just deleted ([undoDelete], with [undo] if its songs were removed too). */
+data class Message(
+    val text: String,
+    val video: YouTubeVideo? = null,
+    val undo: Long? = null,
+    val undoDelete: PlaylistRepository.Deleted? = null,
+)
+
+/** Deleting a kept-out playlist would let [songs] into Everything: keep it, delete it, or remove them for good too? */
+class KeptOutDelete(val playlistId: String, val name: String, val songs: KeptOutSongs)
 
 /** Only songs removed for good were asked for: play this once anyway, or put them back? [text] says which and when. */
 class RemovedAsk(
@@ -180,6 +191,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** "Removed for good: play it anyway?", waiting for an answer. */
     var removedAsk by mutableStateOf<RemovedAsk?>(null)
+        private set
+
+    /** "Delete Christmas? Its songs could come up in Everything", waiting for an answer. */
+    var keptOutDelete by mutableStateOf<KeptOutDelete?>(null)
         private set
     var pendingDelete by mutableStateOf<DeleteRequest?>(null)
         private set
@@ -729,8 +744,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun undoRemoval(token: Long) {
-        viewModelScope.launch { message = container.removeForGood.undo(token) }
+    /** The Undo button on [undone]. */
+    fun undo(undone: Message) {
+        viewModelScope.launch {
+            // The playlist first: it keeps the songs out of Everything again before they're put back.
+            undone.undoDelete?.let { container.playlists.putBack(it) }
+            val songsSaid = undone.undo?.let { container.removeForGood.undo(it) }
+            message = if (undone.undoDelete != null) "The playlist is back" else songsSaid
+        }
     }
 
     /** "Put back" on the Removed for good list. */
@@ -1046,12 +1067,47 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         message = "Renamed to \"$clean\""
     }
 
+    /** Asks first when the playlist keeps songs out of Everything (decided 2026-12-28). */
     fun deletePlaylist(id: String) = requirePin("Delete a playlist") {
-        val name = playlistName(id)
+        val playlist = playlists.find { it.id == id } ?: return@requirePin
+        val all = playlists
+        val library = library
+        val removed = removed
+        viewModelScope.launch {
+            val songs = withContext(Dispatchers.Default) { KeptOutSongs.of(playlist, all, library, removed) }
+            if (songs.songs.isEmpty()) deleteNow(id) else keptOutDelete = KeptOutDelete(id, playlist.name, songs)
+        }
+    }
+
+    fun keepPlaylist() {
+        keptOutDelete = null
+    }
+
+    fun answerKeptOutDelete(removeSongs: Boolean) {
+        val ask = keptOutDelete ?: return
+        keptOutDelete = null
+        viewModelScope.launch {
+            // The songs first, so none can come up in between.
+            val removal = if (removeSongs) container.removeForGood.remove(ask.songs.songs) else null
+            if (removal != null) selection = selection - ask.songs.songs.mapTo(HashSet()) { it.id }
+            leavePlaylist(ask.playlistId)
+            val deleted = container.playlists.delete(ask.playlistId)
+            val text = if (removal != null) "Deleted \"${ask.name}\". ${removal.text}" else "Deleted \"${ask.name}\""
+            shownMessage = Message(text, undo = removal?.token, undoDelete = deleted)
+        }
+    }
+
+    /** The playlist is going: it's neither played from nor open any more. */
+    private fun leavePlaylist(id: String) {
         val without = source.without(id)
         if (without != source) chooseSource(without, announce = false)
-        viewModelScope.launch { container.playlists.delete(id) }
         if (openedPlaylistId == id) openedPlaylistId = null
+    }
+
+    private fun deleteNow(id: String) {
+        val name = playlistName(id)
+        leavePlaylist(id)
+        viewModelScope.launch { container.playlists.delete(id) }
         message = if (playlists.find { it.id == id }?.isFolder == true) {
             "Deleted \"$name\". The songs are still in their folder, and it won't be made into a playlist again."
         } else {

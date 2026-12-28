@@ -520,9 +520,26 @@ class PlaylistRepository(
     }
 
     /** A folder playlist is only marked, so its folder isn't made into a playlist again; the files stay. */
-    suspend fun delete(id: String) {
-        val key = id.toLongOrNull() ?: return
-        if (dao.allPlaylists().find { it.id == key }?.folder != null) dao.markRemoved(key) else dao.delete(key)
+    /** What [delete] deleted, for [putBack]. */
+    class Deleted internal constructor(internal val playlist: PlaylistEntity, internal val entries: List<PlaylistSongEntity>)
+
+    suspend fun delete(id: String): Deleted? {
+        val key = id.toLongOrNull() ?: return null
+        val playlist = dao.allPlaylists().find { it.id == key } ?: return null
+        val deleted = Deleted(playlist, dao.entries(key))
+        if (playlist.folder != null) dao.markRemoved(key) else dao.delete(key)
+        return deleted
+    }
+
+    /** Undoes [delete]; returns once the playlist is in [playlists] again (so it keeps its songs out straight away). */
+    suspend fun putBack(deleted: Deleted) {
+        val playlist = deleted.playlist
+        when {
+            playlist.folder != null -> dao.unmarkRemoved(playlist.id)
+            dao.allPlaylists().any { it.id == playlist.id } -> return
+            else -> dao.restore(playlist, deleted.entries)
+        }
+        upToDate()
     }
 
     companion object {

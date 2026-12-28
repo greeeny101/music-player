@@ -202,6 +202,7 @@ The list belongs to this tablet only. It isn't sent anywhere.
 - In an open playlist, tick songs to **Play now**, **Play next** or **Add to queue**, like in the Library. With several ticked, Play now plays the first and puts the rest next.
 - In an open playlist, tap a heading (Title, Artist, Year, Genre, Source, Time) to sort the list, and again to reverse it. This only changes what you see: **Play** still plays the playlist's own order. Tap **#** to go back to that order (you can only drag songs in it).
 - **⋮ › Keep out of Everything** (needs the PIN) is for Christmas or football playlists: their songs only play when you choose that playlist, or between dates you set (for example 1–31 December). A red **⊘ KEPT OUT** label beside the playlist's name shows it's kept out (with **JOINS 1 DEC** if it has dates); between its dates it says **IN EVERYTHING UNTIL 31 DEC**. The label also shows in the opened playlist and in Now Playing's **Source** list.
+- **Deleting a kept-out playlist** asks first, because its songs could then come up at any time. Keep the playlist, delete it and let its songs play, or delete it and remove its songs for good. **Undo** shows for a few seconds afterwards and brings everything back.
 
 ### Bring in a playlist from another app
 1. Save the playlist as a file and put it in the tablet's **Download** folder (with a USB cable, or by email or Google Drive). Or import it straight from a phone (see **Using your phone as a remote**).
