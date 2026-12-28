@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -24,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +47,7 @@ import io.github.greeeny101.musicplayer.ui.components.ArtworkTile
 import io.github.greeeny101.musicplayer.ui.components.EmptyState
 import io.github.greeeny101.musicplayer.ui.components.Panel
 import io.github.greeeny101.musicplayer.ui.components.SectionLabel
+import io.github.greeeny101.musicplayer.ui.playlists.AddToPlaylistItem
 import io.github.greeeny101.musicplayer.youtube.YouTubeApi.LinkCheck
 
 /**
@@ -148,8 +151,9 @@ fun YouTubeScreen(vm: AppViewModel) {
 private fun Lists(vm: AppViewModel, choose: (Track, RequestAction) -> Unit) {
     val tablet = vm.tabletShown
     val results = vm.youTubeResults
-    val recent = vm.recentShown
-    if (tablet.isEmpty() && results.isEmpty() && recent.isEmpty()) {
+    val saved = vm.savedShown
+    val recent = vm.recentShown.filterNot { r -> saved.any { it.track.id == r.id } }
+    if (tablet.isEmpty() && saved.isEmpty() && results.isEmpty() && recent.isEmpty()) {
         if (vm.youTubeQuery.isBlank()) {
             EmptyState(
                 Icons.Filled.OndemandVideo,
@@ -159,9 +163,9 @@ private fun Lists(vm: AppViewModel, choose: (Track, RequestAction) -> Unit) {
             EmptyState(
                 Icons.Filled.Search,
                 if (vm.hasYouTubeKey) {
-                    "Nothing on the tablet or in recent requests matches. Press Search to look on YouTube."
+                    "Nothing on the tablet, in its playlists or in recent requests matches. Press Search to look on YouTube."
                 } else {
-                    "Nothing on the tablet or in recent requests matches. Paste a YouTube link instead."
+                    "Nothing on the tablet, in its playlists or in recent requests matches. Paste a YouTube link instead."
                 },
             )
         }
@@ -175,6 +179,13 @@ private fun Lists(vm: AppViewModel, choose: (Track, RequestAction) -> Unit) {
                 HorizontalDivider()
             }
         }
+        if (saved.isNotEmpty()) {
+            item(key = "saved") { ListHeader(Icons.AutoMirrored.Filled.PlaylistPlay, "YouTube songs in your playlists") }
+            items(saved, key = { "s" + it.track.id }) { (track, playlist) ->
+                SongRow(track, "${track.artist} · in $playlist" + removedNote(vm, track), choose, onAddToPlaylist = vm::askPlaylist)
+                HorizontalDivider()
+            }
+        }
         if (results.isNotEmpty()) {
             item(key = "results") { ListHeader(Icons.Filled.OndemandVideo, "On YouTube") }
             items(results, key = { "r" + it.id }) { track ->
@@ -185,7 +196,7 @@ private fun Lists(vm: AppViewModel, choose: (Track, RequestAction) -> Unit) {
             item(key = "recent") { ListHeader(Icons.Filled.History, "Recent YouTube requests") }
             items(recent, key = { "y" + it.id }) { track ->
                 val length = track.durationSec.takeIf { it > 0 }?.let { " · ${formatDuration(it)}" }.orEmpty()
-                SongRow(track, track.artist + length + removedNote(vm, track), choose)
+                SongRow(track, track.artist + length + removedNote(vm, track), choose, onAddToPlaylist = vm::askPlaylist)
                 HorizontalDivider()
             }
         }
@@ -385,9 +396,9 @@ private fun Thumbnail(video: YouTubeVideo, seed: String) {
     )
 }
 
-/** A YouTube video (picture 16:9) or a tablet song (square cover), with Play now / Next / Queue. */
+/** A YouTube video (picture 16:9) or a tablet song (square cover), with Play now / Next / Queue, and ⋮ with [onAddToPlaylist]. */
 @Composable
-private fun SongRow(track: Track, subtitle: String, choose: (Track, RequestAction) -> Unit) {
+private fun SongRow(track: Track, subtitle: String, choose: (Track, RequestAction) -> Unit, onAddToPlaylist: ((Track) -> Unit)? = null) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -422,5 +433,26 @@ private fun SongRow(track: Track, subtitle: String, choose: (Track, RequestActio
         Button(onClick = { choose(track, RequestAction.PLAY_NOW) }) { Text("Play now", maxLines = 1) }
         OutlinedButton(onClick = { choose(track, RequestAction.NEXT) }) { Text("Next", maxLines = 1) }
         OutlinedButton(onClick = { choose(track, RequestAction.QUEUE) }) { Text("Queue", maxLines = 1) }
+        if (onAddToPlaylist != null) RowMenu(track, onAddToPlaylist)
+    }
+}
+
+@Composable
+private fun RowMenu(track: Track, onAddToPlaylist: (Track) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    Box {
+        IconButton(
+            onClick = {
+                focus.clearFocus() // as in the Library: the keyboard would leave the menu too little room
+                open = true
+            },
+        ) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${track.title}") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            AddToPlaylistItem {
+                open = false
+                onAddToPlaylist(track)
+            }
+        }
     }
 }

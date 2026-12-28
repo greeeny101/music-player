@@ -10,6 +10,7 @@ import io.github.greeeny101.musicplayer.playlists.FolderPlaylists
 import io.github.greeeny101.musicplayer.playlists.PlaylistEntries
 import io.github.greeeny101.musicplayer.playlists.PlaylistMatcher
 import io.github.greeeny101.musicplayer.playlists.PlaylistRules
+import io.github.greeeny101.musicplayer.playlists.SavedVideos
 import io.github.greeeny101.musicplayer.playlists.YouTubePlaylists
 import io.github.greeeny101.musicplayer.upload.UploadPlaylist
 import kotlinx.coroutines.CoroutineScope
@@ -24,10 +25,12 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.time.LocalDate
 
 /**
  * Playlists, saved on the tablet. A song that's no longer on the tablet stays in the saved playlist
@@ -64,7 +67,12 @@ class PlaylistRepository(
     /** The owner's song list: which of its songs a playlist's song is, and the genre of those that play from YouTube. */
     private val songList: Flow<Map<String, SongListEntry>> = db.songList().observeAll()
         .map { SongList.index(it) }
+        .onEach { listedNow = it }
         .flowOn(Dispatchers.Default)
+
+    /** The latest [songList], once read. */
+    @Volatile
+    private var listedNow: Map<String, SongListEntry> = emptyMap()
 
     val playlists: StateFlow<List<Playlist>> = combine(
         dao.observePlaylists(), dao.observeEntries(), tablet, folders, songList,
@@ -131,16 +139,40 @@ class PlaylistRepository(
     }
 
     /** Returns the new playlist's id. */
-    suspend fun create(name: String, songIds: List<String>): String =
-        dao.create(PlaylistEntity(name = name, createdAt = System.currentTimeMillis()), songIds.distinct()).toString()
+    suspend fun create(name: String, songIds: List<String>, keptOut: Boolean = false): String =
+        dao.create(PlaylistEntity(name = name, createdAt = System.currentTimeMillis(), keptOut = keptOut), songIds.distinct()).toString()
 
-    /** Adds tablet songs to the end, skipping ones already in it. */
-    suspend fun add(id: String, songIds: List<String>) {
-        val key = id.toLongOrNull() ?: return
+    /** Adds tablet songs to the end, skipping ones already in it. Returns how many were added. */
+    suspend fun add(id: String, songIds: List<String>): Int {
+        val key = id.toLongOrNull() ?: return 0
         val existing = dao.entries(key)
         val shown = find(id)?.trackIds.orEmpty().toSet() + existing.map { it.songId }
         val added = songIds.distinct().filterNot { it in shown }
         dao.setEntries(key, existing + added.map { PlaylistSongEntity(key, 0, it) })
+        return added.size
+    }
+
+    /**
+     * Saves a YouTube song at the end of a playlist, called [names], with its year if the song list or its title has one.
+     * False when it's there already ([SavedVideos.add]).
+     */
+    suspend fun addVideo(id: String, video: Track, names: SavedVideos.Names): Boolean = withContext(Dispatchers.Default) {
+        val key = id.toLongOrNull() ?: return@withContext false
+        val year = SongList.find(listedNow, video.video?.listId, names.artist, names.title)?.year
+            ?: YouTubePlaylists.yearInTitle(video.title, LocalDate.now().year)
+        val entry = SavedVideos.entry(video, names, year) ?: return@withContext false
+        val library = tablet.value
+        val rows = SavedVideos.add(dao.entries(key).map { it.toEntry() }, entry) {
+            PlaylistEntries.resolve(it, library.byId, library.byKey, listedNow).trackIds
+        } ?: return@withContext false
+        dao.setEntries(key, rows.mapIndexed { i, row -> PlaylistSongEntity.of(row, key, i) })
+        true
+    }
+
+    /** The tablet's own copy of a YouTube song, which plays instead of it in a playlist. */
+    fun tabletCopy(entry: PlaylistEntries.Entry): Track? {
+        val library = tablet.value
+        return PlaylistEntries.resolve(listOf(entry), library.byId, library.byKey, listedNow).trackIds.firstNotNullOfOrNull(library.byId::get)
     }
 
     /**

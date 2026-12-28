@@ -57,6 +57,8 @@ import io.github.greeeny101.musicplayer.model.youTubeTrack
 import io.github.greeeny101.musicplayer.upload.Uploads
 import io.github.greeeny101.musicplayer.youtube.GoogleAccount
 import io.github.greeeny101.musicplayer.youtube.SignInProblem
+import io.github.greeeny101.musicplayer.playlists.AddToPlaylist
+import io.github.greeeny101.musicplayer.playlists.SavedVideos
 import io.github.greeeny101.musicplayer.youtube.YouTubeAccount
 import io.github.greeeny101.musicplayer.youtube.YouTubeApi
 import io.github.greeeny101.musicplayer.youtube.YouTubePlaylistImport
@@ -103,6 +105,9 @@ class RemovedAsk(
     /** Carries on with what was asked; it's given how to say what was done. */
     val goOn: (say: (String) -> String) -> Unit,
 )
+
+/** Add to playlist, waiting for a playlist to be chosen: tablet songs by [ids], or one [video] with the names to check. */
+class PlaylistAsk(val ids: List<String>, val video: Track? = null, val names: SavedVideos.Names? = null, val fromLibrary: Boolean = false)
 
 /** A row of the Removed for good list: the tablet's copies of the song, and whether it would play from YouTube. */
 data class RemovedRow(val entry: RemovedForGood.Entry, val copies: List<Track>, val onYouTube: Boolean)
@@ -1052,11 +1057,56 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         message = "Added ${songs(ids.size)} to ${playlistName(playlistId)}"
     }
 
-    fun createPlaylist(name: String, trackIds: List<String> = emptyList()) {
+    /** The Add to playlist dialog. */
+    var playlistAsk by mutableStateOf<PlaylistAsk?>(null)
+        private set
+
+    /** Add to playlist for songs ticked in the Library, or one of its songs. */
+    fun askPlaylist(ids: Set<String>) {
+        playlistAsk = PlaylistAsk(ids.toList(), fromLibrary = true)
+    }
+
+    /** Add to playlist for the song playing or a recent YouTube request. */
+    fun askPlaylist(track: Track) {
+        val problem = container.addToPlaylist.problem(track)
+        if (problem != null) {
+            message = problem
+            return
+        }
+        // The player knows how long the video playing is; one over 15 minutes is only ever played by hand.
+        val video = if (track.durationSec == 0 && current?.track?.id == track.id) track.copy(durationSec = currentDurationSec) else track
+        playlistAsk = if (track.isYouTube) PlaylistAsk(emptyList(), video, container.addToPlaylist.names(track)) else PlaylistAsk(listOf(track.id))
+    }
+
+    fun closePlaylistAsk() {
+        playlistAsk = null
+    }
+
+    /** The tablet has its own copy of the YouTube song asked about, under these names. */
+    fun hasTabletCopy(video: Track, names: SavedVideos.Names): Boolean = container.addToPlaylist.onTablet(video, names)
+
+    fun playlistNameTaken(name: String): Boolean = container.addToPlaylist.isTaken(name)
+
+    /** The answer to [playlistAsk]: which playlist, and for a YouTube song what to call it. */
+    fun answerPlaylistAsk(where: AddToPlaylist.Where, names: SavedVideos.Names?) {
+        val ask = playlistAsk ?: return
+        playlistAsk = null
+        val track = ask.video ?: ask.ids.singleOrNull()?.let { id -> library.find { it.id == id } }
+        when {
+            track != null -> viewModelScope.launch {
+                message = container.addToPlaylist.save(track, names ?: container.addToPlaylist.names(track), where).text
+            }
+            where is AddToPlaylist.Where.Existing -> addToPlaylist(ask.ids, where.id)
+            where is AddToPlaylist.Where.New -> createPlaylist(where.name, ask.ids, where.keptOut)
+        }
+        if (ask.fromLibrary) clearSelection()
+    }
+
+    fun createPlaylist(name: String, trackIds: List<String> = emptyList(), keptOut: Boolean = false) {
         val clean = name.trim()
         if (clean.isEmpty()) return
         val ids = trackIds.distinct()
-        viewModelScope.launch { container.playlists.create(clean, ids) }
+        viewModelScope.launch { container.playlists.create(clean, ids, keptOut) }
         message = if (ids.isEmpty()) "Created \"$clean\"" else "Created \"$clean\" with ${songs(ids.size)}"
     }
 
@@ -1435,6 +1485,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             tabletShownFor?.let { (forSongs, forQuery, shown) -> if (forSongs === songs && forQuery == query) return shown }
             return TabletMatch.songsMatching(songs, query).also { tabletShownFor = Triple(songs, query, it) }
         }
+
+    /** YouTube songs saved in playlists that match what's typed, so they can be found again without a search. */
+    val savedShown: List<SavedVideos.Saved>
+        get() {
+            if (youTubeLink != null || youTubePlaylistLink != null) return emptyList()
+            val lists = playlists
+            val query = youTubeQuery
+            savedShownFor?.let { (forLists, forQuery, shown) -> if (forLists === lists && forQuery == query) return shown }
+            val saved = savedVideos?.takeIf { it.first === lists }?.second ?: SavedVideos.all(lists).also { savedVideos = lists to it }
+            return SavedVideos.matching(saved, query).also { savedShownFor = Triple(lists, query, it) }
+        }
+    private var savedShownFor: Triple<List<Playlist>, String, List<SavedVideos.Saved>>? = null
+    private var savedVideos: Pair<List<Playlist>, List<SavedVideos.Saved>>? = null
 
     /** The last [tabletShown], so redrawing the screen for something else doesn't look through every song again. */
     private var tabletShownFor: Triple<List<Track>, String, List<Track>>? = null

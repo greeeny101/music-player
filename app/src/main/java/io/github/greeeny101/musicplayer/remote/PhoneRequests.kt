@@ -4,6 +4,7 @@ import android.util.Log
 import io.github.greeeny101.musicplayer.charts.NumberOneSongs
 import io.github.greeeny101.musicplayer.data.RemovedSongs
 import io.github.greeeny101.musicplayer.library.RemovedForGood
+import io.github.greeeny101.musicplayer.model.Playlist
 import io.github.greeeny101.musicplayer.model.QueueItem
 import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.model.YouTubeVideo
@@ -11,6 +12,8 @@ import io.github.greeeny101.musicplayer.playback.QueueController
 import io.github.greeeny101.musicplayer.playback.RemoveForGood
 import io.github.greeeny101.musicplayer.playback.RequestAction
 import io.github.greeeny101.musicplayer.playback.Requests
+import io.github.greeeny101.musicplayer.playlists.AddToPlaylist
+import io.github.greeeny101.musicplayer.playlists.SavedVideos
 import io.github.greeeny101.musicplayer.youtube.RecentRequests
 import io.github.greeeny101.musicplayer.youtube.TabletMatch
 import io.github.greeeny101.musicplayer.youtube.YouTubeApi
@@ -41,6 +44,8 @@ class PhoneRequests(
     private val search: YouTubeSearch,
     private val removedSongs: RemovedSongs,
     private val removeForGood: RemoveForGood,
+    private val addToPlaylist: AddToPlaylist,
+    private val playlists: StateFlow<List<Playlist>>,
     private val youTubeKey: () -> String?,
 ) {
     enum class Status { PLAYABLE, UNCHECKED, NOT_EMBEDDABLE, NOT_FOUND, PLAYLIST, NOT_A_LINK }
@@ -69,8 +74,8 @@ class PhoneRequests(
 
     data class Now(val current: QueueItem?, val playing: Boolean, val upNext: List<QueueItem>, val upNextCount: Int)
 
-    /** Tablet songs matching typed words, and whether a YouTube search could be made (how many are left). */
-    data class Songs(val songs: List<Track>, val searchOn: Boolean, val left: Int)
+    /** Tablet songs and [saved] YouTube songs matching typed words, and whether a YouTube search could be made (how many are left). */
+    data class Songs(val songs: List<Track>, val saved: List<SavedVideos.Saved>, val searchOn: Boolean, val left: Int)
 
     /** A YouTube search: the videos (each with the tablet's copy of its song, if any), or why there are none. */
     data class Searched(val videos: List<Pair<Track, Track?>>, val problem: String?, val left: Int)
@@ -123,12 +128,22 @@ class PhoneRequests(
     fun songs(typed: String): Songs {
         val key = youTubeKey()
         search.refresh()
-        return Songs(TabletMatch.songsMatching(songs.value.orEmpty(), typed), !key.isNullOrBlank(), search.left.value)
+        return Songs(TabletMatch.songsMatching(songs.value.orEmpty(), typed), SavedVideos.matching(savedVideos(), typed), !key.isNullOrBlank(), search.left.value)
     }
 
-    /** Adds the tablet song with this id. */
+    /** The YouTube songs of playlists, worked out again only when a playlist changes. */
+    private fun savedVideos(): List<SavedVideos.Saved> = synchronized(this) {
+        val lists = playlists.value
+        saved?.takeIf { it.first === lists }?.second ?: SavedVideos.all(lists).also { saved = lists to it }
+    }
+
+    private var saved: Pair<List<Playlist>, List<SavedVideos.Saved>>? = null
+
+    /** Adds the tablet song, or the YouTube song saved in a playlist, with this id. */
     suspend fun addSong(id: String, action: RequestAction, listed: Listed): Added {
-        val song = songs.value?.find { it.id == id } ?: return Added(false, "That song isn't on the tablet any more")
+        val song = songs.value?.find { it.id == id }
+            ?: savedVideos().find { it.track.id == id }?.let { withKnownLength(it.track) }
+            ?: return Added(false, "That song isn't on the tablet any more")
         return put(song, action, listed)
     }
 
@@ -241,6 +256,33 @@ class PhoneRequests(
         Added(true, said)
     }
 
+    /** What Add to playlist shows on a phone: the song's names to check, and the playlists it can go in. */
+    data class PlaylistForm(val track: Track, val names: SavedVideos.Names, val onTablet: Boolean, val playlists: List<Playlist>)
+
+    /** Songs phones are adding to a playlist, by queue key: the music may have moved on before they're done. */
+    private val adding = object : LinkedHashMap<Long, Track>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Track>?) = size > ADDING_KEPT
+    }
+
+    /** Add to playlist, for the song playing: what to show, or why it can't be added. */
+    fun playlistForm(key: Long): Pair<PlaylistForm?, String?> {
+        val track = queue.item(key)?.track ?: return null to "That song isn't playing any more"
+        addToPlaylist.problem(track)?.let { return null to it }
+        synchronized(adding) { adding[key] = track }
+        val names = addToPlaylist.names(track)
+        return PlaylistForm(track, names, addToPlaylist.onTablet(track, names), addToPlaylist.choices()) to null
+    }
+
+    suspend fun addToPlaylist(key: Long, names: SavedVideos.Names, where: AddToPlaylist.Where): Added {
+        val track = synchronized(adding) { adding[key] } ?: queue.item(key)?.track ?: return Added(false, "That song isn't playing any more")
+        val done = addToPlaylist.save(track, names, where)
+        if (done.ok) {
+            queue.announce("From a phone: ${done.text}")
+            Log.i(TAG, "Added to a playlist from a phone")
+        }
+        return Added(done.ok, done.text)
+    }
+
     suspend fun numberOnes(date: LocalDate): NumberOneSongs.Lookup = numberOnes.lookup(date)
 
     /** Adds the number one that reached the top in the week ending [week] (a search happens here if needed). */
@@ -326,5 +368,6 @@ class PhoneRequests(
         const val UP_NEXT_SHOWN = 100
         const val FOUND_KEPT = 60
         const val MAX_QUERY = 100
+        const val ADDING_KEPT = 20
     }
 }

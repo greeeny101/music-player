@@ -45,6 +45,7 @@ import io.github.greeeny101.musicplayer.ui.library.RemovedScreen
 import io.github.greeeny101.musicplayer.ui.nowplaying.NowPlayingScreen
 import io.github.greeeny101.musicplayer.ui.pin.PinDialog
 import io.github.greeeny101.musicplayer.ui.playlists.PlaylistsScreen
+import io.github.greeeny101.musicplayer.ui.playlists.AddToPlaylistDialog
 import io.github.greeeny101.musicplayer.ui.playlists.ImportDialogs
 import io.github.greeeny101.musicplayer.ui.playlists.KeptOutDeleteDialog
 import io.github.greeeny101.musicplayer.ui.settings.SettingsScreen
@@ -162,6 +163,7 @@ fun MusicPlayerApp(vm: AppViewModel = viewModel()) {
         if (vm.inFloatingWindow) return@MusicPlayerTheme
         ImportDialogs(vm)
         if (vm.updateShown) UpdateDialog(vm)
+        vm.playlistAsk?.let { AddToPlaylistDialog(vm, it) }
         vm.removedAsk?.let { RemovedAskDialog(it, onAnswer = vm::answerRemovedAsk, onDismiss = vm::dismissRemovedAsk) }
         vm.keptOutDelete?.let { KeptOutDeleteDialog(it, onAnswer = vm::answerKeptOutDelete, onKeep = vm::keepPlaylist) }
         vm.pinRequest?.let { request ->

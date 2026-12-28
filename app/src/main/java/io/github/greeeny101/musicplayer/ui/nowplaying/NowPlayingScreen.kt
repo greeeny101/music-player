@@ -85,6 +85,7 @@ import io.github.greeeny101.musicplayer.ui.components.VideoSlotBox
 import io.github.greeeny101.musicplayer.ui.components.dragHandle
 import io.github.greeeny101.musicplayer.ui.components.rememberReorderState
 import io.github.greeeny101.musicplayer.ui.library.RemoveForGoodItem
+import io.github.greeeny101.musicplayer.ui.playlists.AddToPlaylistItem
 import io.github.greeeny101.musicplayer.playback.QueueController
 import kotlin.math.roundToInt
 
@@ -182,7 +183,7 @@ private fun DeckPanel(vm: AppViewModel, onOpenSound: () -> Unit) {
                             modifier = Modifier.slowScroll(),
                         )
                     }
-                    if (track != null) DeckMenu(track, onRemoveForGood = { vm.removeForGood(listOf(it)) })
+                    if (track != null) DeckMenu(track, onAddToPlaylist = vm::askPlaylist, onRemoveForGood = { vm.removeForGood(listOf(it)) })
                 }
                 ProgressRow(position = vm.positionSec, duration = vm.currentDurationSec, onSeek = vm::seek)
             }
@@ -219,12 +220,16 @@ private fun DeckPanel(vm: AppViewModel, onOpenSound: () -> Unit) {
 
 /** ⋮ on the song playing: Remove for good takes two taps, so it isn't pressed by accident (decided 2026-12-23). */
 @Composable
-private fun DeckMenu(playing: Track, onRemoveForGood: (Track) -> Unit) {
+private fun DeckMenu(playing: Track, onAddToPlaylist: (Track) -> Unit, onRemoveForGood: (Track) -> Unit) {
     // The song the menu was opened for: the next one may start while it's open.
     var openFor by remember { mutableStateOf<Track?>(null) }
     Box {
         IconButton(onClick = { openFor = playing }) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${playing.title}") }
         DropdownMenu(expanded = openFor != null, onDismissRequest = { openFor = null }) {
+            AddToPlaylistItem {
+                openFor?.let(onAddToPlaylist)
+                openFor = null
+            }
             RemoveForGoodItem {
                 openFor?.let(onRemoveForGood)
                 openFor = null

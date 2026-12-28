@@ -26,6 +26,7 @@ import io.github.greeeny101.musicplayer.library.OnlineLookup
 import io.github.greeeny101.musicplayer.library.SongListImporter
 import io.github.greeeny101.musicplayer.playback.QueueController
 import io.github.greeeny101.musicplayer.playback.RemoveForGood
+import io.github.greeeny101.musicplayer.playlists.AddToPlaylist
 import io.github.greeeny101.musicplayer.playlists.Imports
 import io.github.greeeny101.musicplayer.playlists.SongFinder
 import io.github.greeeny101.musicplayer.remote.PhoneLink
@@ -138,12 +139,14 @@ class AppContainer(app: Application) {
     val imports = Imports(playlists, library.songs, youTubePlaylists, youTubeSearch)
     /** Songs sent from a phone, through the phone link page (phase 7). */
     val uploads = Uploads(UploadStore(app), playlists, library, removedSongs, scope)
+    /** Add to playlist for one song, from the tablet or a phone. */
+    val addToPlaylist = AddToPlaylist(playlists, removedSongs, recentRequests)
     val phoneLink = PhoneLink(app)
     /** The phone link page; started when the app first comes on screen. */
     val phoneServer = PhoneServer(
         app,
         phoneLink,
-        PhoneRequests(queue, library.songs, youTubeApi, recentRequests, numberOneSongs, youTubeSearch, removedSongs, removeForGood) {
+        PhoneRequests(queue, library.songs, youTubeApi, recentRequests, numberOneSongs, youTubeSearch, removedSongs, removeForGood, addToPlaylist, playlists.playlists) {
             settings.settings.value?.youTubeKey
         },
         imports,

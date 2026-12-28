@@ -188,6 +188,7 @@ class QueueController(
                     list.videos.values.forEach {
                         MixEngine.artistKey(it.artist)
                         RemovedForGood.warm(it) // Everything.keys too
+                        if (!list.isSongList) TabletMatch.warm(it)
                     }
                 }
             }

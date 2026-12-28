@@ -44,7 +44,6 @@ import io.github.greeeny101.musicplayer.library.LibrarySort
 import io.github.greeeny101.musicplayer.library.Genres
 import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.InfoChange
-import io.github.greeeny101.musicplayer.model.Playlist
 import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.model.formatDuration
 import io.github.greeeny101.musicplayer.ui.AppViewModel
@@ -55,7 +54,6 @@ import io.github.greeeny101.musicplayer.ui.components.EmptyState
 import io.github.greeeny101.musicplayer.ui.components.LockedLabel
 import io.github.greeeny101.musicplayer.ui.components.Panel
 import io.github.greeeny101.musicplayer.ui.components.Tag
-import io.github.greeeny101.musicplayer.ui.components.TextInputDialog
 import java.time.Instant
 import java.time.Year
 import java.time.ZoneId
@@ -95,7 +93,6 @@ fun LibraryScreen(vm: AppViewModel) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf<LibraryFilter?>(null) }
     var infoTarget by remember { mutableStateOf<Set<String>?>(null) }
-    var playlistTarget by remember { mutableStateOf<Set<String>?>(null) }
 
     val sort = vm.librarySort
     val listed = vm.listedSongs
@@ -187,7 +184,7 @@ fun LibraryScreen(vm: AppViewModel) {
                     songs = songs,
                     vm = vm,
                     onEditInfo = { infoTarget = it },
-                    onAddToPlaylist = { playlistTarget = it },
+                    onAddToPlaylist = vm::askPlaylist,
                 )
             } else {
                 GroupList(tab, searched) { value ->
@@ -201,7 +198,7 @@ fun LibraryScreen(vm: AppViewModel) {
             SelectionBar(
                 vm = vm,
                 onEditInfo = { infoTarget = vm.selection },
-                onAddToPlaylist = { playlistTarget = vm.selection },
+                onAddToPlaylist = { vm.askPlaylist(vm.selection) },
             )
         }
     }
@@ -217,23 +214,6 @@ fun LibraryScreen(vm: AppViewModel) {
                 infoTarget = null
             },
             onDismiss = { infoTarget = null },
-        )
-    }
-    playlistTarget?.let { ids ->
-        ChoosePlaylistDialog(
-            // A folder playlist's songs come from its folder, so songs can't be added to it here.
-            playlists = vm.playlists.filterNot { it.readOnly },
-            onChoose = {
-                vm.addToPlaylist(ids, it.id)
-                vm.clearSelection()
-                playlistTarget = null
-            },
-            onCreate = { name ->
-                vm.createPlaylist(name, ids.toList())
-                vm.clearSelection()
-                playlistTarget = null
-            },
-            onDismiss = { playlistTarget = null },
         )
     }
 }
@@ -662,46 +642,4 @@ private fun SongsForReference(tracks: List<Track>, max: Int = 4) {
             }
         }
     }
-}
-
-/** Pick a playlist for the chosen songs, or make a new one with them in it. */
-@Composable
-private fun ChoosePlaylistDialog(
-    playlists: List<Playlist>,
-    onChoose: (Playlist) -> Unit,
-    onCreate: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var naming by remember { mutableStateOf(false) }
-    if (naming) {
-        TextInputDialog(
-            title = "New playlist",
-            label = "Name",
-            confirm = "Create",
-            onConfirm = onCreate,
-            onDismiss = { naming = false },
-        )
-        return
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add to playlist") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                TextButton(onClick = { naming = true }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Filled.Add, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("New playlist…", modifier = Modifier.weight(1f), maxLines = 1)
-                }
-                if (playlists.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                playlists.forEach { playlist ->
-                    TextButton(onClick = { onChoose(playlist) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(playlist.name, modifier = Modifier.fillMaxWidth(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
 }

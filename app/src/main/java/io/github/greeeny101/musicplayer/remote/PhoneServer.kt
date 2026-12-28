@@ -6,7 +6,9 @@ import io.github.greeeny101.musicplayer.charts.NumberOneSongs
 import io.github.greeeny101.musicplayer.model.QueueItem
 import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.playback.RequestAction
+import io.github.greeeny101.musicplayer.playlists.AddToPlaylist
 import io.github.greeeny101.musicplayer.playlists.Imports
+import io.github.greeeny101.musicplayer.playlists.SavedVideos
 import io.github.greeeny101.musicplayer.remote.UploadJson.text
 import io.github.greeeny101.musicplayer.upload.Uploads
 import io.ktor.http.ContentType
@@ -179,6 +181,7 @@ class PhoneServer(
             val found = requests.songs(call.request.queryParameters["q"].orEmpty().take(MAX_QUERY))
             val reply = JSONObject()
                 .put("songs", JSONArray(found.songs.map(::songJson)))
+                .put("saved", JSONArray(found.saved.map { songJson(it.track).put("playlist", it.playlist).put("thumb", it.track.video?.thumbnailUrl) }))
                 .put("searchOn", found.searchOn)
                 .put("left", found.left)
             call.send(reply.toString(), JSON)
@@ -209,6 +212,35 @@ class PhoneServer(
                 .put("problem", result.problem ?: JSONObject.NULL)
                 .put("left", result.left)
             call.send(reply.toString(), JSON)
+        }
+        // Add to playlist, for the song playing (0.9.7).
+        get("/api/playlists") {
+            if (!allowed(call)) return@get call.refuse()
+            val key = call.request.queryParameters["key"]?.toLongOrNull() ?: return@get call.badRequest()
+            val (form, problem) = requests.playlistForm(key)
+            val reply = if (form == null) {
+                JSONObject().put("ok", false).put("text", problem)
+            } else {
+                JSONObject()
+                    .put("ok", true)
+                    .put("youtube", form.track.isYouTube)
+                    .put("title", form.names.title)
+                    .put("artist", form.names.artist)
+                    .put("onTablet", form.onTablet)
+                    .put("playlists", JSONArray(form.playlists.map { JSONObject().put("id", it.id).put("name", it.name).put("keptOut", it.keptOut) }))
+            }
+            call.send(reply.toString(), JSON)
+        }
+        post("/api/playlists/add") {
+            if (!allowed(call)) return@post call.refuse()
+            val body = call.jsonBody() ?: return@post call.badRequest()
+            val key = body.optLong("key", -1L).takeIf { it >= 0 } ?: return@post call.badRequest()
+            val where = when {
+                body.has("playlist") -> AddToPlaylist.Where.Existing(body.optString("playlist"))
+                body.has("newName") -> AddToPlaylist.Where.New(body.optString("newName"), body.optBoolean("keepOut"))
+                else -> return@post call.badRequest()
+            }
+            call.sendAdded(requests.addToPlaylist(key, SavedVideos.Names(body.optString("artist"), body.optString("title")), where))
         }
         // "Number one on a date" (step 5d).
         get("/api/numberones") {

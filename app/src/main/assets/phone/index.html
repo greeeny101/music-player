@@ -116,6 +116,14 @@
   .playing > div { flex: 1; min-width: 0; }
   .playing button { flex: none; width: 44px; min-height: 44px; padding: 0; display: grid; place-items: center; }
   .playing svg { width: 22px; height: 22px; fill: currentColor; }
+  /* Add to playlist, under the song playing. */
+  #addTo { margin-top: 12px; }
+  #addTo input[type=text] { margin-top: 6px; }
+  #addTo .choice input { margin: 0; }
+  #addTo .lists { max-height: 40vh; overflow-y: auto; -webkit-overflow-scrolling: touch; margin-top: 10px; }
+  #addTo .lists button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 10px 4px; }
+  #addTo .lists button span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .tag.out { background: #6B2F33; color: #FFD7D7; flex: none; margin: 0; }
   /* The question about a song removed for good. */
   #ask { position: fixed; inset: 0; background: rgba(0, 0, 0, .6); display: flex; align-items: flex-end; justify-content: center; padding: 14px 14px max(18px, env(safe-area-inset-bottom)); z-index: 2; }
   #ask .card { width: 100%; max-width: 520px; margin: 0; background: var(--card2); }
@@ -201,6 +209,7 @@
   <section class="card" id="nowCard">
     <div class="label" id="nowLabel">PLAYING NOW</div>
     <div id="now"><div class="sub">…</div></div>
+    <div id="addTo" class="offer" hidden></div>
     <div class="controls">
       <button id="back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>Back</button>
       <button id="playPause" class="primary" aria-label="Play or pause">
@@ -463,7 +472,7 @@ async function refresh() {
   }
 }
 
-// The song playing: ⋮ shows Remove for good under it (two taps, so it isn't pressed by accident).
+// The song playing: ⋮ shows Add to playlist and Remove for good under it (two taps, so it isn't pressed by accident).
 let nowItem = null;
 let nowSeen = null;
 let nowOpenKey = null;
@@ -479,9 +488,72 @@ function showNow() {
       icon("M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z")))];
   if (open) {
     parts.push(el("div", { class: "row" },
+      el("button", { onclick: (e) => openAddTo(item, e.currentTarget) }, "Add to playlist…"),
       el("button", { class: "danger", onclick: (e) => removeForGood(item, e.currentTarget) }, "Remove for good")));
   }
   $("now").replaceChildren(...parts);
+}
+
+// ---- Add to playlist, for the song that was playing when it was opened: the music may move on meanwhile
+
+function closeAddTo() {
+  $("addTo").hidden = true;
+  $("addTo").replaceChildren();
+}
+
+async function openAddTo(item, button) {
+  button.disabled = true;
+  try {
+    const { data } = await api("/api/playlists?key=" + item.key);
+    banner("");
+    if (data.ok) { nowOpenKey = null; showNow(); showAddTo(item, data); } else toast(data.text);
+  } catch (e) {
+    failed(e);
+  }
+  button.disabled = false;
+}
+
+function showAddTo(item, form) {
+  const box = $("addTo");
+  const title = el("input", { type: "text", "aria-label": "Title", autocomplete: "off", maxlength: "200" });
+  const artist = el("input", { type: "text", "aria-label": "Artist", autocomplete: "off", maxlength: "200" });
+  title.value = form.title;
+  artist.value = form.artist;
+  const problem = el("div", { class: "problem" });
+  const save = async (where) => {
+    const buttons = [...box.querySelectorAll("button")];
+    for (const b of buttons) b.disabled = true;
+    problem.textContent = "";
+    try {
+      const { data } = await api("/api/playlists/add", { key: item.key, title: title.value, artist: artist.value, ...where });
+      banner("");
+      if (data.ok) { closeAddTo(); toast(data.text); } else { problem.textContent = data.text; problem.scrollIntoView({ block: "nearest" }); }
+    } catch (e) {
+      failed(e);
+    }
+    for (const b of buttons) b.disabled = false;
+  };
+  const newName = el("input", { type: "text", placeholder: "New playlist's name", "aria-label": "New playlist's name", autocomplete: "off", maxlength: "200" });
+  const keepOut = el("input", { type: "checkbox" });
+  const making = el("div", { hidden: "" }, newName,
+    el("label", { class: "choice", style: "border-top:0" }, keepOut, el("span", { class: "name" }, "Keep it out of Everything",
+      el("span", { class: "sub", style: "display:block;font-size:15px" }, "Its songs only play when it's chosen, or when someone asks for one."))),
+    el("div", { class: "row", style: "margin-top:0" },
+      el("button", { class: "primary", onclick: () => save({ newName: newName.value, keepOut: keepOut.checked }) }, "Create and add")));
+  const make = el("button", { onclick: () => { making.hidden = !making.hidden; if (!making.hidden) newName.focus(); } }, "New playlist…");
+  box.replaceChildren(
+    el("div", { class: "label" }, "ADD TO PLAYLIST"),
+    ...(form.youtube
+      ? [el("div", { class: "sub small" }, "Correct the title and artist if they're wrong."), title, artist]
+      : [el("div", { class: "title" }, form.title), el("div", { class: "sub" }, form.artist)]),
+    form.onTablet ? el("div", { class: "hint" }, "The tablet has its own copy, so the playlist will play that one.") : "",
+    problem,
+    el("div", { class: "row" }, make, el("button", { onclick: closeAddTo }, "Cancel")),
+    making,
+    el("div", { class: "lists" }, ...form.playlists.map((p) => el("button", { onclick: () => save({ playlist: p.id }) },
+      el("span", {}, p.name), p.keptOut ? el("span", { class: "tag out" }, "⊘ KEPT OUT") : null))));
+  box.hidden = false;
+  box.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
 // Tapping a song in Up Next shows its choices under it (decided 2026-12-23): one song at a time, kept open
@@ -671,10 +743,12 @@ async function findSongs(text) {
     left = data.left;
     showSearchButton();
     const box = $("songs");
-    if (data.songs.length) {
-      box.replaceChildren(el("div", { class: "label group" }, "ON THIS TABLET"), ...data.songs.map(songRow));
+    if (data.songs.length || data.saved.length) {
+      box.replaceChildren(
+        ...(data.songs.length ? [el("div", { class: "label group" }, "ON THIS TABLET"), ...data.songs.map(songRow)] : []),
+        ...(data.saved.length ? [el("div", { class: "label group" }, "YOUTUBE SONGS IN YOUR PLAYLISTS"), ...data.saved.map(songRow)] : []));
     } else if (text.length >= 2) {
-      box.replaceChildren(el("div", { class: "hint" }, "No songs on the tablet match." + (searchOn ? " Search YouTube to look further." : "")));
+      box.replaceChildren(el("div", { class: "hint" }, "No songs on the tablet or in its playlists match." + (searchOn ? " Search YouTube to look further." : "")));
     } else {
       box.replaceChildren();
     }
@@ -685,9 +759,10 @@ async function findSongs(text) {
 
 function songRow(s) {
   const status = el("div", { class: "hint" });
+  const names = [el("div", { class: "title" }, s.title),
+    el("div", { class: "sub" }, [s.artist, time(s.seconds), s.playlist ? "in " + s.playlist : "", s.removed ? "removed for good" : ""].filter(Boolean).join(" · "))];
   return el("div", { class: "item" },
-    el("div", { class: "title" }, s.title),
-    el("div", { class: "sub" }, [s.artist, time(s.seconds), s.removed ? "removed for good" : ""].filter(Boolean).join(" · ")),
+    ...(s.thumb ? [el("div", { class: "video" }, el("img", { src: s.thumb, alt: "", referrerpolicy: "no-referrer", loading: "lazy" }), el("div", {}, ...names))] : names),
     actionButtons((action, row) => send("/api/song", { id: s.id, action }, row, status)),
     status);
 }

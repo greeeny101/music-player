@@ -108,9 +108,29 @@ class TabletMatch(library: List<Track>) {
         }
 
         /** "Mr. Brightside (Official Music Video) [4K] | The Killers" -> "Mr. Brightside | The Killers" without the tags. */
-        internal fun tidy(videoTitle: String): String {
-            var t = videoTitle.replace(brackets, " ")
-            t = t.replace(junk, " ")
+        internal fun tidy(videoTitle: String): String = withoutTags(videoTitle.replace(brackets, " "))
+
+        /**
+         * (artist, title) to save [videoTitle] under: the likeliest guess, still reading like a name. Brackets that are part of
+         * it stay ("Don't You (Forget About Me)", "(Live)"); the video's own tags go. Staff can correct it.
+         */
+        fun names(videoTitle: String, channel: String): Pair<String, String> {
+            val title = withoutTags(videoTitle.replace(brackets) { if (hasTags(it.value)) " " else it.value })
+            val by = channelArtist(channel).let { if (vevoChannel.containsMatchIn(channel)) it.replace(joinedWords, " ") else it }
+            val parts = title.split(" - ", " – ", " — ", limit = 2).map { it.trim() }
+            if (parts.size != 2 || parts.any { it.isEmpty() }) return by to title.ifEmpty { videoTitle.trim() }
+            // "Title - Artist", when the channel says so.
+            val (first, second) = parts
+            return if (nameOnly(second) == nameOnly(by)) second to first else first to second
+        }
+
+        /** Whether [title] still has a video's own words in it, like "(Official Video)" or "[HD]". */
+        fun hasTags(title: String): Boolean = videoTag.containsMatchIn(title) || junk.containsMatchIn(title)
+
+        private fun nameOnly(artist: String): String = SongMatch.norm(artist).removePrefix("the")
+
+        private fun withoutTags(text: String): String {
+            var t = text.replace(junk, " ")
             // "Title | Artist" and "Title // Artist" read like "Title - Artist".
             t = t.replace(bars, " - ")
             t = t.replace('"', ' ').replace('“', ' ').replace('”', ' ')
@@ -140,6 +160,8 @@ class TabletMatch(library: List<Track>) {
         // Made once: a playlist's thousands of videos go through these when it loads.
         private val brackets = Regex("""\([^)]*\)|\[[^]]*]""")
         private val bars = Regex("""\s*(\||//)\s*""")
+        private val videoTag = Regex("""\b(official|video|clip)\b|^.\s*(19|20)\d\d\s*.$""", RegexOption.IGNORE_CASE)
+        private val joinedWords = Regex("""(?<=[a-z])(?=[A-Z])""")
         private val spaces = Regex("""\s+""")
         private val topicChannel = Regex("""\s*-\s*Topic$""", RegexOption.IGNORE_CASE)
         private val vevoChannel = Regex("""VEVO$""")

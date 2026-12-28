@@ -83,6 +83,8 @@ You can tick several songs at once.
 Go to **YouTube**, type the song name and tap **Search**, or paste a YouTube link. Then choose **Play now**, **Next** or **Queue**.
 - If the song is already on the tablet, the app asks which one to play. The tablet's copy usually sounds better.
 - YouTube allows about **100 searches a day**. Pasting a link doesn't use any.
+- **Want to keep a video?** While it plays, tap **⋮** beside its name on Now Playing and choose **Add to playlist…**. Recent YouTube requests have **⋮** too. Correct the title and artist if they're wrong, then pick a playlist or make a new one. If the tablet has its own copy of the song, now or later, the playlist plays that one.
+- **Finding it again:** type part of its name on the YouTube screen. YouTube songs in your playlists show up without using a search.
 - **Using another app while a video plays?** Just leave MusicPlayer: the video carries on in a small window on top. Drag it out of the way, or tap it for Pause, Next song, and the button that goes back to MusicPlayer. When a song from the tablet comes up, the window shows its cover, and the next video plays there too.
 - A video only plays while it can be seen (YouTube's rule): if you close the small window or the screen goes off, it pauses. Songs from the tablet carry on.
 - The window opens only if a video is playing as you leave. If you leave during a song from the tablet, YouTube songs wait until you open MusicPlayer again.
@@ -106,7 +108,7 @@ The page has two tabs at the top:
 - **Basic**, for every day: what's playing, Back / Play-Pause / Skip, Up Next, adding a song (search, or paste a YouTube link), and the number one on a date (for birthdays). The page always opens here.
 - **Advanced**, for the rest: import a playlist file and upload songs.
 
-In Up Next, **⤒** moves a song to the top, and **tapping a song** shows **Play now**, **Next**, **Remove** and **Remove for good**. For the song that's playing, tap **⋮** beside its name to remove it for good.
+In Up Next, **⤒** moves a song to the top, and **tapping a song** shows **Play now**, **Next**, **Remove** and **Remove for good**. For the song that's playing, tap **⋮** beside its name to add it to a playlist or remove it for good.
 
 Playlists can be brought in from the phone too: paste a YouTube playlist link under **Add a song** and tap **Import to the tablet**, or on the **Advanced** tab tap **Import a playlist file…** and choose a playlist file saved on the phone. The phone asks the same questions as the tablet and shows the same summary, and the tablet shows a short message so whoever is there knows a new playlist arrived. The playlist is only saved: play it from the tablet.
 
@@ -190,7 +192,7 @@ The list belongs to this tablet only. It isn't sent anywhere.
 
 ## Playlists
 
-- **+ New** makes an empty playlist. In **Library**, tick songs and choose **Add to playlist**.
+- **+ New** makes an empty playlist. In **Library**, tick songs and choose **Add to playlist**. For the song that's playing, tap **⋮** beside its name.
 - **Play** plays it in order, and **Shuffle** plays it in a random order. The decade sliders still apply.
 - **Merge** combines two or more playlists into one.
 - **Upload songs** copies songs from a phone (see "Copy songs from a phone" above). While they arrive, the playlist says how many are still to come, and you can play it already.
