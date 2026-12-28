@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,6 +85,7 @@ private val MARGIN = 16.dp
  * - on Now Playing, over its slot at the top of Up Next;
  * - on other screens, floating in a corner with the song's title and a Back button; dragging the title bar
  *   moves it to another corner, which is remembered;
+ * - filling the small window over other apps ([FloatingWindow]);
  * - out of sight while a YouTube song is only next, so it's ready when its turn comes.
  *
  * [topInset] keeps the floating video below the app's top bar.
@@ -99,7 +101,11 @@ fun VideoOverlay(
     playerListener: YouTubePlayerListener,
     onPlayerGone: () -> Unit,
     topInset: Dp,
+    /** In the small window over other apps: the video fills it. */
+    fillWindow: Boolean = false,
+    onBoundsChange: (Rect?) -> Unit = {},
 ) {
+    DisposableEffect(needed, showing) { onDispose { onBoundsChange(null) } }
     if (!needed) return
     val slot = LocalVideoSlot.current
     val density = LocalDensity.current
@@ -108,7 +114,7 @@ fun VideoOverlay(
         val width = maxWidth
         val height = maxHeight
         val bounds = slot.bounds
-        val floating = showing && bounds == null
+        val floating = showing && bounds == null && !fillWindow
         fun cornerOffset(c: Int): Offset = with(density) {
             val x = if (c % 2 == 0) MARGIN else width - MARGIN - FLOATING_VIDEO_WIDTH
             val y = if (c < 2) topInset + MARGIN else height - MARGIN - FLOATING_VIDEO_HEIGHT - FLOATING_BAR_HEIGHT
@@ -119,10 +125,13 @@ fun VideoOverlay(
         val videoRect: Rect = with(density) {
             when {
                 !showing -> Rect(Offset(-4 * width.toPx(), 0f), androidx.compose.ui.geometry.Size(FLOATING_VIDEO_WIDTH.toPx(), FLOATING_VIDEO_HEIGHT.toPx()))
+                fillWindow -> Rect(0f, 0f, width.toPx(), height.toPx())
                 bounds != null -> bounds
                 else -> Rect(cornerOffset(corner) + drag, androidx.compose.ui.geometry.Size(FLOATING_VIDEO_WIDTH.toPx(), FLOATING_VIDEO_HEIGHT.toPx()))
             }
         }
+
+        if (showing && !fillWindow) SideEffect { onBoundsChange(videoRect) }
 
         if (floating) {
             // The title bar under the video: drag it to move the video, or go back to Now Playing.

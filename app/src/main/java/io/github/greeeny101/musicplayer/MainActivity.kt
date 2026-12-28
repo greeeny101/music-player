@@ -1,26 +1,37 @@
 package io.github.greeeny101.musicplayer
 
 import android.content.Intent
+import android.content.IntentSender
+import android.graphics.Rect
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.snapshotFlow
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
 import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.MusicPlayerApp
+import io.github.greeeny101.musicplayer.ui.Screen
+import io.github.greeeny101.musicplayer.ui.components.FloatingWindow
 import io.github.greeeny101.musicplayer.update.RescueActivity
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     /** The same view model the screens use (both belong to this activity). */
     private val vm: AppViewModel by viewModels()
     private val app get() = application as MusicPlayerApplication
+
+    /** The small window over other apps; null only when the app can't start ([RescueActivity]). */
+    private var floatingWindow: FloatingWindow? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,6 +46,67 @@ class MainActivity : ComponentActivity() {
         hideSystemBars()
         setContent { MusicPlayerApp() }
         holdFirstFrameUntilReady()
+        setUpFloatingWindow()
+    }
+
+    private fun setUpFloatingWindow() {
+        val floating = FloatingWindow(this, onPlayPause = vm::togglePlay, onSkip = vm::skipNext)
+        floatingWindow = floating
+        vm.inFloatingWindow = isInPictureInPictureMode
+        addOnPictureInPictureModeChangedListener { vm.inFloatingWindow = it.isInPictureInPictureMode }
+        // Back on Now Playing leaves the app, which Android doesn't open the window for.
+        val back = onBackPressedDispatcher.addCallback(this, enabled = false) { if (!floating.open()) moveTaskToBack(true) }
+        lifecycleScope.launch {
+            snapshotFlow { vm.screen == Screen.NOW_PLAYING && vm.youTubeShowing && vm.isPlaying }.collect { back.isEnabled = it }
+        }
+        lifecycleScope.launch {
+            snapshotFlow {
+                FloatingWindow.Wants(
+                    videoPlaying = vm.youTubeShowing && vm.isPlaying,
+                    playing = vm.isPlaying,
+                    video = vm.videoBounds?.let { Rect(it.left.toInt(), it.top.toInt(), it.right.toInt(), it.bottom.toInt()) },
+                )
+            }.collect(floating::update)
+        }
+    }
+
+    override fun onDestroy() {
+        floatingWindow?.close()
+        super.onDestroy()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        floatingWindow?.backOnScreen()
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        floatingWindow?.leaving()
+    }
+
+    /** Everything MusicPlayer opens itself comes through here or the one below: the video isn't floated over those. */
+    @Deprecated("Android's own")
+    @Suppress("DEPRECATION")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) =
+        openingSomething { super.startActivityForResult(intent, requestCode, options) }
+
+    @Deprecated("Android's own")
+    @Suppress("DEPRECATION")
+    override fun startIntentSenderForResult(
+        intent: IntentSender, requestCode: Int, fillInIntent: Intent?, flagsMask: Int, flagsValues: Int, extraFlags: Int, options: Bundle?,
+    ) = openingSomething {
+        super.startIntentSenderForResult(intent, requestCode, fillInIntent, flagsMask, flagsValues, extraFlags, options)
+    }
+
+    private inline fun openingSomething(open: () -> Unit) {
+        floatingWindow?.openingSomething()
+        try {
+            open()
+        } catch (e: Exception) {
+            floatingWindow?.backOnScreen()
+            throw e
+        }
     }
 
     /**

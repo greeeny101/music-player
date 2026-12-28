@@ -44,6 +44,7 @@ import io.github.greeeny101.musicplayer.playback.QueueController
 import io.github.greeeny101.musicplayer.playlists.Imports
 import io.github.greeeny101.musicplayer.playlists.PlaylistRules
 import android.provider.OpenableColumns
+import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import io.github.greeeny101.musicplayer.charts.NumberOneSongs
@@ -359,6 +360,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The floating video's corner on other screens: 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right. */
     var videoCorner by mutableIntStateOf(3)
         private set
+
+    /** MusicPlayer is in the small window over other apps, which has room for the video or song only. */
+    var inFloatingWindow by mutableStateOf(false)
+
+    /** Where the video is on the screen, in pixels, while one is shown. */
+    var videoBounds by mutableStateOf<Rect?>(null)
+
     val youTubePlayerListener get() = container.youTube.playerListener
 
     // Settings

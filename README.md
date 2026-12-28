@@ -82,7 +82,9 @@ You can tick several songs at once.
 Go to **YouTube**, type the song name and tap **Search**, or paste a YouTube link. Then choose **Play now**, **Next** or **Queue**.
 - If the song is already on the tablet, the app asks which one to play. The tablet's copy usually sounds better.
 - YouTube allows about **100 searches a day**. Pasting a link doesn't use any.
-- The video only plays while MusicPlayer is open on the tablet's screen (YouTube's rule).
+- **Using another app while a video plays?** Just leave MusicPlayer: the video carries on in a small window on top. Drag it out of the way, or tap it for Pause, Next song, and the button that goes back to MusicPlayer. When a song from the tablet comes up, the window shows its cover, and the next video plays there too.
+- A video only plays while it can be seen (YouTube's rule): if you close the small window or the screen goes off, it pauses. Songs from the tablet carry on.
+- The window opens only if a video is playing as you leave. If you leave during a song from the tablet, YouTube songs wait until you open MusicPlayer again.
 
 ![YouTube: search, paste a link, or replay a recent request](docs/images/youtube.png)
 

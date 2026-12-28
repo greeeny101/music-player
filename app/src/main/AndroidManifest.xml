@@ -35,12 +35,15 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="sensorLandscape"
+            android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- The floating window can't be made smaller than YouTube allows: 200 x 200. -->
+            <layout android:minWidth="416dp" android:minHeight="234dp" />
         </activity>
 
         <!-- When a version can't start: looks for a repaired one. In a process of its own, away from what broke. -->

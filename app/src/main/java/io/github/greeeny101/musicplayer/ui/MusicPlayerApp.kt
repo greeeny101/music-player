@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
+import io.github.greeeny101.musicplayer.ui.components.FloatingSong
 import io.github.greeeny101.musicplayer.ui.components.LocalVideoSlot
 import io.github.greeeny101.musicplayer.ui.components.VideoOverlay
 import io.github.greeeny101.musicplayer.ui.components.VideoSlot
@@ -103,22 +105,31 @@ fun MusicPlayerApp(vm: AppViewModel = viewModel()) {
             vm.pendingSignIn?.let { signInLauncher.launch(IntentSenderRequest.Builder(it.intentSender).build()) }
         }
 
+        val screens = rememberSaveableStateHolder()
         val videoSlot = remember { VideoSlot() }
         CompositionLocalProvider(LocalVideoSlot provides videoSlot) {
             Box(Modifier.fillMaxSize()) {
-                Scaffold(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    topBar = { TopBar(vm) },
-                ) { padding ->
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(padding),
-                    ) {
-                        when {
-                            !vm.hasMusicPermission && vm.screen != Screen.SETTINGS ->
-                                PermissionScreen(vm.musicPermission, onResult = vm::refreshPermission)
-                            else -> AppScreen(vm)
+                // The small window over other apps only has room for the video or the song. The screens come back as
+                // they were (lists where they'd been scrolled to).
+                if (vm.inFloatingWindow) {
+                    FloatingSong(vm.current?.track)
+                } else {
+                    screens.SaveableStateProvider("screens") {
+                        Scaffold(
+                            containerColor = MaterialTheme.colorScheme.background,
+                            topBar = { TopBar(vm) },
+                        ) { padding ->
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(padding),
+                            ) {
+                                when {
+                                    !vm.hasMusicPermission && vm.screen != Screen.SETTINGS ->
+                                        PermissionScreen(vm.musicPermission, onResult = vm::refreshPermission)
+                                    else -> AppScreen(vm)
+                                }
+                            }
                         }
                     }
                 }
@@ -134,9 +145,11 @@ fun MusicPlayerApp(vm: AppViewModel = viewModel()) {
                     // On the YouTube screen the top corners sit below the search box, so the video can't cover it
                     // (a tap on the video's title opens YouTube outside the app).
                     topInset = TOP_BAR_HEIGHT + if (vm.screen == Screen.YOUTUBE) YOUTUBE_SEARCH_ROW else 0.dp,
+                    fillWindow = vm.inFloatingWindow,
+                    onBoundsChange = { vm.videoBounds = it },
                 )
                 // Above the floating video, so messages are never hidden behind it.
-                SnackbarHost(
+                if (!vm.inFloatingWindow) SnackbarHost(
                     snackbarHostState,
                     Modifier
                         .align(Alignment.BottomCenter)
@@ -145,6 +158,7 @@ fun MusicPlayerApp(vm: AppViewModel = viewModel()) {
             }
         }
 
+        if (vm.inFloatingWindow) return@MusicPlayerTheme
         ImportDialogs(vm)
         if (vm.updateShown) UpdateDialog(vm)
         vm.removedAsk?.let { RemovedAskDialog(it, onAnswer = vm::answerRemovedAsk, onDismiss = vm::dismissRemovedAsk) }
