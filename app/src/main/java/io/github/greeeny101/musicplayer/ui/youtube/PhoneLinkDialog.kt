@@ -82,7 +82,7 @@ fun PhoneLinkDialog(vm: AppViewModel) {
                 Step(
                     3,
                     if (upload) {
-                        "On that page, under Upload songs, tap Pick a folder to make a playlist, or Pick songs for a few."
+                        "On that page, under Upload songs (in its Advanced tab), tap Pick a folder to make a playlist, or Pick songs for a few."
                     } else {
                         "On that page, search for a song or paste a YouTube link (in the YouTube app: Share › Copy link)."
                     },

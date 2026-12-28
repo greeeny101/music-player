@@ -4,7 +4,7 @@
  * Pick a folder or songs → their names and lengths are read here (tags.js) → the tablet says which it needs → staff
  * choose → only those are sent, one at a time, so a pause (another app opened, the phone asleep) costs at most one song.
  *
- * Uses the page's own helpers ($, el, api, failed, banner, code). Everything from a file is shown as text, never HTML.
+ * Uses the page's own helpers ($, el, api, failed, banner, code, uploadNote). Everything from a file is shown as text, never HTML.
  */
 (() => {
   const box = $("upload");
@@ -27,7 +27,10 @@
 
   // ------------------------------------------------------------ small helpers
 
-  const show = (...parts) => box.replaceChildren(...parts.flat().filter(Boolean));
+  const show = (...parts) => {
+    uploadNote(null); // sending and unfinished say so on Basic themselves
+    box.replaceChildren(...parts.flat().filter(Boolean));
+  };
   const button = (text, onclick, kind) => el("button", Object.assign({ type: "button", onclick }, kind ? { class: kind } : {}), text);
   const row = (...buttons) => el("div", { class: "row" }, ...buttons);
   const wide = (text, onclick, kind) => button(text, onclick, ("wide " + (kind || "")).trim());
@@ -577,6 +580,7 @@
     const song = inPlan(job.list[at]);
     const sent = Math.min(job.bytes + job.now, job.total);
     parts.title.textContent = "Sending " + (at + 1).toLocaleString("en-GB") + " of " + job.list.length.toLocaleString("en-GB");
+    uploadNote("Uploading songs: " + parts.title.textContent.replace("Sending ", ""));
     parts.bar.replaceChildren(bar(sent, job.total - sent, "amber", "line"));
     parts.song.textContent = song.title;
     parts.artist.textContent = song.artist || "";
@@ -679,6 +683,7 @@
         })),
       u.full ? null : hint("If this page was only in the background, it carries on by itself when you come back."),
     );
+    uploadNote(u.full ? "Upload songs: the tablet is full" : "An upload isn\u2019t finished");
   }
 
   /** The same songs again: the tablet is asked what it has now, and gets the rest. */

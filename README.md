@@ -99,9 +99,13 @@ Staff can add requests and skip songs from their own phone, with nothing to inst
 2. Scan it with the phone's camera. The phone must be on the **bar's Wi-Fi**.
 3. The page opens. Save it to the phone's home screen to find it again easily.
 
-From the phone you can search, paste YouTube links, pick songs from the tablet, find the number one on a date, and use Back / Play-Pause / Skip. In Up Next, **⤒** moves a song to the top, and **tapping a song** shows **Play now**, **Next**, **Remove** and **Remove for good**. For the song that's playing, tap **⋮** beside its name to remove it for good.
+The page has two tabs at the top:
+- **Basic**, for every day: what's playing, Back / Play-Pause / Skip, Up Next, adding a song (search, or paste a YouTube link), and the number one on a date (for birthdays). The page always opens here.
+- **Advanced**, for the rest: import a playlist file and upload songs.
 
-Playlists can be brought in from the phone too, in the **Add a song or a playlist** box: paste a YouTube playlist link and tap **Import to the tablet**, or tap **Import a playlist file…** and choose a playlist file saved on the phone. The phone asks the same questions as the tablet and shows the same summary, and the tablet shows a short message so whoever is there knows a new playlist arrived. The playlist is only saved: play it from the tablet.
+In Up Next, **⤒** moves a song to the top, and **tapping a song** shows **Play now**, **Next**, **Remove** and **Remove for good**. For the song that's playing, tap **⋮** beside its name to remove it for good.
+
+Playlists can be brought in from the phone too: paste a YouTube playlist link under **Add a song** and tap **Import to the tablet**, or on the **Advanced** tab tap **Import a playlist file…** and choose a playlist file saved on the phone. The phone asks the same questions as the tablet and shows the same summary, and the tablet shows a short message so whoever is there knows a new playlist arrived. The playlist is only saved: play it from the tablet.
 
 The page can also copy songs from the phone to the tablet: see "Copy songs from a phone" below.
 
@@ -118,7 +122,7 @@ If a phone gets lost or someone leaves, tap **New code** under the QR code (need
 Staff can put their own music on the tablet from their phone, over the bar's Wi-Fi, with nothing to install. It works from another tablet too.
 
 1. On the tablet, go to **Playlists** and tap **Upload songs**. Scan the QR code with the phone (it's the same page as the phone remote).
-2. On the page, find **Upload songs** and tap:
+2. The page opens at **Upload songs** (on the **Advanced** tab). Tap:
    - **Pick a folder**: makes a playlist with the folder's name. You can change the name before sending.
    - **Pick songs**: for a few songs. They go in the Library, and in a playlist if you want.
 3. The phone says how many songs the tablet already has and how many it will send. Tap **See the songs** to untick any you don't want, then **Send**.
@@ -131,6 +135,7 @@ Staff can put their own music on the tablet from their phone, over the bar's Wi-
 - **Stopped halfway?** What was sent stays, and the playlist already works. Pick the same folder again to send the rest, even days later. If you don't want the rest, open the playlist on the tablet and tap **Leave them out**.
 - **Name already taken?** The phone asks whether to add the new songs to that playlist, replace its songs, or keep both.
 - **Nearly full?** The phone offers to send as many as fit.
+- **SD card in the tablet?** Uploaded songs go on it by themselves, then on the tablet once the card is full. Close MusicPlayer before taking the card out: songs on it can't play until it's back in.
 - Songs saved for offline in Spotify, Apple Music or Amazon Music can't be copied, because those apps lock them. Bring in the playlist instead (see "Bring in a playlist from another app" below).
 
 ### Copy songs from a computer or SD card

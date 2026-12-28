@@ -1626,7 +1626,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val link = container.phoneLink
             val secret = link.secret()
             val address = link.address()
-            phonePage = PhonePage(address?.let(link::pageAddress), address?.let { link.pageLink(it, secret) })
+            phonePage = PhonePage(address?.let(link::pageAddress), address?.let { link.pageLink(it, secret, phoneLinkForUpload) })
         }
     }
 

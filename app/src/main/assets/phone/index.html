@@ -72,7 +72,6 @@
   .offer { background: var(--card2); border-radius: 12px; padding: 12px; margin-top: 12px; }
   .offer b { overflow-wrap: anywhere; }
   /* Importing a playlist (step 6f). */
-  .fileImport { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 2px; }
   .choice { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
   .choice input { width: 22px; height: 22px; flex: none; accent-color: var(--amber); }
   .choice .name { flex: 1; overflow-wrap: anywhere; }
@@ -154,6 +153,9 @@
   .upTabs { display: flex; gap: 4px; padding: 3px; background: var(--bg); border-radius: 999px; }
   .upTabs button { flex: 1 1 0; min-height: 44px; border: 0; padding: 4px 8px; font-size: 15px; color: var(--muted); }
   .upTabs button[aria-pressed=true] { background: #4A3200; color: #FFDDB0; }
+  #views { background: var(--card); margin-bottom: 12px; }
+  #views button { min-height: 48px; font-size: 17px; }
+  #uploadNote { width: 100%; margin-bottom: 12px; border-color: var(--amber); color: var(--amber); }
   .upTickLine { display: flex; align-items: center; gap: 8px; }
   .upTicked { flex: 1; font-weight: 700; }
   .upList { max-height: 55vh; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--bg); border-radius: 12px; padding: 0 12px; }
@@ -187,6 +189,15 @@
 
   <div id="banner"></div>
 
+  <!-- Basic is for every day; everything else is in Advanced, out of the way (decided 2026-12-28). -->
+  <nav class="upTabs" id="views" aria-label="What to show">
+    <button id="basicTab" type="button" aria-pressed="true">Basic</button>
+    <button id="advancedTab" type="button" aria-pressed="false">Advanced</button>
+  </nav>
+
+  <div id="basic">
+  <button id="uploadNote" type="button" hidden></button>
+
   <section class="card" id="nowCard">
     <div class="label" id="nowLabel">PLAYING NOW</div>
     <div id="now"><div class="sub">…</div></div>
@@ -207,7 +218,7 @@
   </section>
 
   <section class="card">
-    <div class="label">ADD A SONG OR A PLAYLIST</div>
+    <div class="label">ADD A SONG</div>
     <form id="findForm" autocomplete="off">
       <input id="find" type="text" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"
              placeholder="Search YouTube, or paste a link" aria-label="Search YouTube, or paste a link">
@@ -218,21 +229,11 @@
       <button id="clear" type="button" hidden>Clear</button>
     </div>
     <div class="hint" id="allowance" hidden></div>
-    <div class="hint" id="help">Type a song or an artist: songs on the tablet show straight away, and <b>Search YouTube</b> looks further.
-      Or paste a link: in the YouTube app tap <b>Share</b> › <b>Copy link</b>, then press and hold the box and choose <b>Paste</b>.
-      A YouTube playlist link imports the playlist.</div>
+    <div class="hint" id="help">Songs on the tablet show as you type. Or paste a YouTube link: in the YouTube app tap
+      <b>Share</b> › <b>Copy link</b>, then press and hold the box and choose <b>Paste</b>.</div>
     <div id="result"></div>
     <div id="songs"></div>
     <div id="yt"></div>
-    <div class="fileImport">
-      <div class="row">
-        <button id="importFile" type="button">Import a playlist file…</button>
-      </div>
-      <!-- Any file: iPhones grey out kinds they don't know (.xspf), and the tablet refuses what isn't a playlist. -->
-      <input id="playlistFile" type="file" hidden>
-      <div class="hint">.m3u .xspf .csv .txt, from this phone</div>
-      <div id="importResult"></div>
-    </div>
   </section>
 
   <section class="card">
@@ -245,13 +246,30 @@
     <div id="no1"></div>
   </section>
 
+  </div>
+
+  <div id="advanced" hidden>
   <section class="card">
-    <div class="label">UPLOAD SONGS</div>
+    <div class="label">IMPORT A PLAYLIST</div>
+    <div>
+      <div class="row" style="margin-top:0">
+        <button id="importFile" type="button">Import a playlist file…</button>
+      </div>
+      <!-- Any file: iPhones grey out kinds they don't know (.xspf), and the tablet refuses what isn't a playlist. -->
+      <input id="playlistFile" type="file" hidden>
+      <div class="hint">.m3u .xspf .csv .txt, from this phone. For a YouTube playlist, paste its link under <b>Add a song</b> on Basic.</div>
+      <div id="importResult"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="label" id="uploadLabel">UPLOAD SONGS</div>
     <div id="upload"></div>
     <input id="uploadFolder" type="file" webkitdirectory multiple hidden aria-label="A folder of songs">
     <input id="uploadSongs" type="file" multiple hidden aria-label="Songs"
            accept="audio/*,.mp3,.flac,.m4a,.aac,.ogg,.oga,.opus,.wav">
   </section>
+  </div>
 </main>
 <div id="toast" role="status"></div>
 <div id="ask" role="dialog" aria-modal="true" aria-label="Removed for good" hidden></div>
@@ -382,6 +400,35 @@ function time(s) {
 function tags(item) {
   return [item.youtube ? el("span", { class: "tag yt" }, "YOUTUBE") : null, item.request ? el("span", { class: "tag req" }, "REQUEST") : null];
 }
+
+// ------------------------------------------------------------ Basic and Advanced
+
+/** The page always opens on Basic, except from the tablet's Upload songs QR code. */
+function showView(advanced) {
+  $("basic").hidden = advanced;
+  $("advanced").hidden = !advanced;
+  $("basicTab").setAttribute("aria-pressed", String(!advanced));
+  $("advancedTab").setAttribute("aria-pressed", String(advanced));
+  window.scrollTo(0, 0);
+  // Up Next has no height while it's hidden, so its fade is worked out again.
+  if (!advanced) fadeNext();
+}
+
+function showUpload() {
+  showView(true);
+  $("uploadLabel").scrollIntoView({ block: "start" });
+}
+
+/** On Basic: an upload that's being sent, or isn't finished (upload.js). Null for none. */
+function uploadNote(text) {
+  const b = $("uploadNote");
+  b.hidden = !text;
+  if (b.textContent !== (text || "")) b.textContent = text || "";
+}
+
+$("basicTab").addEventListener("click", () => showView(false));
+$("advancedTab").addEventListener("click", () => showView(true));
+$("uploadNote").addEventListener("click", showUpload);
 
 // ------------------------------------------------------------ playing now and up next
 
@@ -1073,5 +1120,12 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) refr
 </script>
 <script src="/tags.js"></script>
 <script src="/upload.js"></script>
+<script>
+// Scanned from the tablet's Upload songs. Taken off the address, so a home-screen shortcut opens on Basic.
+if (location.hash === "#upload") {
+  history.replaceState(null, "", location.pathname + location.search);
+  showUpload();
+}
+</script>
 </body>
 </html>

@@ -18,8 +18,8 @@ android {
         minSdk = 29
         // 35, not 36: apps targeting 36 can't lock orientation on Android 16+ tablets.
         targetSdk = 35
-        versionCode = 32
-        versionName = "0.9.4-beta"
+        versionCode = 33
+        versionName = "0.9.5-beta"
 
         // Where new versions come from. For trying updates on the virtual tablet: -PtestUpdatePage=http://… (a small
         // server on the Mac) and -PtestVersion=<code>. tools/release.sh refuses to publish a build made with either.

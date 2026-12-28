@@ -67,8 +67,8 @@ class PhoneLink(private val context: Context) {
     /** The page's address without the code, to show on screen. */
     fun pageAddress(address: String) = "http://$address:$PORT"
 
-    /** What the QR code holds: the page's address with the code. */
-    fun pageLink(address: String, secret: String) = "${pageAddress(address)}/?k=$secret"
+    /** What the QR code holds: the page's address with the code. [upload]: opens on Upload songs, else on Basic. */
+    fun pageLink(address: String, secret: String, upload: Boolean) = "${pageAddress(address)}/?k=$secret" + if (upload) "#upload" else ""
 
     companion object {
         const val PORT = 8765
