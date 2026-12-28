@@ -96,6 +96,10 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
         sort.sort(filterSongs(songs, query)) { fromRank(it, playlist, removed = vm.isRemoved(it)) }
     }
 
+    // Why a Private playlist can't be checked now: the owner has to sign in to Google (step 6e).
+    val cannotRead = playlist.youTubeListId?.let(vm.googleAccount::cannotRead)
+    val youTubeProblem = playlist.fromYouTube && (cannotRead != null || playlist.youTubeGone)
+
     Column(
         Modifier
             .fillMaxSize()
@@ -150,6 +154,9 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
                     onClear = { selected = emptySet() },
                 )
             } else {
+                if (playlist.fromYouTube && !youTubeProblem) {
+                    YouTubeButton(playlist, updating = playlist.id in vm.updatingFromYouTube, onUpdate = { vm.updateFromYouTube(playlist.id) })
+                }
                 FilledTonalButton(onClick = { vm.playPlaylist(playlist.id, shuffle = false) }, enabled = songs.isNotEmpty()) {
                     LockedLabel(Icons.Filled.PlayArrow, "Play", locked = false)
                 }
@@ -168,11 +175,11 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
         if (upload != null || playlist.arriving > 0) {
             UploadNote(playlist, upload, onStopWaiting = { vm.stopWaitingForPhone(playlist.id) })
         }
-        if (playlist.fromYouTube) {
+        if (youTubeProblem) {
             YouTubeNote(
                 playlist,
                 updating = playlist.id in vm.updatingFromYouTube,
-                cannotRead = playlist.youTubeListId?.let(vm.googleAccount::cannotRead),
+                cannotRead = cannotRead,
                 onUpdate = { vm.updateFromYouTube(playlist.id) },
                 onSettings = { vm.open(Screen.SETTINGS) },
             )
@@ -257,18 +264,30 @@ private fun SentNote(playlist: Playlist, library: Map<String, Track>, sentAt: Lo
             "Sent to the song list ${formatWhen(sentAt, rememberNow())} · $inList of ${if (all == 1) "1 song" else "$all songs"} now in it",
             style = MaterialTheme.typography.bodyMedium,
             color = colors.onSurfaceVariant,
-            maxLines = 1,
+            maxLines = 2, // the buttons beside it can leave it short of room
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-/** "From YouTube, checked today", with Update when a change is waiting, or Check now (step 6d). */
+/** Update when a change is waiting on YouTube, or Check now (step 6d). */
+@Composable
+private fun YouTubeButton(playlist: Playlist, updating: Boolean, onUpdate: () -> Unit) {
+    when {
+        playlist.youTubeChanged -> YouTubeUpdateButton(playlist, updating, onUpdate)
+        updating -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        else -> TextButton(onClick = onUpdate) { Text("Check now", maxLines = 1) }
+    }
+}
+
+/**
+ * Only when a YouTube playlist needs attention: it can't be checked ([cannotRead]), or it's gone from YouTube. Otherwise
+ * the line under its name says enough (the user, 2026-12-28).
+ */
 @Composable
 private fun YouTubeNote(
     playlist: Playlist,
     updating: Boolean,
-    /** Why a Private playlist can't be checked now: the owner has to sign in to Google (step 6e). */
     cannotRead: String?,
     onUpdate: () -> Unit,
     onSettings: () -> Unit,
@@ -281,11 +300,8 @@ private fun YouTubeNote(
             Text(
                 if (cannotRead != null) {
                     "A copy of a YouTube playlist, last checked ${checkedText(playlist.youTubeCheckedAt)}. $cannotRead."
-                } else if (playlist.youTubeGone) {
-                    "This playlist is no longer on YouTube (deleted, or made Private there). The tablet's copy stays."
                 } else {
-                    "A copy of a YouTube playlist, checked ${checkedText(playlist.youTubeCheckedAt)}. " +
-                        "Songs on this tablet play from here, the rest from YouTube."
+                    "This playlist is no longer on YouTube (deleted, or made Private there). The tablet's copy stays."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
@@ -295,7 +311,7 @@ private fun YouTubeNote(
                 cannotRead != null -> TextButton(onClick = onSettings) { Text("Settings", maxLines = 1) }
                 playlist.youTubeChanged -> YouTubeUpdateButton(playlist, updating, onUpdate)
                 updating -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else -> TextButton(onClick = onUpdate) { Text(if (playlist.youTubeGone) "Try again" else "Check now", maxLines = 1) }
+                else -> TextButton(onClick = onUpdate) { Text("Try again", maxLines = 1) }
             }
         }
     }
