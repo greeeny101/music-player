@@ -15,9 +15,10 @@ Along the top of the app:
 - **Now Playing**: what's playing, what's next, and the mix controls. This is the main screen.
 - **Library**: every song on the tablet.
 - **Playlists**: saved lists of songs.
-- **YouTube**: search YouTube, paste links, and connect phones.
-- **⚙ Settings**: owner settings (needs the PIN).
-- **🔒**: some things need the owner's PIN (see "The owner PIN" below).
+- **YouTube**: search YouTube, paste links, and find the number one on a date.
+- **⚙ Settings**: owner settings, and the QR code for connecting phones (needs the PIN).
+- **Update ready**: only there when a new version of the app is waiting (see "Updates" below).
+- **An open padlock**: only there for the 5 minutes after the owner's PIN is entered. Tap it to lock again (see "The owner PIN" below).
 - **Wi-Fi and battery** (far right): the tablet's own signs are hidden while the app is open, so they're shown here. The battery turns **red** at 20% or less when it isn't charging, and a small bolt shows while it is. The Wi-Fi sign turns **red** when the Wi-Fi is off, or on but with no internet. Songs on the tablet still play then, but YouTube doesn't.
 
 ---
@@ -82,7 +83,9 @@ You can tick several songs at once.
 Go to **YouTube**, type the song name and tap **Search**, or paste a YouTube link. Then choose **Play now**, **Next** or **Queue**.
 - If the song is already on the tablet, the app asks which one to play. The tablet's copy usually sounds better.
 - YouTube allows about **100 searches a day**. Pasting a link doesn't use any.
-- The video only plays while MusicPlayer is open on the tablet's screen (YouTube's rule).
+- **Using another app while a video plays?** Just leave MusicPlayer: the video carries on in a small window on top. Drag it out of the way, or tap it for Pause, Next song, and the button that goes back to MusicPlayer. When a song from the tablet comes up, the window shows its cover, and the next video plays there too.
+- A video only plays while it can be seen (YouTube's rule): if you close the small window or the screen goes off, it pauses. Songs from the tablet carry on.
+- The window opens only if a video is playing as you leave. If you leave during a song from the tablet, YouTube songs wait until you open MusicPlayer again.
 
 ![YouTube: search, paste a link, or replay a recent request](docs/images/youtube.png)
 
@@ -95,20 +98,24 @@ Someone's birthday? On the **YouTube** screen, tap **Number 1s** and type a date
 
 Staff can add requests and skip songs from their own phone, with nothing to install.
 
-1. On the tablet, go to **YouTube** and tap **Phone link**. A QR code appears.
+1. On the tablet, open **Settings** (the cog, needs your PIN), find **Phone link** and tap **Show the QR code**.
 2. Scan it with the phone's camera. The phone must be on the **bar's Wi-Fi**.
 3. The page opens. Save it to the phone's home screen to find it again easily.
 
-From the phone you can search, paste YouTube links, pick songs from the tablet, find the number one on a date, and use Back / Play-Pause / Skip. In Up Next, **⤒** moves a song to the top, and **tapping a song** shows **Play now**, **Next**, **Remove** and **Remove for good**. For the song that's playing, tap **⋮** beside its name to remove it for good.
+The page has two tabs at the top:
+- **Basic**, for every day: what's playing, Back / Play-Pause / Skip, Up Next, adding a song (search, or paste a YouTube link), and the number one on a date (for birthdays). The page always opens here.
+- **Advanced**, for the rest: import a playlist file and upload songs.
 
-Playlists can be brought in from the phone too, in the **Add a song or a playlist** box: paste a YouTube playlist link and tap **Import to the tablet**, or tap **Import a playlist file…** and choose a playlist file saved on the phone. The phone asks the same questions as the tablet and shows the same summary, and the tablet shows a short message so whoever is there knows a new playlist arrived. The playlist is only saved: play it from the tablet.
+In Up Next, **⤒** moves a song to the top, and **tapping a song** shows **Play now**, **Next**, **Remove** and **Remove for good**. For the song that's playing, tap **⋮** beside its name to remove it for good.
+
+Playlists can be brought in from the phone too: paste a YouTube playlist link under **Add a song** and tap **Import to the tablet**, or on the **Advanced** tab tap **Import a playlist file…** and choose a playlist file saved on the phone. The phone asks the same questions as the tablet and shows the same summary, and the tablet shows a short message so whoever is there knows a new playlist arrived. The playlist is only saved: play it from the tablet.
 
 The page can also copy songs from the phone to the tablet: see "Copy songs from a phone" below.
 
 <img src="docs/images/phone-page.png" alt="The phone page" width="300">
 
 
-If a phone gets lost or someone leaves, tap **New code** (needs the PIN). Every phone then has to scan the new QR code.
+If a phone gets lost or someone leaves, tap **New code** under the QR code (needs the PIN). Every phone then has to scan the new QR code.
 
 ---
 
@@ -118,7 +125,7 @@ If a phone gets lost or someone leaves, tap **New code** (needs the PIN). Every 
 Staff can put their own music on the tablet from their phone, over the bar's Wi-Fi, with nothing to install. It works from another tablet too.
 
 1. On the tablet, go to **Playlists** and tap **Upload songs**. Scan the QR code with the phone (it's the same page as the phone remote).
-2. On the page, find **Upload songs** and tap:
+2. The page opens at **Upload songs** (on the **Advanced** tab). Tap:
    - **Pick a folder**: makes a playlist with the folder's name. You can change the name before sending.
    - **Pick songs**: for a few songs. They go in the Library, and in a playlist if you want.
 3. The phone says how many songs the tablet already has and how many it will send. Tap **See the songs** to untick any you don't want, then **Send**.
@@ -131,6 +138,7 @@ Staff can put their own music on the tablet from their phone, over the bar's Wi-
 - **Stopped halfway?** What was sent stays, and the playlist already works. Pick the same folder again to send the rest, even days later. If you don't want the rest, open the playlist on the tablet and tap **Leave them out**.
 - **Name already taken?** The phone asks whether to add the new songs to that playlist, replace its songs, or keep both.
 - **Nearly full?** The phone offers to send as many as fit.
+- **SD card in the tablet?** Uploaded songs go on it by themselves, then on the tablet once the card is full. Close MusicPlayer before taking the card out: songs on it can't play until it's back in.
 - Songs saved for offline in Spotify, Apple Music or Amazon Music can't be copied, because those apps lock them. Bring in the playlist instead (see "Bring in a playlist from another app" below).
 
 ### Copy songs from a computer or SD card
@@ -158,7 +166,7 @@ The song list says which songs belong in **Everything**, with each song's year, 
 
 **Library › Fix song info** shows when the list was last updated and what changed. Tap **Details** for the songs, or **Check now** if you don't want to wait. **Settings › Song list** shows the same, and when the key runs out. The key lasts a year: the tablet warns you 30 days before. If it does run out, the list already on the tablet keeps working.
 
-**Your playlists help the song list grow.** With the key on, the tablet also sends its playlists back once a day, when they've changed. Their songs join the song list the next time it's made, so they get their year, style and cover, and a copy for the tablet. Open a playlist to see how far it is, for example "Sent to the song list 22 Dec · 30 of 40 songs now in it". Deleting a playlist on the tablet doesn't take its songs out of the song list. If you have more than one tablet, give each its own name in **Settings › This tablet**.
+**Your playlists help the song list grow.** With the key on, the tablet also sends its playlists back once a day, when they've changed. Their songs join the song list the next time it's made, so they get their year, style and cover, and a copy for the tablet. Songs you've added to the tablet yourself get their year, style and cover the same way, and **Settings › Song list** says when they were last sent. Only the songs' details are sent, never the music. Open a playlist to see how far it is, for example "Sent to the song list 22 Dec · 30 of 40 songs now in it". Deleting a playlist on the tablet doesn't take its songs out of the song list. If you have more than one tablet, give each its own name in **Settings › This tablet**.
 
 ### Wrong decade or genre?
 In **Library**, tick the songs, then **Set decade / genre**. **Fix song info** (top right of Library) lists songs the app wasn't sure about. Your music files are never changed. The fixes are only kept in the app.
@@ -195,6 +203,7 @@ The list belongs to this tablet only. It isn't sent anywhere.
 - In an open playlist, tick songs to **Play now**, **Play next** or **Add to queue**, like in the Library. With several ticked, Play now plays the first and puts the rest next.
 - In an open playlist, tap a heading (Title, Artist, Year, Genre, Source, Time) to sort the list, and again to reverse it. This only changes what you see: **Play** still plays the playlist's own order. Tap **#** to go back to that order (you can only drag songs in it).
 - **⋮ › Keep out of Everything** (needs the PIN) is for Christmas or football playlists: their songs only play when you choose that playlist, or between dates you set (for example 1–31 December). A red **⊘ KEPT OUT** label beside the playlist's name shows it's kept out (with **JOINS 1 DEC** if it has dates); between its dates it says **IN EVERYTHING UNTIL 31 DEC**. The label also shows in the opened playlist and in Now Playing's **Source** list.
+- **Deleting a kept-out playlist** asks first, because its songs could then come up at any time. Keep the playlist, delete it and let its songs play, or delete it and remove its songs for good. **Undo** shows for a few seconds afterwards and brings everything back.
 
 ### Bring in a playlist from another app
 1. Save the playlist as a file and put it in the tablet's **Download** folder (with a USB cable, or by email or Google Drive). Or import it straight from a phone (see **Using your phone as a remote**).
@@ -212,15 +221,25 @@ Each song's year (for the decade sliders) also comes from your song list. When a
 Songs with neither are marked **Not found yet** (the globe in the Source column). The app looks each one up on YouTube once, just before its turn, and keeps the video it finds. To leave searches for staff, it uses at most 60 a day for the first 3 days after an import, then 20 a day. A song YouTube doesn't have is marked **Not on YouTube** (**?**) and is skipped. If the app picked the wrong video, or found none, tap **⋮** on the song and choose **Choose video…** to pick the right one from YouTube's results. If the song is also in your song list with the same wrong video, or none, it's put right there too.
 
 ### Bring in a YouTube playlist
-1. On YouTube, open the playlist and use **Share › Copy link**. The playlist must be **Public** or **Unlisted** (a Private one can't be read yet: set it to Unlisted).
-2. In **Playlists**, tap **Import YouTube link**, tap **Paste**, then **Import**. Or paste the link into the box on the **YouTube** screen and tap **Import the playlist**, or into the phone page's box and tap **Import to the tablet**. (A link to one video inside a playlist lets you play the video or import the whole playlist.)
+1. On YouTube, open the playlist and use **Share › Copy link**. The playlist must be **Public** or **Unlisted**, or be one of the owner's own once they've signed in (see "Private playlists and Liked videos" below).
+2. In **Playlists**, tap **Import YouTube link**, tap **Paste**, then **Import**. Or paste the link into the box on the **YouTube** screen and tap **Import the playlist**, or into the phone page's box and tap **Import to the tablet**. (A link to one video inside a playlist lets you play the video or import the whole playlist.) Once the owner is signed in, **Import YouTube link** also lists their playlists: tap one, then **Import**.
 3. The app makes a copy on the tablet with the playlist's name, and says how many songs it has, how many are on this tablet, and any it left out (private, deleted or not allowed in other apps).
 
 Songs already on the tablet play from the tablet; the rest play the playlist's own YouTube videos. Videos over 15 minutes (DJ mixes, whole albums) only play when you choose them. Years come from your song list, or from the video's title, like "(1984)".
 
-About once a day the tablet looks at the playlist on YouTube. If songs were added or removed there, the playlist shows **Update: 3 new, 1 removed**. Tap it to bring the copy up to date: new songs go at the end, songs removed on YouTube are taken out, and your own changes on the tablet (order, songs taken out or added) stay. In an open YouTube playlist, **Check now** looks straight away. Importing the same link again offers to update it too. YouTube's own Mixes, Liked videos and Watch later can't be imported, and none of this uses the day's searches.
+About once a day the tablet looks at the playlist on YouTube. If songs were added or removed there, the playlist shows **Update: 3 new, 1 removed**. Tap it to bring the copy up to date: new songs go at the end, songs removed on YouTube are taken out, and your own changes on the tablet (order, songs taken out or added) stay. In an open YouTube playlist, **Check now** looks straight away. Importing the same link again offers to update it too. YouTube's own Mixes and Watch later can't be imported, and Liked videos only once the owner has signed in. None of this uses the day's searches.
 
 If a video stops working later (deleted or made private), the app looks for another upload of the same song at its next turn.
+
+### Private playlists and Liked videos
+Only needed if the owner wants playlists that are set to **Private** on YouTube, or their Liked videos. Everything else works without it.
+
+1. Go to **Settings › YouTube account** and tap **Sign in with Google**.
+2. Choose the account. Google may ask for its password.
+3. Google says it **hasn't verified this app**. That's expected: tap **Go to MusicPlayer (unsafe)** (under **Advanced** if you can't see it), then **Continue** or **Allow**.
+4. **Playlists › Import YouTube link** now lists that account's playlists. A padlock marks the Private ones.
+
+MusicPlayer can only look at the playlists. It can't change anything in the account. To stop, tap **Sign out** in the same place: playlists already on the tablet stay and keep playing, but Private ones aren't checked for changes any more.
 
 ---
 
@@ -228,22 +247,34 @@ If a video stops working later (deleted or made private), the app looks for anot
 
 Staff can do everything they need without it. The PIN is only asked for things that are hard to undo:
 - deleting songs or playlists
-- Settings
-- the YouTube key
+- Settings, including the YouTube key, signing in with Google, and updating the app from there
 - changing or deleting saved mixes
 - keeping a playlist out of Everything
 - the **All songs** EQ
 - making a new phone code
 
-Once entered, it stays unlocked for 5 minutes. Tap **🔒 › Lock now** to lock it straight away.
+Once entered, it stays unlocked for 5 minutes. An **open padlock** shows at the top right during that time: tap it to lock straight away.
 
 **The PIN starts as 0000. Change it in Settings › Change PIN** on day one.
 
 ---
 
+## Updates
+
+MusicPlayer keeps itself up to date over the internet. There's normally nothing to do.
+
+- **By itself:** a new version goes on between **2:00 and 12:00**, once the music has been stopped for 30 minutes. The app closes, updates, and opens again where it was. Your playlists, songs and settings stay.
+- **Straight away:** stop the music, go to **Settings › About**, tap **Check now**, then **Update now**.
+- **Update ready** at the top of the screen means one has been waiting for a couple of days, or needs a tap. Tap it to see what's new.
+- An update waits while a phone is sending songs.
+- **Settings › About** shows which version you have.
+- After an update, or if the app crashed, the tablet sends a short report to whoever looks after it: the version, and what went wrong. (Only on a tablet with the song list key.)
+
+---
+
 ## Getting the app
 
-MusicPlayer is for Android tablets (Android 10 or newer) and is designed to be used sideways (landscape). It's free, with no adverts or tracking. Ready-to-install versions will be on this page's **Releases** section once the app is finished.
+MusicPlayer is for Android tablets (Android 10 or newer) and is designed to be used sideways (landscape). It's free, with no adverts or tracking. The latest version is on this page's **Releases** section. A new tablet needs a few one-off steps, so ask whoever looks after the app to set it up.
 
 ---
 
