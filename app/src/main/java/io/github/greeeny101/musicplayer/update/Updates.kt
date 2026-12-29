@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.ZoneId
 
 /**
@@ -36,6 +37,9 @@ class Updates(
 ) {
     private val store = updater.store
     private val lock = Mutex()
+
+    /** The loop and the alarm may both try at the same moment: only one of them installs. */
+    private val quiet = Mutex()
     private var touchedAt = SystemClock.elapsedRealtime()
 
     /** The app was on screen a moment ago, so it's opened again after an update. */
@@ -53,6 +57,7 @@ class Updates(
         scope.launch {
             withContext(Dispatchers.IO) { updater.noteInstalled() }
             refresh()
+            installAtStart()
             launch { UpdateEvents.changed.collect { working(null) } }
             var untilCheck = 0
             while (true) {
@@ -106,7 +111,30 @@ class Updates(
         working(null)
     }
 
-    private suspend fun installIfQuiet() {
+    /** The minute-by-minute loop stands still while the tablet sleeps, so an alarm does its work. */
+    suspend fun whileDark() {
+        val checkedAt = withContext(Dispatchers.IO) { store.read() }.longOrNull(UpdateStore.CHECKED_AT)
+        if (UpdateRules.longAgo(checkedAt, System.currentTimeMillis(), CHECK_EVERY_MINUTES * 60_000L)) check()
+        installIfQuiet()
+    }
+
+    /** Before the music starts, so staff only wait a few seconds more for the app to open. */
+    private suspend fun installAtStart() {
+        val info = status.value.ready ?: return
+        // The app can only open itself again if it was open; it's on screen a moment after its start.
+        withTimeoutOrNull(OPENING_MS) { while (!onScreen) delay(100) } ?: return
+        val now = System.currentTimeMillis()
+        val tried = withContext(Dispatchers.IO) { store.read() }.longOrNull(UpdateStore.TRIED_AT)
+        if (!UpdateRules.mayInstallAtStart(now, playing(), SystemClock.elapsedRealtime(), tried)) return
+        if (busyWith() != null || !context.packageManager.canRequestPackageInstalls()) return
+        Log.i(Updater.TAG, "Just turned on: ${info.versionName} goes on now")
+        withContext(Dispatchers.IO) { store.edit { put(UpdateStore.TRIED_AT, now) } }
+        install(info, byHand = false)
+    }
+
+    private suspend fun installIfQuiet() = quiet.withLock { installIfQuietNow() }
+
+    private suspend fun installIfQuietNow() {
         val now = System.currentTimeMillis()
         val state = withContext(Dispatchers.IO) { store.read() }
         val info = UpdateStore.infoFrom(state.optJSONObject(UpdateStore.READY)) ?: return
@@ -183,5 +211,6 @@ class Updates(
     private companion object {
         const val CHECK_EVERY_MINUTES = 6 * 60
         const val RETRY_MINUTES = 30
+        const val OPENING_MS = 15_000L
     }
 }

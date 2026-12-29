@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.BatteryAlert
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MusicNote
@@ -50,6 +51,7 @@ import io.github.greeeny101.musicplayer.ui.playlists.PlaylistsScreen
 import io.github.greeeny101.musicplayer.ui.playlists.AddToPlaylistDialog
 import io.github.greeeny101.musicplayer.ui.playlists.ImportDialogs
 import io.github.greeeny101.musicplayer.ui.playlists.KeptOutDeleteDialog
+import io.github.greeeny101.musicplayer.ui.settings.BatteryDialog
 import io.github.greeeny101.musicplayer.ui.settings.SettingsScreen
 import io.github.greeeny101.musicplayer.ui.settings.UpdateDialog
 import io.github.greeeny101.musicplayer.ui.theme.MusicPlayerTheme
@@ -166,6 +168,7 @@ fun MusicPlayerApp(vm: AppViewModel = viewModel()) {
         if (vm.inFloatingWindow) return@MusicPlayerTheme
         ImportDialogs(vm)
         if (vm.updateShown) UpdateDialog(vm)
+        if (vm.batteryShown) BatteryDialog(vm.battery, onDismiss = { vm.batteryShown = false })
         vm.playlistAsk?.let { AddToPlaylistDialog(vm, it) }
         vm.removedAsk?.let { RemovedAskDialog(it, onAnswer = vm::answerRemovedAsk, onDismiss = vm::dismissRemovedAsk) }
         vm.keptOutDelete?.let { KeptOutDeleteDialog(it, onAnswer = vm::answerKeptOutDelete, onKeep = vm::keepPlaylist) }
@@ -211,7 +214,18 @@ private fun TopBar(vm: AppViewModel) {
             NavTab("Playlists", Icons.AutoMirrored.Filled.QueueMusic, vm.screen == Screen.PLAYLISTS) { vm.open(Screen.PLAYLISTS) }
             NavTab("YouTube", Icons.Filled.OndemandVideo, vm.screen == Screen.YOUTUBE) { vm.open(Screen.YOUTUBE) }
             Spacer(Modifier.weight(1f))
-            if (vm.updateStatus.showSign) {
+            // Before the update's sign: there's only room for one, and a flat battery stops the music.
+            if (vm.batteryLosing) {
+                Button(
+                    onClick = { vm.batteryShown = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
+                    contentPadding = PaddingValues(horizontal = 14.dp),
+                ) {
+                    Icon(Icons.Filled.BatteryAlert, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (vm.isUnlocked) "Battery" else "Not charging", maxLines = 1)
+                }
+            } else if (vm.updateStatus.showSign) {
                 FilledTonalButton(onClick = vm::showUpdate, contentPadding = PaddingValues(horizontal = 14.dp)) {
                     Icon(Icons.Filled.SystemUpdate, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(6.dp))
@@ -232,7 +246,7 @@ private fun TopBar(vm: AppViewModel) {
                     tint = if (vm.screen == Screen.SETTINGS) colors.primary else colors.onSurfaceVariant,
                 )
             }
-            TabletStatus(Modifier.padding(start = 8.dp))
+            TabletStatus(vm.battery, Modifier.padding(start = 8.dp))
         }
     }
 }

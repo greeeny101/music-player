@@ -33,6 +33,8 @@ import io.github.greeeny101.musicplayer.playlists.SongFinder
 import io.github.greeeny101.musicplayer.remote.PhoneLink
 import io.github.greeeny101.musicplayer.remote.PhoneRequests
 import io.github.greeeny101.musicplayer.remote.PhoneServer
+import io.github.greeeny101.musicplayer.screen.ChargeWatch
+import io.github.greeeny101.musicplayer.screen.DarkScreen
 import io.github.greeeny101.musicplayer.update.DataCopy
 import io.github.greeeny101.musicplayer.update.StartGuard
 import io.github.greeeny101.musicplayer.update.UpdateStore
@@ -177,7 +179,15 @@ class AppContainer(app: Application) {
         },
     )
 
+    /** The battery, and a warning when the charger doesn't keep up. */
+    val charge = ChargeWatch(app)
+
+    /** Keeps the tablet working while its screen is dark, on the charger. */
+    val darkScreen = DarkScreen(app, scope, charge.battery)
+
     init {
+        charge.start()
+        darkScreen.start()
         updates.start()
         // Anything that changes what's playing or Up Next is somebody using the app, also from a phone.
         scope.launch { queue.state.collect { updates.touched() } }

@@ -115,4 +115,13 @@ class UpdateRulesTest {
         assertEquals("java.lang.IllegalStateException at our.App.onCreate(App.kt:69)", CrashText.short(trace))
         assertEquals("", CrashText.short(""))
     }
+
+    @Test
+    fun `at any hour when the tablet was only just turned on, before the music starts`() {
+        val now = at("12:05:00")
+        assertTrue(UpdateRules.mayInstallAtStart(now, playing = false, tabletOnMs = minute, triedAt = null))
+        assertFalse(UpdateRules.mayInstallAtStart(now, playing = true, tabletOnMs = minute, triedAt = null))
+        assertFalse(UpdateRules.mayInstallAtStart(now, playing = false, tabletOnMs = 10 * minute, triedAt = null))
+        assertFalse(UpdateRules.mayInstallAtStart(now, playing = false, tabletOnMs = minute, triedAt = now - 60 * minute))
+    }
 }

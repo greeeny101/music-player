@@ -51,6 +51,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import io.github.greeeny101.musicplayer.charts.NumberOneSongs
 import io.github.greeeny101.musicplayer.playback.RequestAction
+import io.github.greeeny101.musicplayer.screen.Dimming
 import io.github.greeeny101.musicplayer.remote.PhoneServer
 import io.github.greeeny101.musicplayer.playback.Requests
 import io.github.greeeny101.musicplayer.model.youTubeTrack
@@ -124,6 +125,8 @@ data class SettingsState(
     val deviceName: String = SavedSettings.DEFAULT_TABLET_NAME,
     /** Number one on a date also shows the weeks either side (decided 2026-12-23: off at first). */
     val numberOneNeighbours: Boolean = false,
+    /** How much of the normal light is left while nobody touches the screen; [Dimming.OFF] for no dimming. */
+    val dimPercent: Int = Dimming.DEFAULT,
 )
 
 /** What the Phone link dialog shows: [address] without the code, [link] (for the QR code) with it. */
@@ -225,6 +228,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** New versions of MusicPlayer: what's waiting and how it went. */
     var updateStatus by mutableStateOf(container.updates.status.value)
         private set
+
+    /** The tablet's battery, and whether it's going down although it's plugged in. */
+    var battery by mutableStateOf(container.charge.battery.value)
+        private set
+    var batteryLosing by mutableStateOf(container.charge.losing.value)
+        private set
+
+    /** What to do about [batteryLosing]. */
+    var batteryShown by mutableStateOf(false)
+
+    /** The screen shows how dim it will be, for a moment after the owner moves the slider. */
+    var dimPreview by mutableStateOf(false)
+        private set
+    private var dimPreviewJob: Job? = null
 
     /** The "A new version is ready" dialog. */
     var updateShown by mutableStateOf(false)
@@ -401,6 +418,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             loudnessTargetLufs = saved?.loudnessTargetLufs ?: SoundControl.DEFAULT_TARGET_LUFS,
             limiterCeilingDb = saved?.limiterCeilingDb ?: Limiter.DEFAULT_CEILING_DB,
             numberOneNeighbours = saved?.numberOneNeighbours ?: false,
+            dimPercent = saved?.dimPercent ?: Dimming.DEFAULT,
         )
 
     /** Songs arriving from a phone now (phase 7). */
@@ -493,6 +511,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { container.songListImporter.last.collect { songListUpdate = it } }
         viewModelScope.launch { container.songListUpdates.status.collect { songListStatus = it } }
         viewModelScope.launch { container.updates.status.collect { updateStatus = it } }
+        viewModelScope.launch { container.charge.battery.collect { battery = it } }
+        viewModelScope.launch { container.charge.losing.collect { batteryLosing = it } }
         viewModelScope.launch { container.playlistInbox.sentAt.collect { playlistsSentAt = it } }
         viewModelScope.launch { container.playlistInbox.handAddedSent.collect { handAddedSent = it } }
         viewModelScope.launch { container.google.account.filterNotNull().collect { googleAccount = it } }
@@ -1662,7 +1682,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Whether the app is on screen: YouTube may only play while its video can be seen. */
     fun setAppOnScreen(onScreen: Boolean) {
         container.youTube.setOnScreen(onScreen)
-        container.updates.onScreen = onScreen
+        container.darkScreen.setOnScreen(onScreen)
+        // Left with the screen dark, an update opens the app again too.
+        container.updates.onScreen = onScreen || container.darkScreen.leftOpen
         if (!onScreen) return
         // Permissions for updates may just have been given in Android's settings.
         viewModelScope.launch { container.updates.refresh() }
@@ -1792,9 +1814,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (newSettings.numberOneNeighbours != old.numberOneNeighbours) {
                 container.settings.setNumberOneNeighbours(newSettings.numberOneNeighbours)
             }
+            if (newSettings.dimPercent != old.dimPercent) container.settings.setDimPercent(newSettings.dimPercent)
             if (newSettings.deviceName != old.deviceName) container.settings.setTabletName(newSettings.deviceName)
         }
         editedSettings = newSettings
+    }
+
+    fun chooseDim(percent: Int) {
+        if (percent == settings.dimPercent) return
+        updateSettings(settings.copy(dimPercent = percent))
+        dimPreviewJob?.cancel()
+        dimPreview = true
+        dimPreviewJob = viewModelScope.launch {
+            delay(DIM_PREVIEW_MS)
+            dimPreview = false
+        }
     }
 
     /** [songs] without the ones removed for good, and the rows of the Removed for good list. */
@@ -1811,6 +1845,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         /** Long enough for the tick to be drawn before Up Next is rebuilt. */
         private const val TICK_DELAY_MS = 120L
 
+        private const val DIM_PREVIEW_MS = 2_000L
         private const val UNLOCK_MILLIS = 5 * 60 * 1000L
 
         /** Bigger than any playlist file (the owner's 3,528-song XSPF is 1.7 MB). */

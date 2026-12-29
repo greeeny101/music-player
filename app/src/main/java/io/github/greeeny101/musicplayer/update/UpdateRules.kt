@@ -39,6 +39,9 @@ object UpdateRules {
     /** Opening the app in the morning to play something mustn't be interrupted. */
     const val UNTOUCHED_MS = 5 * 60_000L
 
+    /** The tablet was only just turned on; MusicPlayer being opened again later in the day doesn't count. */
+    const val JUST_ON_MS = 10 * 60_000L
+
     /** After this long waiting, the sign shows in the top bar. */
     const val SIGN_AFTER_MS = 48 * 60 * 60_000L
 
@@ -54,6 +57,13 @@ object UpdateRules {
     fun mayInstall(now: Long, zone: ZoneId, playing: Boolean, lastPlayedAt: Long?, untouchedMs: Long, triedAt: Long?): Boolean =
         inWindow(now, zone) && !playing && longAgo(lastPlayedAt, now, STOPPED_MS) && untouchedMs >= UNTOUCHED_MS &&
             longAgo(triedAt, now, RETRY_MS)
+
+    /**
+     * The tablet was powered off for the night, so the quiet hours never came: a version that's already downloaded goes
+     * on when the app is first opened, at any hour, before the music starts. [tabletOnMs]: since the tablet was started.
+     */
+    fun mayInstallAtStart(now: Long, playing: Boolean, tabletOnMs: Long, triedAt: Long?): Boolean =
+        !playing && tabletOnMs < JUST_ON_MS && longAgo(triedAt, now, RETRY_MS)
 
     fun signDue(readyAt: Long?, needsTap: Boolean, now: Long): Boolean =
         readyAt != null && (needsTap || now - readyAt >= SIGN_AFTER_MS)

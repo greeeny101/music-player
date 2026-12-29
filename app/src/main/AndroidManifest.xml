@@ -63,6 +63,11 @@
             </intent-filter>
         </receiver>
 
+        <!-- Wakes the tablet now and then while its screen is dark, for a new version. -->
+        <receiver
+            android:name=".screen.DarkAlarm"
+            android:exported="false" />
+
         <!-- Exported so Android's own media controls (notification, Bluetooth buttons) can reach it. -->
         <service
             android:name=".playback.PlaybackService"

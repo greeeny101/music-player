@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 
 /** The tablet's battery. [plugged]: on the charger, even when it's full. */
-internal data class Battery(val percent: Int, val plugged: Boolean) {
+data class Battery(val percent: Int, val plugged: Boolean) {
     val low: Boolean get() = percent <= LOW_PERCENT && !plugged
 
     /** 0 (empty) to 7 (full), for the icon. */
@@ -88,14 +88,10 @@ internal data class Wifi(val bars: Int?, val internet: Boolean) {
  * only seen by swiping in from an edge. Red when something needs looking at: no Wi-Fi, no internet, or a low battery.
  */
 @Composable
-fun TabletStatus(modifier: Modifier = Modifier) {
+fun TabletStatus(battery: Battery?, modifier: Modifier = Modifier) {
     val context = LocalContext.current.applicationContext
     val wifi by produceState(Wifi.OFF) {
         val stop = watchWifi(context) { value = it }
-        awaitDispose(stop)
-    }
-    val battery by produceState<Battery?>(null) {
-        val stop = watchBattery(context) { value = it }
         awaitDispose(stop)
     }
     val colors = MaterialTheme.colorScheme
@@ -146,7 +142,7 @@ private val BATTERY_ICONS = listOf(
 )
 
 /** Calls [onChange] now and whenever the battery changes; gives back what stops it. */
-private fun watchBattery(context: Context, onChange: (Battery) -> Unit): () -> Unit {
+internal fun watchBattery(context: Context, onChange: (Battery) -> Unit): () -> Unit {
     fun read(intent: Intent) {
         val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
         val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)

@@ -17,18 +17,25 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import io.github.greeeny101.musicplayer.screen.ScreenDimmer
 import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.MusicPlayerApp
 import io.github.greeeny101.musicplayer.ui.Screen
 import io.github.greeeny101.musicplayer.ui.components.FloatingWindow
 import io.github.greeeny101.musicplayer.update.RescueActivity
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     /** The same view model the screens use (both belong to this activity). */
     private val vm: AppViewModel by viewModels()
     private val app get() = application as MusicPlayerApplication
+
+    private val dimmer by lazy { ScreenDimmer(this) }
 
     /** The small window over other apps; null only when the app can't start ([RescueActivity]). */
     private var floatingWindow: FloatingWindow? = null
@@ -47,6 +54,22 @@ class MainActivity : ComponentActivity() {
         setContent { MusicPlayerApp() }
         holdFirstFrameUntilReady()
         setUpFloatingWindow()
+        setUpDimming()
+    }
+
+    private fun setUpDimming() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                dimmer.touched() // opened again, or the screen turned back on
+                val now = snapshotFlow { Triple(vm.settings.dimPercent, vm.youTubeShowing && vm.isPlaying, vm.dimPreview) }
+                now.collectLatest { (percent, video, preview) ->
+                    while (true) {
+                        dimmer.check(percent, video, preview)
+                        delay(DIM_CHECK_MS)
+                    }
+                }
+            }
+        }
     }
 
     private fun setUpFloatingWindow() {
@@ -136,13 +159,17 @@ class MainActivity : ComponentActivity() {
     /** An update waits until nobody is using the app. */
     override fun onUserInteraction() {
         super.onUserInteraction()
-        if (!app.needsRescue) app.container.updates.touched()
+        if (app.needsRescue) return
+        app.container.updates.touched()
+        dimmer.touched()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         // Bars can come back after a swipe, a dialog or another app; hide them again on return.
         if (hasFocus) hideSystemBars()
+        // A pop-up opened or closed: its touches don't come through onUserInteraction, so the 5 minutes start again.
+        if (!app.needsRescue) dimmer.touched()
     }
 
     /**
@@ -158,5 +185,6 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val MAX_HOLD_MS = 3_000L
+        const val DIM_CHECK_MS = 10_000L
     }
 }

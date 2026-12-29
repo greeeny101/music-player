@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Info
@@ -38,6 +39,7 @@ import io.github.greeeny101.musicplayer.library.SongListUpdate
 import io.github.greeeny101.musicplayer.model.formatAgo
 import io.github.greeeny101.musicplayer.model.formatDb
 import io.github.greeeny101.musicplayer.model.formatWhen
+import io.github.greeeny101.musicplayer.screen.Dimming
 import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.fixinfo.CheckSongListButton
 import io.github.greeeny101.musicplayer.ui.fixinfo.SongListDetailsDialog
@@ -123,6 +125,17 @@ fun SettingsScreen(vm: AppViewModel) {
                     Text("Dark theme", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     Switch(checked = vm.darkTheme, onCheckedChange = vm::changeTheme)
                 }
+            }
+            SettingsPanel("Screen", Icons.Filled.Brightness6) {
+                LabeledSlider(
+                    label = "Dim to",
+                    valueText = if (s.dimPercent >= Dimming.OFF) "Don't dim" else "${s.dimPercent}%",
+                    value = s.dimPercent.toFloat(),
+                    range = Dimming.LEAST.toFloat()..Dimming.OFF.toFloat(),
+                    steps = 8,
+                    onChange = { vm.chooseDim((it / 10).roundToInt() * 10) },
+                )
+                Hint("Saves the battery: the screen dims after 5 minutes without a touch, but not during a YouTube video. A touch brings the light back.")
             }
             SettingsPanel("Number one on a date", Icons.Filled.EmojiEvents) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -10,6 +10,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import io.github.greeeny101.musicplayer.audio.Equalizer
 import io.github.greeeny101.musicplayer.audio.Limiter
 import io.github.greeeny101.musicplayer.audio.SoundControl
+import io.github.greeeny101.musicplayer.screen.Dimming
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -43,6 +44,8 @@ data class SavedSettings(
     val allSongsEq: List<Float> = SoundControl.FLAT,
     /** Which tablet this is: the folder its playlists are sent to for the song list (step 9d). */
     val tabletName: String = DEFAULT_TABLET_NAME,
+    /** How much of the normal light is left while nobody touches the screen, in percent. */
+    val dimPercent: Int = Dimming.DEFAULT,
 ) {
     /** True while 0000 still unlocks, including when the owner sets 0000 again. */
     val pinIsDefault: Boolean get() = pinMatches(DEFAULT_PIN)
@@ -71,6 +74,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
     private val numberOneNeighboursKey = booleanPreferencesKey("number_one_neighbours")
     private val allSongsEqKey = stringPreferencesKey("all_songs_eq")
     private val tabletNameKey = stringPreferencesKey("tablet_name")
+    private val dimPercentKey = intPreferencesKey("dim_percent")
 
     /** Null until loaded from storage, so a changed PIN is never mistaken for the starting one. */
     val settings: StateFlow<SavedSettings?> = context.settingsDataStore.data
@@ -87,6 +91,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
                 numberOneNeighbours = prefs[numberOneNeighboursKey] ?: false,
                 allSongsEq = readEq(prefs[allSongsEqKey]),
                 tabletName = prefs[tabletNameKey] ?: SavedSettings.DEFAULT_TABLET_NAME,
+                dimPercent = prefs[dimPercentKey] ?: Dimming.DEFAULT,
             )
         }
         .stateIn(scope, SharingStarted.Eagerly, null)
@@ -109,6 +114,10 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
 
     suspend fun setNumberOneNeighbours(on: Boolean) {
         context.settingsDataStore.edit { it[numberOneNeighboursKey] = on }
+    }
+
+    suspend fun setDimPercent(percent: Int) {
+        context.settingsDataStore.edit { it[dimPercentKey] = percent.coerceIn(Dimming.LEAST, Dimming.OFF) }
     }
 
     /** An empty name puts the first one back. */
