@@ -1,5 +1,6 @@
 package io.github.greeeny101.musicplayer.ui.playlists
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -13,6 +14,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,12 +52,10 @@ fun MergePlaylistsDialog(vm: AppViewModel, initialId: String?, onDismiss: () -> 
     val canMerge = chosen.size >= 2 && (if (intoExisting) target != null else name.ifBlank { suggestedName }.isNotBlank())
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(shape = RoundedCornerShape(20.dp), color = colors.surfaceContainerHigh, modifier = Modifier.width(820.dp)) {
+        Surface(shape = RoundedCornerShape(20.dp), color = colors.surfaceContainerHigh, modifier = Modifier.padding(vertical = 12.dp).width(820.dp)) {
             Column(
-                Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Merge, contentDescription = null, tint = colors.primary)
@@ -65,24 +69,28 @@ fun MergePlaylistsDialog(vm: AppViewModel, initialId: String?, onDismiss: () -> 
                     IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Close") }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                // Only the two halves scroll, each by itself, so the heading and Merge stay in view.
+                Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     // Left: which playlists
                     Column(Modifier.weight(1f)) {
                         Text("1. Tick the playlists to merge", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(4.dp))
-                        vm.playlists.forEach { playlist ->
-                            PlaylistCheckRow(
-                                playlist = playlist,
-                                checked = playlist.id in chosenIds,
-                                onCheckedChange = { checked ->
-                                    chosenIds = if (checked) chosenIds + playlist.id else chosenIds - playlist.id
-                                },
-                            )
+                        val list = rememberScrollState()
+                        Column(Modifier.weight(1f, fill = false).fadeWhileMoreBelow(list, colors.surfaceContainerHigh).verticalScroll(list)) {
+                            vm.playlists.forEach { playlist ->
+                                PlaylistCheckRow(
+                                    playlist = playlist,
+                                    checked = playlist.id in chosenIds,
+                                    onCheckedChange = { checked ->
+                                        chosenIds = if (checked) chosenIds + playlist.id else chosenIds - playlist.id
+                                    },
+                                )
+                            }
                         }
                     }
 
                     // Right: where the songs go
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("2. Put the songs in", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         ChoiceRow("A new playlist", selected = !intoExisting) { intoExisting = false }
                         OutlinedTextField(
@@ -116,14 +124,13 @@ fun MergePlaylistsDialog(vm: AppViewModel, initialId: String?, onDismiss: () -> 
                     summary(chosen, intoExisting, target, total, duplicates, name.ifBlank { suggestedName }),
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                Text(
-                    "The original playlists are kept. Delete any you no longer need from their ⋮ menu.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                )
-
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "The original playlists are kept. Delete any you no longer need from their ⋮ menu.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.weight(1f).padding(end = 16.dp),
+                    )
                     TextButton(onClick = onDismiss) { Text("Cancel") }
                     Spacer(Modifier.width(8.dp))
                     Button(
@@ -144,6 +151,16 @@ fun MergePlaylistsDialog(vm: AppViewModel, initialId: String?, onDismiss: () -> 
                 }
             }
         }
+    }
+}
+
+/** Fades the bottom edge into [background] while there's more to scroll to. */
+private fun Modifier.fadeWhileMoreBelow(state: ScrollState, background: Color) = drawWithContent {
+    drawContent()
+    if (state.canScrollForward) {
+        val height = 40.dp.toPx()
+        val top = size.height - height
+        drawRect(Brush.verticalGradient(listOf(Color.Transparent, background), startY = top, endY = size.height), Offset(0f, top), Size(size.width, height))
     }
 }
 
@@ -175,7 +192,7 @@ private fun PlaylistCheckRow(playlist: Playlist, checked: Boolean, onCheckedChan
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = 48.dp)
             .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange),
         verticalAlignment = Alignment.CenterVertically,
     ) {
