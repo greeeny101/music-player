@@ -56,9 +56,22 @@ object Everything {
 
         if (!removed.isEmpty) candidates.values.removeAll(removed::matches)
 
+        val keepsOut = keepsOut(library, playlists, today, keysOf) ?: return Pool(candidates.values.toList(), emptySet())
+        val (out, songs) = candidates.values.partition(keepsOut)
+        return Pool(songs, out.mapTo(HashSet()) { it.id }, keepsOut)
+    }
+
+    /** Whether a song is one of a playlist's that's kept out [today]; null when no playlist is. */
+    fun keepsOut(
+        library: List<Track>,
+        playlists: List<Playlist>,
+        today: Int,
+        keysOf: (Track) -> List<String> = ::keys,
+    ): ((Track) -> Boolean)? {
         // The song list itself can't be kept out (its menu doesn't offer it).
         val keptOutLists = playlists.filter { it.keptOut && !it.isSongList && !PlaylistRules.inDates(it.joinFrom, it.joinTo, today) }
-        if (keptOutLists.isEmpty()) return Pool(candidates.values.toList(), emptySet())
+        if (keptOutLists.isEmpty()) return null
+        val byId = library.associateBy { it.id }
         val outIds = HashSet<String>()
         val outKeys = HashSet<String>()
         for (list in keptOutLists) {
@@ -67,9 +80,7 @@ object Everything {
                 list.track(id, byId)?.let { outKeys += keysOf(it) }
             }
         }
-        val keepsOut = { track: Track -> track.id in outIds || keysOf(track).any { it in outKeys } }
-        val (out, songs) = candidates.values.partition(keepsOut)
-        return Pool(songs, out.mapTo(HashSet()) { it.id }, keepsOut)
+        return { track -> track.id in outIds || keysOf(track).any { it in outKeys } }
     }
 
     /**

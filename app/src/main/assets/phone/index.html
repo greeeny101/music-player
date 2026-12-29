@@ -23,7 +23,9 @@
     font: 17px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     padding: max(14px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom));
   }
-  main { max-width: 520px; margin: 0 auto; }
+  /* main listens for taps (to close Up Next's choices): without this, iPhones flash the whole page on each one. */
+  main { max-width: 520px; margin: 0 auto; -webkit-tap-highlight-color: transparent; }
+  main button, main input, main label, main [role=button] { -webkit-tap-highlight-color: rgba(255, 255, 255, .2); }
   header { display: flex; align-items: center; gap: 10px; margin: 2px 2px 14px; }
   header svg { width: 28px; height: 28px; flex: none; }
   header h1 { font-size: 21px; margin: 0; }
@@ -557,7 +559,7 @@ function showAddTo(item, form) {
 }
 
 // Tapping a song in Up Next shows its choices under it (decided 2026-12-23): one song at a time, kept open
-// across the 5-second refreshes, closed by a choice or another tap.
+// across the 5-second refreshes, closed by a choice, another tap, or a tap anywhere outside the list.
 let nextShown = [];
 let nextSignature = null;
 let openKey = null;
@@ -587,6 +589,15 @@ function toggleOpen(key) {
   const li = $("next").querySelector("li.open");
   if (li) li.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
+
+// On <main>, not the document: iPhones only report taps on plain text to elements that listen for them. Before the
+// tapped button's own work (capture), while it's still on the page. A tap in the list is left to the song tapped.
+document.querySelector("main").addEventListener("click", (e) => {
+  if (openKey === null || $("next").contains(e.target)) return;
+  openKey = null;
+  showNext();
+  fadeNext();
+}, true);
 
 /** Play now and Next on the first line, Remove and Remove for good below. */
 function upNextChoices(item, i) {
@@ -759,7 +770,7 @@ async function findSongs(text) {
 
 function songRow(s) {
   const status = el("div", { class: "hint" });
-  const names = [el("div", { class: "title" }, s.title),
+  const names = [el("div", { class: "title" }, s.title, s.keptOut ? " " : null, s.keptOut ? el("span", { class: "tag out" }, "⊘ KEPT OUT") : null),
     el("div", { class: "sub" }, [s.artist, time(s.seconds), s.playlist ? "in " + s.playlist : "", s.removed ? "removed for good" : ""].filter(Boolean).join(" · "))];
   return el("div", { class: "item" },
     ...(s.thumb ? [el("div", { class: "video" }, el("img", { src: s.thumb, alt: "", referrerpolicy: "no-referrer", loading: "lazy" }), el("div", {}, ...names))] : names),

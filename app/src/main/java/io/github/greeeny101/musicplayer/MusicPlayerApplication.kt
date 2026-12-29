@@ -24,6 +24,7 @@ import io.github.greeeny101.musicplayer.library.HandAddedFiles
 import io.github.greeeny101.musicplayer.library.LibraryRepository
 import io.github.greeeny101.musicplayer.library.OnlineLookup
 import io.github.greeeny101.musicplayer.library.SongListImporter
+import io.github.greeeny101.musicplayer.mix.KeptOutToday
 import io.github.greeeny101.musicplayer.playback.QueueController
 import io.github.greeeny101.musicplayer.playback.RemoveForGood
 import io.github.greeeny101.musicplayer.playlists.AddToPlaylist
@@ -103,6 +104,8 @@ class AppContainer(app: Application) {
     val recentRequests = RecentRequests(app, scope)
     val youTubeSearch = YouTubeSearch(app, youTubeApi, scope)
 
+    /** Tablet songs kept out of Everything today, for the Library and searches. */
+    val keptOutToday = KeptOutToday(library.songs, playlists.playlists, scope)
     val queue = QueueController(
         scope = scope,
         songs = library.songs,
@@ -146,7 +149,7 @@ class AppContainer(app: Application) {
     val phoneServer = PhoneServer(
         app,
         phoneLink,
-        PhoneRequests(queue, library.songs, youTubeApi, recentRequests, numberOneSongs, youTubeSearch, removedSongs, removeForGood, addToPlaylist, playlists.playlists) {
+        PhoneRequests(queue, library.songs, youTubeApi, recentRequests, numberOneSongs, youTubeSearch, removedSongs, removeForGood, addToPlaylist, playlists.playlists, keptOutToday.songs) {
             settings.settings.value?.youTubeKey
         },
         imports,

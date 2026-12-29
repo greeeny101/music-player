@@ -48,7 +48,7 @@ If the internet goes down, **"⚠ No internet: tablet songs only"** shows under 
 
 ### Up Next
 The right-hand side shows the next songs.
-- **Tap a song** to see its choices: **Play now** (it plays straight away; the songs above it stay in the list), **Play next** or **Remove for good** (see "Songs you never want to hear again" below). Tap it again to close them.
+- **Tap a song** to see its choices: **Play now** (it plays straight away; the songs above it stay in the list), **Play next** or **Remove for good** (see "Songs you never want to hear again" below). Tap it again, or anywhere outside the list, to close them.
 - **✕** takes a song off the list.
 - **Drag the ≡ handle** to move a song up or down.
 - **R** marks a request.
@@ -76,6 +76,8 @@ Go to **Library** and find the song (type in **Search library**, or tap a headin
 - **Add to queue**: puts it at the bottom of Up Next.
 
 You can tick several songs at once.
+
+Songs from playlists kept out of Everything (Christmas, football) don't show while you look through the Library; a line at the bottom says how many. **Search for one and it shows**, marked **⊘ KEPT OUT**. Between a playlist's dates its songs show as normal.
 
 ![Library: every song on the tablet](docs/images/library.png)
 

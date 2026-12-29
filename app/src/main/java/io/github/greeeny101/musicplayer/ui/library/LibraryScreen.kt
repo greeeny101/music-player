@@ -54,6 +54,7 @@ import io.github.greeeny101.musicplayer.ui.components.EmptyState
 import io.github.greeeny101.musicplayer.ui.components.LockedLabel
 import io.github.greeeny101.musicplayer.ui.components.Panel
 import io.github.greeeny101.musicplayer.ui.components.Tag
+import io.github.greeeny101.musicplayer.ui.playlists.KeptOutSongTag
 import java.time.Instant
 import java.time.Year
 import java.time.ZoneId
@@ -78,8 +79,11 @@ private fun groupKey(tab: LibraryTab, track: Track): String = when (tab) {
     LibraryTab.DECADES -> if (track.decade == Decade.UNKNOWN) "No year" else track.decade.label
 }
 
-private fun matches(track: Track, query: String): Boolean =
-    query.isBlank() || listOfNotNull(track.title, track.artist, track.album).any { it.contains(query.trim(), ignoreCase = true) }
+/** Every word typed is in the title, artist or album, in any order ("merry christmas nsync"), as on the YouTube screen. */
+internal fun matches(track: Track, query: String): Boolean =
+    query.split(' ').filter { it.isNotBlank() }.all { word ->
+        listOfNotNull(track.title, track.artist, track.album).any { it.contains(word, ignoreCase = true) }
+    }
 
 /** "1977" when the year can be trusted, otherwise the decade ("80s"), or null if neither is known. */
 private fun yearOrDecade(track: Track): String? = track.year?.toString() ?: track.decade.takeIf { it != Decade.UNKNOWN }?.label
@@ -96,9 +100,15 @@ fun LibraryScreen(vm: AppViewModel) {
 
     val sort = vm.librarySort
     val listed = vm.listedSongs
-    val searched = remember(listed, query) { listed.filter { matches(it, query) } }
-    val songs = remember(searched, filter, sort) {
-        sort.sort(searched.filter { t -> filter?.let { groupKey(it.tab, t).equals(it.value, ignoreCase = true) } ?: true })
+    val keptOut = vm.keptOutSongs
+    fun inFilter(t: Track) = filter?.let { groupKey(it.tab, t).equals(it.value, ignoreCase = true) } ?: true
+    // Kept-out songs (Christmas, football) only show in a search, marked, and in their playlist's dates (2026-12-28).
+    val searched = remember(listed, query, keptOut) {
+        if (query.isBlank()) listed.filter { it.id !in keptOut } else listed.filter { matches(it, query) }
+    }
+    val songs = remember(searched, filter, sort) { sort.sort(searched.filter(::inFilter)) }
+    val notShown = remember(listed, query, keptOut, filter, tab) {
+        if (query.isNotBlank()) 0 else listed.count { it.id in keptOut && (tab != LibraryTab.SONGS || inFilter(it)) }
     }
     val missingCount = listed.count { it.needsInfo }
     val removedCount = vm.removedRows.size
@@ -179,17 +189,32 @@ fun LibraryScreen(vm: AppViewModel) {
                     Icons.Filled.LibraryMusic,
                     "No songs found on this tablet. Copy music into its Music folder, then tap the refresh button above.",
                 )
-            } else if (tab == LibraryTab.SONGS) {
-                SongTable(
-                    songs = songs,
-                    vm = vm,
-                    onEditInfo = { infoTarget = it },
-                    onAddToPlaylist = vm::askPlaylist,
-                )
             } else {
-                GroupList(tab, searched) { value ->
-                    filter = LibraryFilter(tab, value)
-                    tab = LibraryTab.SONGS
+                Box(Modifier.weight(1f)) {
+                    if (tab == LibraryTab.SONGS) {
+                        SongTable(
+                            songs = songs,
+                            vm = vm,
+                            onEditInfo = { infoTarget = it },
+                            onAddToPlaylist = vm::askPlaylist,
+                        )
+                    } else {
+                        GroupList(tab, searched) { value ->
+                            filter = LibraryFilter(tab, value)
+                            tab = LibraryTab.SONGS
+                        }
+                    }
+                }
+                if (notShown > 0) {
+                    HorizontalDivider()
+                    Text(
+                        if (notShown == 1) "1 kept-out song not shown. Search to find it." else "$notShown kept-out songs not shown. Search to find them.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 12.dp, top = 6.dp),
+                    )
                 }
             }
         }
@@ -371,6 +396,7 @@ private fun SongRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
+            if (song.id in vm.keptOutSongs) KeptOutSongTag()
             if (song.hidden) Tag("HIDDEN", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Cell(song.artist, ARTIST_WEIGHT)

@@ -33,7 +33,9 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import io.github.greeeny101.musicplayer.ui.components.FloatingSong
+import io.github.greeeny101.musicplayer.ui.components.LocalScreenTouches
 import io.github.greeeny101.musicplayer.ui.components.LocalVideoSlot
+import io.github.greeeny101.musicplayer.ui.components.ScreenTouches
 import io.github.greeeny101.musicplayer.ui.components.VideoOverlay
 import io.github.greeeny101.musicplayer.ui.components.VideoSlot
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -109,8 +111,9 @@ fun MusicPlayerApp(vm: AppViewModel = viewModel()) {
 
         val screens = rememberSaveableStateHolder()
         val videoSlot = remember { VideoSlot() }
-        CompositionLocalProvider(LocalVideoSlot provides videoSlot) {
-            Box(Modifier.fillMaxSize()) {
+        val touches = remember { ScreenTouches() }
+        CompositionLocalProvider(LocalVideoSlot provides videoSlot, LocalScreenTouches provides touches) {
+            Box(Modifier.fillMaxSize().then(touches.watch)) {
                 // The small window over other apps only has room for the video or the song. The screens come back as
                 // they were (lists where they'd been scrolled to).
                 if (vm.inFloatingWindow) {

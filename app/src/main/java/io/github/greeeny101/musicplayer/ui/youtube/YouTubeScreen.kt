@@ -36,6 +36,7 @@ import io.github.greeeny101.musicplayer.model.Track
 import io.github.greeeny101.musicplayer.model.YouTubeVideo
 import io.github.greeeny101.musicplayer.model.formatDuration
 import io.github.greeeny101.musicplayer.ui.AppViewModel
+import io.github.greeeny101.musicplayer.ui.playlists.KeptOutSongTag
 import io.github.greeeny101.musicplayer.playback.RequestAction
 import io.github.greeeny101.musicplayer.ui.TabletOffer
 import io.github.greeeny101.musicplayer.model.Decade
@@ -175,7 +176,7 @@ private fun Lists(vm: AppViewModel, choose: (Track, RequestAction) -> Unit) {
         if (tablet.isNotEmpty()) {
             item(key = "tablet") { ListHeader(Icons.Filled.Tablet, "On this tablet") }
             items(tablet, key = { "t" + it.id }) { track ->
-                SongRow(track, tabletSubtitle(track) + removedNote(vm, track), choose)
+                SongRow(track, tabletSubtitle(track) + removedNote(vm, track), choose, keptOut = track.id in vm.keptOutSongs)
                 HorizontalDivider()
             }
         }
@@ -398,7 +399,13 @@ private fun Thumbnail(video: YouTubeVideo, seed: String) {
 
 /** A YouTube video (picture 16:9) or a tablet song (square cover), with Play now / Next / Queue, and ⋮ with [onAddToPlaylist]. */
 @Composable
-private fun SongRow(track: Track, subtitle: String, choose: (Track, RequestAction) -> Unit, onAddToPlaylist: ((Track) -> Unit)? = null) {
+private fun SongRow(
+    track: Track,
+    subtitle: String,
+    choose: (Track, RequestAction) -> Unit,
+    keptOut: Boolean = false,
+    onAddToPlaylist: ((Track) -> Unit)? = null,
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -429,6 +436,7 @@ private fun SongRow(track: Track, subtitle: String, choose: (Track, RequestActio
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (keptOut) KeptOutSongTag(Modifier.padding(top = 4.dp))
         }
         Button(onClick = { choose(track, RequestAction.PLAY_NOW) }) { Text("Play now", maxLines = 1) }
         OutlinedButton(onClick = { choose(track, RequestAction.NEXT) }) { Text("Next", maxLines = 1) }

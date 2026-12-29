@@ -1,5 +1,6 @@
 package io.github.greeeny101.musicplayer.ui.nowplaying
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.snap
@@ -51,6 +52,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -75,6 +78,7 @@ import io.github.greeeny101.musicplayer.ui.components.ArtworkTile
 import io.github.greeeny101.musicplayer.ui.components.DialogPlacement
 import io.github.greeeny101.musicplayer.ui.components.DropdownButton
 import io.github.greeeny101.musicplayer.ui.playlists.KeptOutTag
+import io.github.greeeny101.musicplayer.ui.components.LocalScreenTouches
 import io.github.greeeny101.musicplayer.ui.components.Panel
 import io.github.greeeny101.musicplayer.ui.components.PanelDialog
 import io.github.greeeny101.musicplayer.ui.components.ReorderState
@@ -738,9 +742,20 @@ private fun UpNextPanel(vm: AppViewModel, modifier: Modifier) {
         val shown = dragOrder ?: vm.upNext
 
         // Tapping a song shows its choices under it (decided 2026-12-23): one row open at a time, closed by a
-        // choice, another tap, or a drag.
+        // choice, another tap, a drag, Back, or a touch anywhere outside the list (2026-12-28).
         var openKey by remember { mutableStateOf<Long?>(null) }
         LaunchedEffect(reorder.draggingKey) { if (reorder.draggingKey != null) openKey = null }
+        BackHandler(enabled = openKey != null) { openKey = null }
+        var listPlace by remember { mutableStateOf<LayoutCoordinates?>(null) }
+        LocalScreenTouches.current.Listen(active = openKey != null) { root, at ->
+            val place = listPlace?.takeIf { it.isAttached } ?: return@Listen
+            val inList = place.localPositionOf(root, at)
+            // A short list ends above the bottom of its space: the empty part counts as outside.
+            val end = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.let { it.offset + it.size } ?: 0
+            val inside = inList.x >= 0 && inList.x < place.size.width &&
+                inList.y >= 0 && inList.y < minOf(end, place.size.height)
+            if (!inside) openKey = null
+        }
         LaunchedEffect(openKey) {
             val key = openKey ?: return@LaunchedEffect
             withFrameNanos { }
@@ -750,7 +765,7 @@ private fun UpNextPanel(vm: AppViewModel, modifier: Modifier) {
             if (hidden > 0) listState.animateScrollBy(hidden.toFloat())
         }
 
-        LazyColumn(Modifier.weight(1f), state = listState) {
+        LazyColumn(Modifier.weight(1f).onPlaced { listPlace = it }, state = listState) {
             itemsIndexed(shown, key = { _, item -> item.key }) { index, item ->
                 val dragging = reorder.isDragging(item.key)
                 UpNextRow(

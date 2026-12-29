@@ -481,6 +481,7 @@ class PhoneServer(
         .put("artist", t.artist)
         .put("seconds", t.durationSec)
         .put("removed", requests.isRemoved(t))
+        .put("keptOut", requests.isKeptOut(t))
 
     private fun page(name: String): String = synchronized(pages) {
         pages.getOrPut(name) { context.assets.open("phone/$name").bufferedReader().use { it.readText() } }

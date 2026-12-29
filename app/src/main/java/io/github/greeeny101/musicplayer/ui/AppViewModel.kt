@@ -188,6 +188,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The songs the Library shows: all of [library] but the ones removed for good. */
     val listedSongs: List<Track> get() = withoutRemoved ?: library
 
+    /** Tablet songs kept out of Everything today, by id: the Library shows them only in a search (decided 2026-12-28). */
+    var keptOutSongs by mutableStateOf<Set<String>>(emptySet())
+        private set
+
     /** The Removed for good list, newest first. */
     var removedRows by mutableStateOf<List<RemovedRow>>(emptyList())
         private set
@@ -467,6 +471,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+        viewModelScope.launch { container.keptOutToday.songs.collect { keptOutSongs = it } }
         viewModelScope.launch { container.library.scanning.collect { scanning = it } }
         viewModelScope.launch { container.settings.settings.collect { saved = it } }
         // Once: from then on the box in Settings has what's typed, so a slower save never puts letters back.

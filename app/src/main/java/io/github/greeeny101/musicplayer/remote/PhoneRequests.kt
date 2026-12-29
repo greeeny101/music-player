@@ -46,6 +46,7 @@ class PhoneRequests(
     private val removeForGood: RemoveForGood,
     private val addToPlaylist: AddToPlaylist,
     private val playlists: StateFlow<List<Playlist>>,
+    private val keptOut: StateFlow<Set<String>>,
     private val youTubeKey: () -> String?,
 ) {
     enum class Status { PLAYABLE, UNCHECKED, NOT_EMBEDDABLE, NOT_FOUND, PLAYLIST, NOT_A_LINK }
@@ -123,6 +124,9 @@ class PhoneRequests(
 
     /** Whether [track] was removed for good (its row says so). */
     fun isRemoved(track: Track): Boolean = removedSongs.now.matches(track)
+
+    /** Whether tablet song [track] is kept out of Everything today (its row says so). */
+    fun isKeptOut(track: Track): Boolean = track.id in keptOut.value
 
     /** Tablet songs matching [typed], as on the YouTube screen (no search used). */
     fun songs(typed: String): Songs {

@@ -328,7 +328,16 @@ internal fun keptOutLabel(playlist: Playlist, today: LocalDate = LocalDate.now()
  */
 @Composable
 internal fun KeptOutTag(playlist: Playlist, modifier: Modifier = Modifier) {
-    val label = keptOutLabel(playlist) ?: return
+    keptOutLabel(playlist)?.let { KeptOutTag(it, modifier) }
+}
+
+/** The same tag on a song found by a search: one of a playlist's that's kept out today (decided 2026-12-28). */
+@Composable
+internal fun KeptOutSongTag(modifier: Modifier = Modifier) =
+    KeptOutTag(KeptOutLabel("KEPT OUT", "Kept out of Everything", inDates = false), modifier)
+
+@Composable
+private fun KeptOutTag(label: KeptOutLabel, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val container = if (label.inDates) colors.secondaryContainer else colors.errorContainer
     val content = if (label.inDates) colors.onSecondaryContainer else colors.onErrorContainer
