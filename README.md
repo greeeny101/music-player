@@ -18,6 +18,7 @@ Along the top of the app:
 - **YouTube**: search YouTube, paste links, and find the number one on a date.
 - **⚙ Settings**: owner settings, and the QR code for connecting phones (needs the PIN).
 - **Update ready**: only there when a new version of the app is waiting (see "Updates" below).
+- **Not charging** (red): only there when the tablet is plugged in but its battery is still going down. Tap it to see what to do.
 - **An open padlock**: only there for the 5 minutes after the owner's PIN is entered. Tap it to lock again (see "The owner PIN" below).
 - **Wi-Fi and battery** (far right): the tablet's own signs are hidden while the app is open, so they're shown here. The battery turns **red** at 20% or less when it isn't charging, and a small bolt shows while it is. The Wi-Fi sign turns **red** when the Wi-Fi is off, or on but with no internet. Songs on the tablet still play then, but YouTube doesn't.
 
@@ -263,11 +264,20 @@ Once entered, it stays unlocked for 5 minutes. An **open padlock** shows at the 
 
 ---
 
+## The screen and the battery
+
+- **The screen dims** after 5 minutes without a touch, to save the battery, but not during a YouTube video. Touch it anywhere and the light comes back.
+- **How dim?** Move the slider in **Settings › Screen**. Right to the end means **Don't dim**.
+- **Not charging** at the top means the tablet uses more than its charger gives. Use its own charger in a wall socket, check the cable, or turn the brightness down.
+
+---
+
 ## Updates
 
 MusicPlayer keeps itself up to date over the internet. There's normally nothing to do.
 
 - **By itself:** a new version goes on between **2:00 and 12:00**, once the music has been stopped for 30 minutes. The app closes, updates, and opens again where it was. Your playlists, songs and settings stay.
+- **At closing time:** stop the music, press the button at the side so the screen goes dark, and leave the tablet plugged in with the Wi-Fi on. Updates go on behind the dark screen. If the tablet is powered right off instead, a waiting update goes on when it's next turned on and MusicPlayer is opened.
 - **Straight away:** stop the music, go to **Settings › About**, tap **Check now**, then **Update now**.
 - **Update ready** at the top of the screen means one has been waiting for a couple of days, or needs a tap. Tap it to see what's new.
 - An update waits while a phone is sending songs.
