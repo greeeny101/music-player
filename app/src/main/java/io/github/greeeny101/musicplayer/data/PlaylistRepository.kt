@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -33,8 +34,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 
 /**
- * Playlists, saved on the tablet. A song that's no longer on the tablet stays in the saved playlist
- * (in case it comes back) but isn't shown or played.
+ * Playlists, saved on the tablet. A song that's no longer on the tablet stays in the saved playlist (in case it
+ * comes back); another copy of the same song plays in its place, else it isn't shown or played.
  *
  * Folder playlists (Music/Playlists/<name>, from step 6a) save no songs: theirs are whatever is in the folder now.
  * A new folder becomes a playlist by itself, announced through [notices].
@@ -57,10 +58,16 @@ class PlaylistRepository(
             .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     /** The tablet's songs by id, and by the song list's id and artist and title (for entries saved as videos or "find:"). */
-    private class Tablet(val byId: Map<String, Track>, val byKey: Map<String, String>)
+    private class Tablet(val byId: Map<String, Track>, val byKey: Map<String, String>, val missing: Map<String, Track> = emptyMap())
+
+    /** Songs no longer on the tablet, by id. */
+    private val missing: Flow<Map<String, Track>> = db.songs().observeMissing()
+        .distinctUntilChanged()
+        .map { rows -> rows.map { it.toTrack() }.associateBy { it.id } }
 
     private val tablet: StateFlow<Tablet> = songs.filterNotNull()
         .map { library -> Tablet(library.associateBy { it.id }, PlaylistEntries.tabletIndex(library)) }
+        .combine(missing) { now, gone -> Tablet(now.byId, now.byKey, gone) }
         .flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.Eagerly, Tablet(emptyMap(), emptyMap()))
 
@@ -97,7 +104,7 @@ class PlaylistRepository(
             if (p.folder != null) {
                 base.copy(trackIds = byFolder[FolderPlaylists.key(p.folder)]?.trackIds.orEmpty())
             } else {
-                val r = PlaylistEntries.resolve(byList[p.id].orEmpty().map { it.toEntry() }, library.byId, library.byKey, listed)
+                val r = PlaylistEntries.resolve(byList[p.id].orEmpty().map { it.toEntry() }, library.byId, library.byKey, listed, library.missing)
                 base.copy(
                     trackIds = r.trackIds,
                     videos = r.videos,
@@ -163,7 +170,7 @@ class PlaylistRepository(
         val entry = SavedVideos.entry(video, names, year) ?: return@withContext false
         val library = tablet.value
         val rows = SavedVideos.add(dao.entries(key).map { it.toEntry() }, entry) {
-            PlaylistEntries.resolve(it, library.byId, library.byKey, listedNow).trackIds
+            PlaylistEntries.resolve(it, library.byId, library.byKey, listedNow, library.missing).trackIds
         } ?: return@withContext false
         dao.setEntries(key, rows.mapIndexed { i, row -> PlaylistSongEntity.of(row, key, i) })
         true
@@ -208,7 +215,13 @@ class PlaylistRepository(
     suspend fun remove(id: String, songIds: Collection<String>) {
         val key = id.toLongOrNull() ?: return
         val gone = savedIds(id, songIds).toSet()
-        dao.setEntries(key, dao.entries(key).filterNot { it.songId in gone })
+        val shown = songIds.toSet()
+        val library = tablet.value
+        // A song can be saved twice and shown once (a file that's gone, and the copy that plays for it): both go.
+        dao.setEntries(key, dao.entries(key).filterNot { row ->
+            row.songId in gone ||
+                PlaylistEntries.resolve(listOf(row.toEntry()), library.byId, library.byKey, listedNow, library.missing).trackIds.any { it in shown }
+        })
     }
 
     /** Saves a new order of the songs staff can see; songs not shown now keep their places. */

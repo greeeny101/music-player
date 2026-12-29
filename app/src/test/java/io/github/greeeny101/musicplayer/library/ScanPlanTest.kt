@@ -166,4 +166,26 @@ class ScanPlanTest {
         assertEquals(true, listed(1, file = "a.flac").isHandAdded)
         assertNull(listed(1).copy(fileListId = "djV11Xbc914").withListInfo(sailor, null).listTitle)
     }
+
+    @Test
+    fun `songs missing too long are forgotten, not those listed under a new id`() {
+        val old = listed(1).copy(missingSince = now - 91 * day)
+        val recent = listed(2).copy(missingSince = now - 5 * day)
+        val moved = listed(3)
+        val saved = listOf(old, recent, moved)
+        val result = plan(listOf(listed(30, file = "song3.mp3")), saved)
+        assertEquals(listOf(1L), ScanPlan.forgotten(result, saved.associateBy { it.id }).map { it.id })
+    }
+
+    @Test
+    fun `a file gone from the tablet keeps its song when a new list no longer mentions the file`() {
+        val gone = listed(1).copy(fileListId = "", fileId = "aa", listId = "fresh-id", listTitle = "Fresh", missingSince = now)
+        assertEquals(gone, gone.withNewListInfo(null, null) { it == "fresh-id" })
+        // Not when the song has left the list, nor for a file that's here.
+        assertNull(gone.withNewListInfo(null, null) { false }.listId)
+        assertNull(gone.copy(missingSince = null).withNewListInfo(null, null) { true }.listId)
+        // The list still says what the file is: that counts.
+        val own = TabletSongEntity("aa", "other-id", "Artist", "Other", 1984, null, null)
+        assertEquals("other-id", gone.withNewListInfo(own, null) { true }.listId)
+    }
 }

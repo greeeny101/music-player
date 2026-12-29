@@ -146,6 +146,14 @@ data class SongEntity(
             )
         }
 
+    /**
+     * The same when a new song list comes in. A file added by hand that's gone from the tablet keeps the song it was
+     * matched to while the list has that song, even if the list no longer mentions the file: playlists find another
+     * copy by it.
+     */
+    fun withNewListInfo(own: TabletSongEntity?, listed: SongListEntry?, inList: (String) -> Boolean): SongEntity =
+        if (missingSince != null && own == null && isHandAdded && listId?.let(inList) == true) this else withListInfo(own, listed)
+
     companion object {
         const val ONLINE_FOUND = "FOUND"
         const val ONLINE_NOT_FOUND = "NOT_FOUND"
@@ -224,6 +232,10 @@ abstract class SongDao {
     @Query("SELECT * FROM songs WHERE missingSince IS NULL ORDER BY title COLLATE NOCASE")
     abstract fun observeAll(): Flow<List<SongEntity>>
 
+    /** The songs that were on the tablet and aren't now, kept for a while (see ScanPlan). */
+    @Query("SELECT * FROM songs WHERE missingSince IS NOT NULL")
+    abstract fun observeMissing(): Flow<List<SongEntity>>
+
     /** Every saved song, including missing ones. */
     @Query("SELECT * FROM songs")
     abstract suspend fun all(): List<SongEntity>
@@ -300,15 +312,19 @@ abstract class SongDao {
     @Query("UPDATE songs SET savedTrimDb = :trimDb, savedEq = :eq WHERE id = :id")
     abstract suspend fun setSavedSound(id: Long, trimDb: Int?, eq: String?)
 
-    /** Applies a scan in one go, so the library never shows half a scan. [moved] maps old ids to new ones. */
+    /**
+     * Applies a scan in one go, so the library never shows half a scan. [moved] maps old ids to new ones. [copies]
+     * maps songs being forgotten to another copy of the same song, which takes their places in playlists.
+     */
     @Transaction
-    open suspend fun applyScan(changed: List<SongEntity>, gone: List<Long>, moved: Map<Long, Long> = emptyMap()) {
+    open suspend fun applyScan(changed: List<SongEntity>, gone: List<Long>, moved: Map<Long, Long> = emptyMap(), copies: Map<String, String> = emptyMap()) {
         changed.chunked(500).forEach { upsert(it) }
         gone.chunked(500).forEach { delete(it) }
         moved.forEach { (old, new) ->
             movePlaylistEntries(old.toString(), new.toString())
             moveRemovedEntries(old.toString(), new.toString())
         }
+        copies.forEach { (old, copy) -> movePlaylistEntries(old, copy) }
     }
 
     @Transaction

@@ -146,12 +146,24 @@ class LibraryRepository(
                 val index = songListIndex()
                 val own = ownSongs()
                 val plan = ScanPlan.plan(found, saved, { SongList.find(index, it.fileListId, it.artist, it.title) }, System.currentTimeMillis(), own::get)
-                if (plan.changed.isNotEmpty() || plan.gone.isNotEmpty()) db.songs().applyScan(plan.changed, plan.gone, plan.moved)
+                if (plan.changed.isNotEmpty() || plan.gone.isNotEmpty()) db.songs().applyScan(plan.changed, plan.gone, plan.moved, copiesOf(plan, saved))
                 Log.i(TAG, "Scanned ${found.size} songs in ${System.currentTimeMillis() - startedAt} ms: ${plan.changed.size} changed, $filesRead files read")
             }
         } finally {
             _scanning.value = false
         }
+    }
+
+    /**
+     * For songs missing so long that they're forgotten: another copy of each on the tablet, by the song it was matched
+     * to, since nothing will be known about it afterwards.
+     */
+    private fun copiesOf(plan: ScanPlan.Result, saved: Map<Long, SongEntity>): Map<String, String> {
+        val forgotten = ScanPlan.forgotten(plan, saved)
+        if (forgotten.isEmpty()) return emptyMap()
+        val now = (saved + plan.changed.associateBy { it.id } - plan.gone.toSet()).values.filter { it.missingSince == null }
+        val index = PlaylistEntries.tabletIndex(now.map { it.toTrack() })
+        return forgotten.mapNotNull { song -> PlaylistEntries.copyOf(song.toTrack(), index)?.let { song.id.toString() to it } }.toMap()
     }
 
     /** [saved] is what the app knows already, so what's read from a file itself is read only once. */
@@ -303,7 +315,7 @@ class LibraryRepository(
             var decadeChanged = 0
             val updates = db.songs().all().mapNotNull { song ->
                 val listed = SongList.find(index, song.fileListId, song.artist, song.title)
-                val updated = song.withListInfo(song.fileId?.let(own::get), listed)
+                val updated = song.withNewListInfo(song.fileId?.let(own::get), listed) { SongMatch.idKey(it) in index }
                 if (listed != null || updated.listId != null) matched++
                 if (updated == song) return@mapNotNull null
                 if (song.decadeOverride == null && updated.songYear().decade != song.songYear().decade) decadeChanged++

@@ -12,7 +12,8 @@ import io.github.greeeny101.musicplayer.model.youTubeTrack
 /**
  * Where each song of a playlist plays from (from step 6b), worked out again whenever the library changes:
  * 1. a song on the tablet, by its id, then by the song list's id (step 9b), then by artist and title (so a song
- *    copied onto the tablet later plays from the tablet);
+ *    copied onto the tablet later plays from the tablet). A file that's gone from the tablet is looked for the same
+ *    way, as the song it was matched to: its own names may be wrong (2026-12-29);
  * 2. otherwise its YouTube video;
  * 3. otherwise ("find:") a YouTube song with no video yet, searched for at its turn (step 6c), or, once searched
  *    for and not found, listed as "Not on YouTube" and never played.
@@ -69,12 +70,14 @@ object PlaylistEntries {
      * @param tabletByKey a tablet song id for each key (see [tabletIndex])
      * @param songList the owner's song list (see [SongList.index]): which of its songs an entry is, and for songs that
      *   play from YouTube the list's genre (decided 2026-12-22); a tablet copy has its own genre
+     * @param missing songs that were on the tablet and aren't now, by id: another copy of one plays in its place
      */
     fun resolve(
         entries: List<Entry>,
         library: Map<String, Track>,
         tabletByKey: Map<String, String>,
         songList: Map<String, SongListEntry> = emptyMap(),
+        missing: Map<String, Track> = emptyMap(),
     ): Resolved {
         val ids = LinkedHashSet<String>()
         val videos = HashMap<String, Track>()
@@ -94,6 +97,7 @@ object PlaylistEntries {
             val listed by lazy { videoId?.let { songList[SongMatch.idKey(it)] } ?: names.firstNotNullOfOrNull(songList::get) }
             fun tabletById(listId: String?) = listId?.let { tabletByKey[SongMatch.idKey(it)] }
             val tablet = entry.songId.takeIf { it in library }
+                ?: missing[entry.songId]?.let { copyOf(it, tabletByKey) }
                 ?: tabletById(videoId)
                 ?: tabletById(listed?.listId)
                 ?: names.firstNotNullOfOrNull(tabletByKey::get)
@@ -130,6 +134,9 @@ object PlaylistEntries {
         }
         return index
     }
+
+    /** The tablet song that's the same song as [gone], a file no longer there: by the song list's id, then by its names. */
+    fun copyOf(gone: Track, tabletByKey: Map<String, String>): String? = Everything.keys(gone).firstNotNullOfOrNull(tabletByKey::get)
 
     const val FIND = "find:"
 

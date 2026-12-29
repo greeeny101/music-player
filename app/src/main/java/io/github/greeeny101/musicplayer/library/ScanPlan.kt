@@ -76,6 +76,10 @@ object ScanPlan {
         return Result(changed, gone, moved)
     }
 
+    /** The songs a scan forgets because they've been missing too long, not those only listed under a new id. */
+    fun forgotten(plan: Result, saved: Map<Long, SongEntity>): List<SongEntity> =
+        plan.gone.filter { it !in plan.moved }.mapNotNull(saved::get)
+
     /**
      * A song keeps the date it first came onto the tablet, even when Android lists it again under a new id
      * (e.g. its SD card went back in). 0 means not known.

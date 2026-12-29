@@ -187,6 +187,45 @@ class PlaylistEntriesTest {
         }
     }
 
+    // ---- files gone from the tablet (2026-12-29)
+
+    private fun resolveGone(entries: List<Entry>, tablet: List<Track>, vararg gone: Track) = PlaylistEntries.resolve(
+        entries, tablet.associateBy { it.id }, PlaylistEntries.tabletIndex(tablet), missing = gone.associateBy { it.id },
+    )
+
+    @Test
+    fun `a deleted file's place goes to the copy of the song it was matched to, whatever its names`() {
+        val gone = copy("1", "Kool & The Gang", "She's Fresh", "fresh-id", inFile = false)
+        val companion = copy("9", "Kool & The Gang", "Fresh", "fresh-id")
+        // As an upload saved it, and as a plain tablet song.
+        for (entry in listOf(Entry("1", "She's Fresh", "Kool & The Gang"), Entry("1"))) {
+            val r = resolveGone(listOf(entry), listOf(companion), gone)
+            assertEquals(listOf("9"), r.trackIds)
+            assertEquals(mapOf("9" to "1"), r.savedIds)
+        }
+        // The file back again (an SD card): it plays itself.
+        assertEquals(listOf("1"), resolveGone(listOf(Entry("1")), listOf(companion, gone)).trackIds)
+        // No copy: not shown, as before.
+        assertTrue(resolveGone(listOf(Entry("1")), listOf(venus.copy(id = "3")), gone).trackIds.isEmpty())
+    }
+
+    @Test
+    fun `the song it was matched to comes before its names, and names still work without one`() {
+        val wrong = copy("5", "Kool & The Gang", "She's Fresh", null, inFile = false)
+        val companion = copy("9", "Kool & The Gang", "Fresh", "fresh-id")
+        val gone = copy("1", "Kool & The Gang", "She's Fresh", "fresh-id", inFile = false)
+        assertEquals(listOf("9"), resolveGone(listOf(Entry("1")), listOf(wrong, companion), gone).trackIds)
+        assertEquals(listOf("5"), resolveGone(listOf(Entry("1")), listOf(wrong, companion), gone.copy(listId = null)).trackIds)
+    }
+
+    @Test
+    fun `a playlist with the deleted file and its copy shows the song once`() {
+        val gone = copy("1", "x", "y", "fresh-id", inFile = false)
+        val companion = copy("9", "Kool & The Gang", "Fresh", "fresh-id")
+        assertEquals(listOf("9"), resolveGone(listOf(Entry("1"), Entry("9")), listOf(companion), gone).trackIds)
+        assertEquals(listOf("9"), resolveGone(listOf(Entry("9"), Entry("1")), listOf(companion), gone).trackIds)
+    }
+
     @Test
     fun `without a copy or an id, names match as before`() {
         val r = resolve(listOf(video("abcdefghijk", "Venus (Official Video)", "Bananarama")), listOf(venus))
