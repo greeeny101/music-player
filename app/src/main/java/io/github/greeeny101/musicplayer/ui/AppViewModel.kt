@@ -847,6 +847,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         changeMix(mix.copy(skippedGenres = emptySet()))
     }
 
+    /** For a night of one style: skip them all, then tap the ones to play. */
+    fun skipAllGenres() = changeMix(mix.copy(skippedGenres = mix.skippedGenres + genres))
+
     private fun changeMix(newMix: MixSettings) {
         val preset = presets.find { it.name == presetName }
         queue.setMix(newMix, presetName, edited = preset == null || preset.mix != newMix)

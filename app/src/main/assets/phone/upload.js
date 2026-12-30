@@ -23,6 +23,7 @@
   let ticked = new Set();
   let choice = { where: "library" };
   let job = null;                  // while sending
+  let calledOff = false;           // staff tapped Cancel while the browser was still getting the folder ready
   let run = 0;                     // goes up when staff cancel or start again, so older work stops
 
   // ------------------------------------------------------------ small helpers
@@ -41,6 +42,15 @@
   const count = (n) => n === 1 ? "1 song" : n.toLocaleString("en-GB") + " songs";
   const number = (n, kind, text, more) => el("div", { class: "upNumber" }, el("span", { class: "n " + kind }, n.toLocaleString("en-GB")),
     el("div", {}, el("div", {}, text), more ? el("div", { class: "sub" }, more) : null));
+
+  /** Something is going on: a turning ring, so it doesn't look stuck. */
+  const busy = (text) => el("div", { class: "upHeading upBusy", role: "status" }, el("span", { class: "upRing", "aria-hidden": "true" }), el("span", {}, text));
+
+  /** Until the screen has been drawn, so that what was just shown is seen before slow work starts. */
+  const drawn = () => new Promise((resolve) => {
+    const timer = setTimeout(resolve, 300); // nothing is drawn while the page is behind another app
+    requestAnimationFrame(() => setTimeout(() => { clearTimeout(timer); resolve(); }));
+  });
 
   /** A bar in two parts: [a] of the first colour, [b] of the second. */
   function bar(a, b, kindA, kindB) {
@@ -103,16 +113,29 @@
     );
   }
 
+  /**
+   * After a big folder is picked, the browser takes a while to go through it before it tells this page anything. So the
+   * buttons go at once, or it looks as if nothing happened and staff tap again (the user, 2026-12-30).
+   */
   function pick(wholeFolder) {
+    calledOff = false;
     (wholeFolder ? $("uploadFolder") : $("uploadSongs")).click();
+    // Not every browser says when nothing was picked, so there's always a way back.
+    const back = button("Cancel", () => { home(); calledOff = true; });
+    back.disabled = true; // a double tap on Pick mustn't land on it
+    setTimeout(() => { back.disabled = false; }, 1000);
+    show(busy(wholeFolder ? "Getting the folder ready\u2026" : "Getting the songs ready\u2026"),
+      hint(wholeFolder ? "A folder with a lot of songs can take a minute. Nothing is sent yet." : "Nothing is sent yet."), row(back));
   }
 
   for (const [input, wholeFolder] of [[$("uploadFolder"), true], [$("uploadSongs"), false]]) {
     input.addEventListener("change", () => {
       const files = [...input.files];
       input.value = "";
+      if (calledOff) { calledOff = false; return; }
       picked(files, wholeFolder);
     });
+    input.addEventListener("cancel", () => { if (!songs.length && !job) home(); });
   }
 
   // ------------------------------------------------------------ reading the songs, and asking the tablet
@@ -121,6 +144,10 @@
   const order = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
   async function picked(files, wholeFolder) {
+    const first = ++run;
+    show(busy(files.length > 1 ? "Going through " + files.length.toLocaleString("en-GB") + " files\u2026" : "Going through the file\u2026"));
+    await drawn();
+    if (run !== first) return;
     isFolder = wholeFolder;
     // Not the "._" files a Mac leaves beside each song.
     const found = files.filter((f) => !f.name.startsWith(".")).map((file) => ({ file, path: file.webkitRelativePath || file.name }));
@@ -194,7 +221,7 @@
 
   /** Sends the list of songs (not the songs); the tablet says which it needs. */
   async function check(mine) {
-    show(heading("Asking the tablet which it needs\u2026"));
+    show(busy("Asking the tablet which it needs\u2026"));
     try {
       const { data } = await api("/api/upload/check", {
         songs: songs.map((s) => ({ p: s.path, b: s.file.size, t: s.title, a: s.artist, s: s.seconds, id: s.id })),
@@ -271,7 +298,7 @@
     const go = wide(sendText(), () => start(), "primary");
     go.disabled = !ready();
     go.hidden = nothing();
-    parts.push(row(go, button("See the songs", () => choose(send.length ? "send" : "here")), button("Cancel", () => home())));
+    parts.push(row(go, button("See the songs", () => slowly(() => choose(send.length ? "send" : "here"))), button("Cancel", () => home())));
     if (send.length && choice.where !== "library" && here().length) {
       parts.push(hint("The playlist can be played as soon as you tap Send. The last " + (send.length === 1 ? "one joins it when it arrives." : send.length.toLocaleString("en-GB") + " join it as they arrive.")));
     }
@@ -325,6 +352,15 @@
 
   // ------------------------------------------------------------ 3: choose which songs
 
+  /** A long list takes an old tablet a moment to draw. */
+  async function slowly(draw) {
+    if (songs.length > 200) {
+      show(busy("One moment\u2026"));
+      await drawn();
+    }
+    draw();
+  }
+
   function choose(tab) {
     const inTab = (which) => all().filter((i) => !isRepeat(i) && isHere(i) === (which === "here"));
     const list = inTab(tab);
@@ -343,7 +379,7 @@
       go.disabled = !ready();
       go.hidden = !toSend().length && choice.where === "library";
     };
-    const tabButton = (which, text) => el("button", { type: "button", "aria-pressed": String(which === tab), onclick: () => choose(which) },
+    const tabButton = (which, text) => el("button", { type: "button", "aria-pressed": String(which === tab), onclick: () => slowly(() => choose(which)) },
       text + " (" + inTab(which).length.toLocaleString("en-GB") + ")");
     show(
       heading((choice.where === "name" || choice.where === "resume") && choice.name.trim() ? choice.name : "The songs"),
@@ -385,7 +421,7 @@
     const send = toSend();
     if (bytesOf(send) > plan.room) { full(); return; }
     const mine = ++run;
-    show(heading("One moment\u2026"));
+    show(busy("One moment\u2026"));
     let data;
     try {
       data = (await api("/api/upload/start", {

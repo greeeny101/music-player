@@ -112,17 +112,10 @@ fun <T> DropdownButton(
     optionLabel: (T) -> String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
-    leadingIcon: ImageVector? = null,
-    /** Something at the end of each option, e.g. a delete button; call `close` to shut the menu. */
-    optionTrailing: (@Composable (option: T, close: () -> Unit) -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         OutlinedButton(onClick = { open = true }) {
-            if (leadingIcon != null) {
-                Icon(leadingIcon, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-            }
             Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(4.dp))
             Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
@@ -135,7 +128,6 @@ fun <T> DropdownButton(
                         open = false
                         onSelect(option)
                     },
-                    trailingIcon = optionTrailing?.let { trailing -> { trailing(option) { open = false } } },
                 )
             }
         }

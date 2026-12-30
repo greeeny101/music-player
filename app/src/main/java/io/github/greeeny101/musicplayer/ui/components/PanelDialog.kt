@@ -1,5 +1,6 @@
 package io.github.greeeny101.musicplayer.ui.components
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,6 +59,8 @@ fun PanelDialog(
     placement: DialogPlacement = DialogPlacement.Center,
     /** Drawn in the title row, before the close button (the EQ's This song / All songs switch). */
     headerExtra: @Composable RowScope.() -> Unit = {},
+    /** False when the content has a list that scrolls by itself, so the title and buttons stay in view. */
+    scrolls: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -60,7 +68,7 @@ fun PanelDialog(
         Surface(shape = RoundedCornerShape(20.dp), color = colors.surfaceContainerHigh, modifier = cardModifier.width(width)) {
             Column(
                 Modifier
-                    .verticalScroll(rememberScrollState())
+                    .then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                     .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -97,5 +105,15 @@ fun PanelDialog(
                 card(Modifier.padding(start = 24.dp))
             }
         }
+    }
+}
+
+/** Fades the bottom edge into [background] while there's more to scroll to. */
+fun Modifier.fadeWhileMoreBelow(state: ScrollState, background: Color) = drawWithContent {
+    drawContent()
+    if (state.canScrollForward) {
+        val height = 40.dp.toPx()
+        val top = size.height - height
+        drawRect(Brush.verticalGradient(listOf(Color.Transparent, background), startY = top, endY = size.height), Offset(0f, top), Size(size.width, height))
     }
 }

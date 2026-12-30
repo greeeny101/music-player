@@ -54,6 +54,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -66,6 +67,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import io.github.greeeny101.musicplayer.ui.components.fadeWhileMoreBelow
 import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.PlaySource
 import io.github.greeeny101.musicplayer.model.QueueItem
@@ -76,7 +81,6 @@ import io.github.greeeny101.musicplayer.model.shortYear
 import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.components.ArtworkTile
 import io.github.greeeny101.musicplayer.ui.components.DialogPlacement
-import io.github.greeeny101.musicplayer.ui.components.DropdownButton
 import io.github.greeeny101.musicplayer.ui.playlists.KeptOutTag
 import io.github.greeeny101.musicplayer.ui.components.LocalScreenTouches
 import io.github.greeeny101.musicplayer.ui.components.Panel
@@ -374,29 +378,12 @@ private const val LIMITER_FADE_MS = 120
 private fun MixerPanel(vm: AppViewModel, modifier: Modifier) {
     var showSave by remember { mutableStateOf(false) }
     var showGenres by remember { mutableStateOf(false) }
+    var showMixes by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     Panel(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionLabel("Mix")
-            DropdownButton(
-                label = vm.presetName ?: "Custom",
-                options = vm.presets,
-                optionLabel = { it.name },
-                onSelect = vm::applyPreset,
-                leadingIcon = Icons.Filled.Tune,
-                optionTrailing = { preset, close ->
-                    // Deleting needs the owner PIN (the lock says so).
-                    IconButton(onClick = {
-                        close()
-                        vm.deletePreset(preset.name)
-                    }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Delete the preset ${preset.name}", modifier = Modifier.size(20.dp))
-                            if (!vm.isUnlocked) Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(12.dp))
-                        }
-                    }
-                },
-            )
+            MixButton(vm.presetName ?: "Custom", onClick = { showMixes = true })
             // A dot on Save shows the faders or genres have been changed since the preset was chosen.
             // (Writing "(edited)" in the preset button squeezed the genres out of the row.)
             IconButton(onClick = { showSave = true }) {
@@ -465,14 +452,119 @@ private fun MixerPanel(vm: AppViewModel, modifier: Modifier) {
             onDone = { showSave = false },
         )
     }
+    if (showMixes) MixDialog(vm, onDismiss = { showMixes = false })
     if (showGenres) {
         GenreDialog(
             genres = vm.genres,
             skipped = vm.mix.skippedGenres,
             onToggle = vm::toggleGenre,
             onPlayAll = vm::playAllGenres,
+            onSkipAll = vm::skipAllGenres,
             onDismiss = { showGenres = false },
         )
+    }
+}
+
+/** The mix in use. A long name is cut off, so the skipped genres beside it can still be read. */
+@Composable
+private fun MixButton(name: String, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        contentPadding = PaddingValues(start = 16.dp, end = 12.dp),
+        modifier = Modifier.widthIn(max = 210.dp),
+    ) {
+        Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Spacer(Modifier.width(4.dp))
+        Icon(Icons.Filled.ArrowDropDown, contentDescription = "Show all mixes")
+    }
+}
+
+private val MIX_ROW = 52.dp
+
+/** The half row shows there are more. */
+private const val MIX_ROWS_SHOWN = 8.5f
+
+/** Every saved mix; one tap plays it. Opens on the left so Up Next stays in view. A drop-down covered the whole screen. */
+@Composable
+private fun MixDialog(vm: AppViewModel, onDismiss: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    PanelDialog(
+        title = "Mixes",
+        icon = Icons.Filled.Tune,
+        onDismiss = onDismiss,
+        width = 480.dp,
+        placement = DialogPlacement.Left,
+        scrolls = false,
+    ) {
+        Text(
+            if (vm.presets.isEmpty()) "No saved mixes yet. Set the sliders and genres, then tap the save icon beside the mix name."
+            else "Tap a mix to use its sliders and genres.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant,
+        )
+        // Opens at the mix in use, with a few above it.
+        val before = (vm.presets.indexOfFirst { it.name == vm.presetName } - 3).coerceAtLeast(0)
+        val list = rememberScrollState(with(LocalDensity.current) { (MIX_ROW * before).roundToPx() })
+        Column(
+            Modifier
+                .weight(1f, fill = false)
+                .heightIn(max = MIX_ROW * MIX_ROWS_SHOWN)
+                .fadeWhileMoreBelow(list, colors.surfaceContainerHigh)
+                .verticalScroll(list),
+        ) {
+            vm.presets.forEach { preset ->
+                val inUse = preset.name == vm.presetName
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = MIX_ROW)
+                            .clip(RoundedCornerShape(8.dp))
+                            .selectable(selected = inUse, role = Role.RadioButton) {
+                                vm.applyPreset(preset)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(24.dp)) {
+                            if (inUse) Icon(Icons.Filled.Check, contentDescription = null, tint = colors.primary)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                preset.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (inUse) FontWeight.Bold else null,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (inUse && vm.presetEdited) {
+                                Text("Changed since. Tap to go back to it", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    // Deleting needs the owner PIN (the lock says so).
+                    IconButton(onClick = {
+                        onDismiss()
+                        vm.deletePreset(preset.name)
+                    }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Filled.Delete,
+                                contentDescription = "Delete the preset ${preset.name}",
+                                tint = colors.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            if (!vm.isUnlocked) Icon(Icons.Filled.Lock, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(12.dp))
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -579,28 +671,41 @@ private fun GenreSummaryButton(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val off = genres.filter { it in skipped }
+    val good = genres.none { it in skipped } || playsOnlyAFew(genres, skipped)
     Box(modifier) {
         OutlinedButton(onClick = onClick, contentPadding = PaddingValues(start = 12.dp, end = 4.dp)) {
             Icon(
-                if (off.isEmpty()) Icons.Filled.Check else Icons.Filled.Block,
+                if (good) Icons.Filled.Check else Icons.Filled.Block,
                 contentDescription = null,
-                tint = if (off.isEmpty()) colors.secondary else colors.error,
+                tint = if (good) colors.secondary else colors.error,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                when (off.size) {
-                    0 -> "All playing"
-                    1 -> "Skipping ${off.single()}"
-                    else -> "${off.size} skipped: " + off.joinToString(", ") // the count stays visible if the names are cut off
-                },
+                genreSummary(genres, skipped),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
             Icon(Icons.Filled.ArrowDropDown, contentDescription = "Show all genres")
         }
+    }
+}
+
+/** A rock night: naming the few that play says more than the many that don't. */
+private fun playsOnlyAFew(genres: List<String>, skipped: Set<String>): Boolean {
+    val on = genres.count { it !in skipped }
+    return on in 1..3 && genres.size - on > 3
+}
+
+internal fun genreSummary(genres: List<String>, skipped: Set<String>): String {
+    val (off, on) = genres.partition { it in skipped }
+    return when {
+        off.isEmpty() -> "All playing"
+        on.isEmpty() -> "All skipped"
+        playsOnlyAFew(genres, skipped) -> "Only " + on.joinToString(", ")
+        off.size == 1 -> "Skipping ${off.single()}"
+        else -> "${off.size} skipped: " + off.joinToString(", ") // the count stays visible if the names are cut off
     }
 }
 
@@ -611,6 +716,7 @@ private fun GenreDialog(
     skipped: Set<String>,
     onToggle: (String) -> Unit,
     onPlayAll: () -> Unit,
+    onSkipAll: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -623,7 +729,8 @@ private fun GenreDialog(
         placement = DialogPlacement.Left,
     ) {
         Text(
-            "Tap a genre to play it or skip it. Up Next changes straight away.",
+            if (off.size == genres.size) "Every genre is skipped. Tap the ones you want to hear."
+            else "Tap a genre to play it or skip it. Up Next changes straight away.",
             style = MaterialTheme.typography.bodyMedium,
             color = colors.onSurfaceVariant,
         )
@@ -650,6 +757,7 @@ private fun GenreDialog(
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onPlayAll, enabled = off.isNotEmpty()) { Text("Play all genres") }
+            TextButton(onClick = onSkipAll, enabled = off.size < genres.size) { Text("Skip all") }
             Spacer(Modifier.weight(1f))
             Button(onClick = onDismiss) { Text("Done") }
         }

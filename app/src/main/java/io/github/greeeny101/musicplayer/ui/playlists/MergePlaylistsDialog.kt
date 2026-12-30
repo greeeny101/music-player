@@ -1,6 +1,5 @@
 package io.github.greeeny101.musicplayer.ui.playlists
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -14,11 +13,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,6 +22,7 @@ import androidx.compose.ui.window.DialogProperties
 import io.github.greeeny101.musicplayer.model.Playlist
 import io.github.greeeny101.musicplayer.ui.AppViewModel
 import io.github.greeeny101.musicplayer.ui.components.DropdownButton
+import io.github.greeeny101.musicplayer.ui.components.fadeWhileMoreBelow
 
 /**
  * Join two or more playlists, either into a new playlist or into one of them.
@@ -151,16 +146,6 @@ fun MergePlaylistsDialog(vm: AppViewModel, initialId: String?, onDismiss: () -> 
                 }
             }
         }
-    }
-}
-
-/** Fades the bottom edge into [background] while there's more to scroll to. */
-private fun Modifier.fadeWhileMoreBelow(state: ScrollState, background: Color) = drawWithContent {
-    drawContent()
-    if (state.canScrollForward) {
-        val height = 40.dp.toPx()
-        val top = size.height - height
-        drawRect(Brush.verticalGradient(listOf(Color.Transparent, background), startY = top, endY = size.height), Offset(0f, top), Size(size.width, height))
     }
 }
 
