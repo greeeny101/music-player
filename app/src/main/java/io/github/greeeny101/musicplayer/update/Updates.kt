@@ -1,6 +1,7 @@
 package io.github.greeeny101.musicplayer.update
 
 import android.content.Context
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -36,6 +37,7 @@ class Updates(
     private val prepare: suspend () -> Unit,
 ) {
     private val store = updater.store
+    private val power = context.getSystemService(PowerManager::class.java)
     private val lock = Mutex()
 
     /** The loop and the alarm may both try at the same moment: only one of them installs. */
@@ -60,10 +62,16 @@ class Updates(
             installAtStart()
             launch { UpdateEvents.changed.collect { working(null) } }
             var untilCheck = 0
+            var wasCutOff = false
             while (true) {
                 delay(60_000)
                 if (playing()) withContext(Dispatchers.IO) { store.edit { put(UpdateStore.PLAYED_AT, System.currentTimeMillis()) } }
-                if (untilCheck-- <= 0) {
+                untilCheck--
+                val cutOff = !UpdateRules.hasInternet(power.isInteractive, onScreen, playing())
+                // Something that went wrong in the dark is looked at again as soon as somebody is back.
+                if (wasCutOff && !cutOff && status.value.problem != null) untilCheck = -1
+                wasCutOff = cutOff
+                if (untilCheck < 0 && !cutOff) {
                     check()
                     // What went wrong is often gone soon, e.g. the Wi-Fi was off.
                     untilCheck = if (status.value.problem == null) CHECK_EVERY_MINUTES else RETRY_MINUTES

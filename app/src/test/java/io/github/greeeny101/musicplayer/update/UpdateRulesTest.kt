@@ -24,9 +24,9 @@ class UpdateRulesTest {
     }
 
     @Test
-    fun `only from 2 in the morning until noon`() {
-        assertFalse(may("01:59:59"))
-        assertTrue(may("02:00:00"))
+    fun `only from 4 in the morning until noon`() {
+        assertFalse(may("03:59:59"))
+        assertTrue(may("04:00:00"))
         assertTrue(may("11:59:59"))
         assertFalse(may("12:00:00"))
         assertFalse(may("23:00:00"))
@@ -34,7 +34,7 @@ class UpdateRulesTest {
 
     @Test
     fun `the window goes by the tablet's own clock`() {
-        val summer = Instant.parse("2027-07-10T01:30:00Z").toEpochMilli() // 02:30 there
+        val summer = Instant.parse("2027-07-10T03:30:00Z").toEpochMilli() // 04:30 there
         assertTrue(UpdateRules.inWindow(summer, zone))
         assertFalse(UpdateRules.inWindow(summer, ZoneId.of("UTC")))
     }
@@ -46,6 +46,14 @@ class UpdateRulesTest {
         assertFalse(may("05:00:00", stoppedMin = 29))
         assertTrue(may("05:00:00", stoppedMin = 30))
         assertTrue(may("05:00:00", stoppedMin = null))
+    }
+
+    @Test
+    fun `looks by itself only while Android lets the app on the internet`() {
+        assertTrue(UpdateRules.hasInternet(screenOn = true, onScreen = true, playing = false))
+        assertFalse(UpdateRules.hasInternet(screenOn = false, onScreen = true, playing = false))
+        assertFalse(UpdateRules.hasInternet(screenOn = true, onScreen = false, playing = false))
+        assertTrue(UpdateRules.hasInternet(screenOn = false, onScreen = false, playing = true))
     }
 
     @Test
@@ -93,7 +101,7 @@ class UpdateRulesTest {
         assertEquals("Up to date, as far as this tablet knows.", UpdateStatus().text)
         assertEquals("The last look for a new version didn't work.", UpdateStatus(problem = "No answer").text)
         assertEquals(
-            "0.9.1-beta is ready. It goes on by itself between 2:00 and 12:00, once the music has been stopped for 30 minutes.",
+            "0.9.1-beta is ready. It goes on by itself between 4:00 and 12:00, once the music has been stopped for 30 minutes.",
             UpdateStatus(ready = info).text,
         )
         assertTrue("Android doesn't let" in UpdateStatus(ready = info, mayInstall = false).text)

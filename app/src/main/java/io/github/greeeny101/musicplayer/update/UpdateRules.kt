@@ -31,7 +31,7 @@ data class UpdateInfo(
 /** When a new version may go on by itself, and when staff are shown it's waiting (decided 2026-12-27). */
 object UpdateRules {
     /** By itself only between these hours, by the tablet's clock. */
-    const val FROM_HOUR = 2
+    const val FROM_HOUR = 4
     const val TO_HOUR = 12
 
     const val STOPPED_MS = 30 * 60_000L
@@ -67,6 +67,13 @@ object UpdateRules {
 
     fun signDue(readyAt: Long?, needsTap: Boolean, now: Long): Boolean =
         readyAt != null && (needsTap || now - readyAt >= SIGN_AFTER_MS)
+
+    /**
+     * Behind a dark screen or another app, Android cuts an app off from the internet, so looking then only gives a
+     * false "couldn't be reached". The alarm ([io.github.greeeny101.musicplayer.screen.DarkAlarm]) looks at night.
+     * Playing music keeps the internet on.
+     */
+    fun hasInternet(screenOn: Boolean, onScreen: Boolean, playing: Boolean): Boolean = playing || (screenOn && onScreen)
 
     /** A time in the future means the clock was put back: that mustn't stop updates. */
     fun longAgo(at: Long?, now: Long, ms: Long): Boolean = at == null || now - at !in 0 until ms

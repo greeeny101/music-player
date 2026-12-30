@@ -276,7 +276,7 @@ Once entered, it stays unlocked for 5 minutes. An **open padlock** shows at the 
 
 MusicPlayer keeps itself up to date over the internet. There's normally nothing to do.
 
-- **By itself:** a new version goes on between **2:00 and 12:00**, once the music has been stopped for 30 minutes. The app closes, updates, and opens again where it was. Your playlists, songs and settings stay.
+- **By itself:** a new version goes on between **4:00 and 12:00**, once the music has been stopped for 30 minutes. The app closes, updates, and opens again where it was. Your playlists, songs and settings stay.
 - **At closing time:** stop the music, press the button at the side so the screen goes dark, and leave the tablet plugged in with the Wi-Fi on. Updates go on behind the dark screen. If the tablet is powered right off instead, a waiting update goes on when it's next turned on and MusicPlayer is opened.
 - **Straight away:** stop the music, go to **Settings › About**, tap **Check now**, then **Update now**.
 - **Update ready** at the top of the screen means one has been waiting for a couple of days, or needs a tap. Tap it to see what's new.
