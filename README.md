@@ -38,7 +38,14 @@ Under the player there's a slider for each decade (50s, 60s, 70s and so on).
 **Genres** (beside the sliders) lets you skip a style of music, for example "No Hip-Hop tonight". There are 18 styles, the same as in your song list. Songs in the song list use its style; other songs use the style written in the music file, when it matches one of the 18.
 
 ### Save a favourite mix
-Set the sliders how you like them, then tap the **💾 save icon** beside the mix name and give it a name (for example "Friday night"). Next time, pick it from the list beside **MIX**.
+Set the sliders how you like them, then tap the **💾 save icon** beside the mix name and give it a name (for example "Friday night"). Next time, tap the name beside **MIX** and pick it from the list. The tick shows the one in use.
+
+**A mix remembers the genres too, not just the decades.** So you can have a rock night, a disco night or a soul Sunday, ready with one tap:
+1. Tap **Genres**, then **Skip all**, then tap just the styles you want (say, **Rock** and **Hard Rock & Metal**).
+2. Set the decade sliders: all the same for rock from every decade, or push up the 70s and 80s for classic rock.
+3. Tap the **💾 save icon** and call it "Rock night".
+
+To go back to normal, pick your usual mix. The odd song with no style set can still come up; **Fix song info** in the Library lists them.
 
 ### Play from everything, or from playlists
 **Source** (top of the right-hand side) chooses where the music comes from:
