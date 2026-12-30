@@ -10,6 +10,7 @@ import io.github.greeeny101.musicplayer.data.Session
 import io.github.greeeny101.musicplayer.library.RemovedForGood
 import io.github.greeeny101.musicplayer.mix.Everything
 import io.github.greeeny101.musicplayer.mix.MixEngine
+import io.github.greeeny101.musicplayer.playlists.InOrder
 import io.github.greeeny101.musicplayer.model.MixPreset
 import io.github.greeeny101.musicplayer.model.MixSettings
 import io.github.greeeny101.musicplayer.model.PlaySource
@@ -1030,6 +1031,11 @@ class QueueController(
             result += s.upNext
         }
         while (result.size < UP_NEXT_SIZE) result += randomSong() ?: break
+        // A playlist with one song to play, started with Play: that song again.
+        val source = s.source
+        if (result.isEmpty() && s.current != null && source is PlaySource.FromPlaylists && !source.shuffle) {
+            InOrder.next(pool, 0, exclude = emptySet())?.let { result += QueueItem(nextKey++, pool[it], isRequest = false) }
+        }
         edit { it.copy(upNext = result) }
         if (sync) syncNextSlot()
     }
@@ -1049,13 +1055,10 @@ class QueueController(
     ): Track? {
         val source = s.source
         if (source is PlaySource.FromPlaylists && !source.shuffle) {
-            // In order: the playlist's own order wins over the no-repeat and artist rules.
-            repeat(pool.size) {
-                val track = pool[playlistCursor % pool.size]
-                playlistCursor++
-                if (engine.weight(track, s.mix) > 0 && track.id !in exclude) return track
-            }
-            return null
+            // In order: every song of the playlist, whatever the mix, the no-repeat hours and the artists.
+            val place = InOrder.next(pool, playlistCursor, exclude) ?: return null
+            playlistCursor = place + 1
+            return pool[place]
         }
         return engine.pick(pool, s.mix, exclude, playedRecently, recentArtists)
     }

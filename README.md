@@ -203,7 +203,8 @@ The list belongs to this tablet only. It isn't sent anywhere.
 ## Playlists
 
 - **+ New** makes an empty playlist. In **Library**, tick songs and choose **Add to playlist**. For the song that's playing, tap **⋮** beside its name.
-- **Play** plays it in order, and **Shuffle** plays it in a random order. The decade sliders still apply.
+- **Play** plays every song in order, then starts again from the first. The decade sliders and skipped genres don't matter.
+- **Shuffle** plays it in a random order, following the decade sliders and skipped genres.
 - **Merge** combines two or more playlists into one.
 - **Upload songs** copies songs from a phone (see "Copy songs from a phone" above). While they arrive, the playlist says how many are still to come, and you can play it already.
 
@@ -215,6 +216,7 @@ The list belongs to this tablet only. It isn't sent anywhere.
 - In an open playlist, tick songs to **Play now**, **Play next** or **Add to queue**, like in the Library. With several ticked, Play now plays the first and puts the rest next.
 - In an open playlist, tap a heading (Title, Artist, Year, Genre, Source, Time) to sort the list, and again to reverse it. This only changes what you see: **Play** still plays the playlist's own order. Tap **#** to go back to that order (you can only drag songs in it).
 - **⋮ › Keep out of Everything** (needs the PIN) is for Christmas or football playlists: their songs only play when you choose that playlist, or between dates you set (for example 1–31 December). A red **⊘ KEPT OUT** label beside the playlist's name shows it's kept out (with **JOINS 1 DEC** if it has dates); between its dates it says **IN EVERYTHING UNTIL 31 DEC**. The label also shows in the opened playlist and in Now Playing's **Source** list.
+- **Deleting a playlist**: the PIN box says which one. **Undo** shows for about 10 seconds afterwards and brings it back.
 - **Deleting a kept-out playlist** asks first, because its songs could then come up at any time. Keep the playlist, delete it and let its songs play, or delete it and remove its songs for good. **Undo** shows for a few seconds afterwards and brings everything back.
 
 ### Bring in a playlist from another app

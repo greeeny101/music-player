@@ -33,6 +33,7 @@ import io.github.greeeny101.musicplayer.playlists.SongFinder
 import io.github.greeeny101.musicplayer.remote.PhoneLink
 import io.github.greeeny101.musicplayer.remote.PhoneRequests
 import io.github.greeeny101.musicplayer.remote.PhoneServer
+import io.github.greeeny101.musicplayer.remote.WifiAwake
 import io.github.greeeny101.musicplayer.screen.ChargeWatch
 import io.github.greeeny101.musicplayer.screen.DarkScreen
 import io.github.greeeny101.musicplayer.update.DataCopy
@@ -147,6 +148,8 @@ class AppContainer(app: Application) {
     /** Add to playlist for one song, from the tablet or a phone. */
     val addToPlaylist = AddToPlaylist(playlists, removedSongs, recentRequests)
     val phoneLink = PhoneLink(app)
+    /** So phones can reach the tablet at once. */
+    val wifiAwake = WifiAwake(app, scope)
     /** The phone link page; started when the app first comes on screen. */
     val phoneServer = PhoneServer(
         app,

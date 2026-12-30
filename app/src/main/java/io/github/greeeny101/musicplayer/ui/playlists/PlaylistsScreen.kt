@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import android.content.ClipboardManager
+import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
@@ -118,6 +119,7 @@ fun PlaylistsScreen(vm: AppViewModel) {
                         PlaylistRow(
                             playlist = playlist,
                             isSource = vm.isSourcePlaylist(playlist.id),
+                            asking = vm.askingAboutPlaylist == playlist.id,
                             locked = locked,
                             updating = playlist.id in vm.updatingFromYouTube,
                             upload = vm.upload?.takeIf { it.playlistId == playlist.id },
@@ -131,7 +133,7 @@ fun PlaylistsScreen(vm: AppViewModel) {
                             },
                             onRename = { renaming = playlist },
                             onOpen = { vm.openPlaylist(playlist.id) },
-                            onKeepOut = { vm.requirePin("Keep \"${playlist.name}\" out of Everything") { keepingOut = playlist } },
+                            onKeepOut = { vm.requirePin("Keep \"${playlist.name}\" out of Everything", playlist.id) { keepingOut = playlist } },
                             onDelete = { vm.deletePlaylist(playlist.id) },
                         )
                         HorizontalDivider()
@@ -179,6 +181,8 @@ fun PlaylistsScreen(vm: AppViewModel) {
 private fun PlaylistRow(
     playlist: Playlist,
     isSource: Boolean,
+    /** The PIN box or a question is about this playlist. */
+    asking: Boolean,
     locked: Boolean,
     updating: Boolean,
     /** Its songs are arriving from a phone now. */
@@ -195,10 +199,13 @@ private fun PlaylistRow(
     onDelete: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    var open by remember { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
             .height(76.dp)
+            // Marked from the ⋮ menu until it's answered, so it's clear which playlist was picked.
+            .then(if (open || asking) Modifier.background(colors.primary.copy(alpha = 0.35f), RoundedCornerShape(12.dp)) else Modifier)
             .clickable(onClickLabel = "Open ${playlist.name}", onClick = onOpen)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -238,7 +245,6 @@ private fun PlaylistRow(
         if (playlist.youTubeChanged && !signInNeeded) YouTubeUpdateButton(playlist, updating, onUpdate)
         FilledTonalButton(onClick = onPlay) { LockedLabel(Icons.Filled.PlayArrow, "Play", locked = false) }
         OutlinedButton(onClick = onShuffle) { LockedLabel(Icons.Filled.Shuffle, "Shuffle", locked = false) }
-        var open by remember { mutableStateOf(false) }
         Box {
             IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${playlist.name}") }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

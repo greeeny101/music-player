@@ -76,7 +76,8 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
-data class PinRequest(val reason: String, val onUnlocked: () -> Unit)
+/** [playlistId]: the playlist it's about, whose row is marked meanwhile. */
+data class PinRequest(val reason: String, val playlistId: String? = null, val onUnlocked: () -> Unit)
 
 /** A YouTube video was chosen whose song is already on the tablet: staff choose which to play. */
 data class TabletOffer(
@@ -88,7 +89,7 @@ data class TabletOffer(
 )
 
 /** A message at the bottom of the screen, with "Open in YouTube" for [video] or Undo for songs just removed for good
- * ([undo]) or a kept-out playlist just deleted ([undoDelete], with [undo] if its songs were removed too). */
+ * ([undo]) or a playlist just deleted ([undoDelete], with [undo] if its songs were removed too). */
 data class Message(
     val text: String,
     val video: YouTubeVideo? = null,
@@ -595,8 +596,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- owner PIN
 
     /** Runs [action] straight away if unlocked, otherwise after the owner types the PIN. */
-    fun requirePin(reason: String, action: () -> Unit) {
-        if (isUnlocked) action() else pinRequest = PinRequest(reason, action)
+    fun requirePin(reason: String, playlistId: String? = null, action: () -> Unit) {
+        if (isUnlocked) action() else pinRequest = PinRequest(reason, playlistId, action)
     }
 
     /** Returns false if the PIN is wrong. */
@@ -1146,8 +1147,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Asks first when the playlist keeps songs out of Everything (decided 2026-12-28). */
-    fun deletePlaylist(id: String) = requirePin("Delete a playlist") {
-        val playlist = playlists.find { it.id == id } ?: return@requirePin
+    fun deletePlaylist(id: String) {
+        val name = playlists.find { it.id == id }?.name ?: return
+        requirePin("Delete the playlist \"$name\"", playlistId = id) { deleteOrAsk(id) }
+    }
+
+    /** The playlist being asked about (the PIN, or its kept-out songs), so its row can be marked. */
+    val askingAboutPlaylist: String? get() = keptOutDelete?.playlistId ?: pinRequest?.playlistId
+
+    private fun deleteOrAsk(id: String) {
+        val playlist = playlists.find { it.id == id } ?: return
         val all = playlists
         val library = library
         val removed = removed
@@ -1184,13 +1193,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun deleteNow(id: String) {
         val name = playlistName(id)
-        leavePlaylist(id)
-        viewModelScope.launch { container.playlists.delete(id) }
-        message = if (playlists.find { it.id == id }?.isFolder == true) {
+        val text = if (playlists.find { it.id == id }?.isFolder == true) {
             "Deleted \"$name\". The songs are still in their folder, and it won't be made into a playlist again."
         } else {
             "Deleted \"$name\""
         }
+        leavePlaylist(id)
+        viewModelScope.launch { shownMessage = Message(text, undoDelete = container.playlists.delete(id)) }
     }
 
     /**
@@ -1686,6 +1695,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setAppOnScreen(onScreen: Boolean) {
         container.youTube.setOnScreen(onScreen)
         container.darkScreen.setOnScreen(onScreen)
+        container.wifiAwake.setOnScreen(onScreen)
         // Left with the screen dark, an update opens the app again too.
         container.updates.onScreen = onScreen || container.darkScreen.leftOpen
         if (!onScreen) return
