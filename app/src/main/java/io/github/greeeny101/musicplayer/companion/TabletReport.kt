@@ -18,10 +18,10 @@ import java.time.Instant
 
 /**
  * Tells the owner's private repository how this tablet is doing (decided 2026-12-27): its version, how the last update
- * went and the last crash, in `reports/<tablet name>.json`, replaced each time. No playlists, no songs, no messages
+ * went, the last crash and how songs over the internet stand, in `reports/<tablet name>.json`, replaced each time. No playlists, no songs, no messages
  * from the errors. [SongListUpdates] says when, and with which key.
  */
-class TabletReport(private val context: Context, private val http: Http, private val tabletName: suspend () -> String) {
+class TabletReport(private val context: Context, private val http: Http, private val tabletName: suspend () -> String, private val songs: () -> JSONObject? = { null }) {
     private val store = UpdateStore(context)
 
     /** There's something the last report didn't say: another version, an update or a crash. */
@@ -87,6 +87,7 @@ class TabletReport(private val context: Context, private val http: Http, private
                         .put("at", time(it.optLong("at"))).put("by_hand", it.optBoolean("by_hand"))
                 },
             )
+            .putOpt("songs", songs())
             .putOpt("last_crash", guard.lastCrash()?.let { JSONObject(it.toString()).put("at", time(it.optLong("at"))) })
     }
 
@@ -97,7 +98,7 @@ class TabletReport(private val context: Context, private val http: Http, private
         fun sendFromRescue(context: Context) {
             val path = UpdateStore(context).read().optString(UpdateStore.REPORT_PATH).ifEmpty { return }
             val key = runBlocking { SongListUpdates.savedKey(context) } ?: return
-            TabletReport(context, Http(context)) { "" }.send(key, path)
+            TabletReport(context, Http(context), { "" }).send(key, path)
         }
     }
 }

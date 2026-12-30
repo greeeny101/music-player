@@ -1,6 +1,7 @@
 package io.github.greeeny101.musicplayer
 
 import android.app.Application
+import android.os.PowerManager
 import androidx.room.Room
 import io.github.greeeny101.musicplayer.audio.LoudnessScanner
 import io.github.greeeny101.musicplayer.audio.SoundControl
@@ -20,6 +21,8 @@ import io.github.greeeny101.musicplayer.data.SavedSettings
 import io.github.greeeny101.musicplayer.data.SessionStore
 import io.github.greeeny101.musicplayer.data.SettingsStore
 import io.github.greeeny101.musicplayer.data.appVersion
+import io.github.greeeny101.musicplayer.downloads.SongDownloads
+import io.github.greeeny101.musicplayer.downloads.SongFolder
 import io.github.greeeny101.musicplayer.library.HandAddedFiles
 import io.github.greeeny101.musicplayer.library.LibraryRepository
 import io.github.greeeny101.musicplayer.library.OnlineLookup
@@ -37,6 +40,7 @@ import io.github.greeeny101.musicplayer.screen.ChargeWatch
 import io.github.greeeny101.musicplayer.screen.DarkScreen
 import io.github.greeeny101.musicplayer.update.DataCopy
 import io.github.greeeny101.musicplayer.update.StartGuard
+import io.github.greeeny101.musicplayer.update.UpdateRules
 import io.github.greeeny101.musicplayer.update.UpdateStore
 import io.github.greeeny101.musicplayer.update.Updater
 import io.github.greeeny101.musicplayer.update.Updates
@@ -56,6 +60,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
 
 class MusicPlayerApplication : Application() {
@@ -93,7 +98,7 @@ class AppContainer(app: Application) {
     /** The tablet's playlists, sent to the companion so their songs join the song list (step 9d). */
     val playlistInbox = PlaylistInbox(app, http, playlists::forInbox, { settings.settings.filterNotNull().first().tabletName }, scope)
     /** How this tablet is doing, for the owner's private repository: its version, updates and crashes. */
-    private val tabletReport = TabletReport(app, http) { settings.settings.filterNotNull().first().tabletName }
+    private val tabletReport = TabletReport(app, http, { settings.settings.filterNotNull().first().tabletName }, ::songsForReport)
     val songListUpdates = SongListUpdates(app, http, songListImporter, playlistInbox, tabletReport, scope)
     val lookup = OnlineLookup(database, http, scope, library.songs)
     val covers = CoverStore(app, http)
@@ -179,6 +184,27 @@ class AppContainer(app: Application) {
         },
     )
 
+    /** New songs from the companion, over the internet. It never holds up an update. */
+    val songDownloads: SongDownloads = SongDownloads(
+        app,
+        http,
+        database,
+        library,
+        SongFolder(app),
+        gitHubKey = { SongListUpdates.savedKey(app) },
+        tabletName = { settings.settings.filterNotNull().first().tabletName },
+        removed = removedSongs.list,
+        mayUseInternet = {
+            val screenOn = app.getSystemService(PowerManager::class.java).isInteractive
+            UpdateRules.hasInternet(screenOn, updates.onScreen, queue.state.value.playing)
+        },
+        giveWay = { youTube.state.value.playing || uploads.status.value != null || songListUpdates.status.value.checking },
+        inUse = { queue.state.value.let { s -> (listOfNotNull(s.current) + s.upNext).mapTo(HashSet()) { it.track.id } } },
+        scope = scope,
+    )
+
+    private fun songsForReport(): JSONObject? = songDownloads.forReport()
+
     /** The battery, and a warning when the charger doesn't keep up. */
     val charge = ChargeWatch(app)
 
@@ -203,6 +229,7 @@ class AppContainer(app: Application) {
         youTubePlaylists.startDailyCheck()
         handAddedFiles.start()
         songListUpdates.start()
+        songDownloads.start()
         scope.launch { uploads.catchUp() }
         // Pasted links don't say how long they are; the video does once it plays.
         scope.launch {

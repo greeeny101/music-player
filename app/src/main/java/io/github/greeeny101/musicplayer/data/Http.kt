@@ -66,6 +66,44 @@ class Http(context: Context) {
         }
     }
 
+    /**
+     * Saves [url]'s body, [size] bytes, to [part], carrying on from what's already in it. The answer is 200 or 206 when bytes
+     * came; [part] keeps what arrived when the connection breaks (IOException), for the next try.
+     */
+    fun resume(url: String, part: File, headers: Map<String, String>, size: Long): Answer {
+        if (part.length() >= size) part.delete()
+        val have = part.length()
+        // Not squeezed: the places in the file have to be the file's own.
+        val range = if (have > 0) mapOf("Range" to "bytes=$have-") else emptyMap()
+        val c = connect(url, headers + range + ("Accept-Encoding" to "identity"))
+        try {
+            val answer = answer(c.responseCode, c)
+            if (answer.code != 200 && answer.code != 206) return answer
+            val carriesOn = answer.code == 206 && answer.header("content-range")?.startsWith("bytes $have-") == true
+            if (answer.code == 206 && !carriesOn) {
+                part.delete()
+                throw IOException("Another part than asked for")
+            }
+            var total = if (carriesOn) have else 0L
+            java.io.FileOutputStream(part, carriesOn).use { out ->
+                c.inputStream.use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        total += n
+                        if (total > size) throw IOException("Too large")
+                        out.write(buffer, 0, n)
+                    }
+                }
+            }
+            if (total < size) throw IOException("Cut off")
+            return answer
+        } finally {
+            c.disconnect()
+        }
+    }
+
     /** Sends [json] to [url] ([method]: PUT or DELETE), with [headers] as in [fetch]. Only what the answer was matters. */
     fun send(method: String, url: String, json: ByteArray, headers: Map<String, String>): Answer =
         send(method, url, json, "application/json; charset=utf-8", headers)

@@ -161,7 +161,7 @@ class LibraryRepository(
     private fun copiesOf(plan: ScanPlan.Result, saved: Map<Long, SongEntity>): Map<String, String> {
         val forgotten = ScanPlan.forgotten(plan, saved)
         if (forgotten.isEmpty()) return emptyMap()
-        val now = (saved + plan.changed.associateBy { it.id } - plan.gone.toSet()).values.filter { it.missingSince == null }
+        val now = (saved + plan.changed.associateBy { it.id } - plan.gone.toSet()).values.filter { it.missingSince == null && it.replacedAt == null }
         val index = PlaylistEntries.tabletIndex(now.map { it.toTrack() })
         return forgotten.mapNotNull { song -> PlaylistEntries.copyOf(song.toTrack(), index)?.let { song.id.toString() to it } }.toMap()
     }

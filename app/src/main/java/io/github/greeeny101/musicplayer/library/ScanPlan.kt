@@ -59,6 +59,7 @@ object ScanPlan {
                 savedTrimDb = old?.savedTrimDb,
                 savedEq = old?.savedEq,
                 missingSince = null,
+                replacedAt = old?.replacedAt,
             ).let { if (old != null && sameFile(old, row)) it.withFileInfoOf(old) else it }
                 .let { it.withListInfo(it.fileId?.let(own), listed(it)) }
             merged.takeIf { it != saved[row.id] }
