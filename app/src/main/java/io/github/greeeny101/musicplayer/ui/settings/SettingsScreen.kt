@@ -298,6 +298,9 @@ private fun SongListSection(vm: AppViewModel) {
                 else -> " ${sentAt.size} sent, the last ${formatWhen(sentAt.max(), now)}."
             },
         )
+        val songs = vm.songDownloads
+        songs.line(now)?.let { Hint(listOfNotNull(it, songs.toDeleteLine()).joinToString(" ")) }
+        songs.problem?.takeIf { songs.connected }?.let { Hint("${it.text}.") }
         vm.handAddedSent?.let { sent ->
             val songs = when (sent.songs) {
                 null -> "Songs added by hand"

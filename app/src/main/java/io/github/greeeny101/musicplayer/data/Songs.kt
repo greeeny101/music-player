@@ -111,6 +111,12 @@ data class SongEntity(
      * Missing songs are kept, hidden everywhere, for 90 days in case they come back (see ScanPlan).
      */
     val missingSince: Long? = null,
+
+    /**
+     * When another copy of the song took its place (database version 14): it's then on the To delete list and seen nowhere
+     * else, because Android doesn't let the app delete a file that came by cable.
+     */
+    val replacedAt: Long? = null,
 ) {
     /** The year and decade the app uses, from the file, the song list and the online lookup. */
     fun songYear() = SongInfoRules.choose(
@@ -228,12 +234,12 @@ private fun decadeNamed(name: String): Decade? = Decade.entries.find { it.name =
 
 @Dao
 abstract class SongDao {
-    /** The songs that are on the tablet now (not missing). */
-    @Query("SELECT * FROM songs WHERE missingSince IS NULL ORDER BY title COLLATE NOCASE")
+    /** The songs that are on the tablet now: not missing, and not an old copy to delete. */
+    @Query("SELECT * FROM songs WHERE missingSince IS NULL AND replacedAt IS NULL ORDER BY title COLLATE NOCASE")
     abstract fun observeAll(): Flow<List<SongEntity>>
 
-    /** The songs that were on the tablet and aren't now, kept for a while (see ScanPlan). */
-    @Query("SELECT * FROM songs WHERE missingSince IS NOT NULL")
+    /** The songs that were on the tablet and aren't now, kept for a while (see ScanPlan), and old copies to delete. */
+    @Query("SELECT * FROM songs WHERE missingSince IS NOT NULL OR replacedAt IS NOT NULL")
     abstract fun observeMissing(): Flow<List<SongEntity>>
 
     /** Every saved song, including missing ones. */
@@ -342,8 +348,9 @@ abstract class SongDao {
         SongListEntry::class,
         RemovedSongEntity::class,
         TabletSongEntity::class,
+        SongDownloadEntity::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5),
@@ -363,6 +370,8 @@ abstract class SongDao {
         AutoMigration(from = 11, to = 12),
         // 13 (2026-12-27): files added by hand (songs.fileId, its codes, listArtist and listTitle; tablet_songs).
         AutoMigration(from = 12, to = 13),
+        // 14 (2026-12-30): songs over the internet (song_downloads), and old copies to delete (songs.replacedAt).
+        AutoMigration(from = 13, to = 14),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -371,4 +380,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun presets(): PresetDao
     abstract fun songList(): SongListDao
     abstract fun removed(): RemovedSongDao
+    abstract fun songDownloads(): SongDownloadDao
 }

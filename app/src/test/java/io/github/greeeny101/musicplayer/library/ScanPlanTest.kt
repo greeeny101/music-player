@@ -40,6 +40,13 @@ class ScanPlanTest {
     }
 
     @Test
+    fun `an old copy stays on the To delete list, also under a new id`() {
+        val old = listed(1).copy(replacedAt = 42)
+        assertTrue(plan(found = listOf(listed(1)), saved = listOf(old)).changed.isEmpty())
+        assertEquals(42L, plan(found = listOf(listed(2, file = "song1.mp3")), saved = listOf(old)).changed.single().replacedAt)
+    }
+
+    @Test
     fun `a song that's still there and unchanged isn't rewritten`() {
         val song = withEverything(listed(1))
         val result = plan(found = listOf(listed(1)), saved = listOf(song))

@@ -226,6 +226,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var songListStatus by mutableStateOf(container.songListUpdates.status.value)
         private set
 
+    /** New songs over the internet. */
+    var songDownloads by mutableStateOf(container.songDownloads.status.value)
+        private set
+
     /** New versions of MusicPlayer: what's waiting and how it went. */
     var updateStatus by mutableStateOf(container.updates.status.value)
         private set
@@ -511,6 +515,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { container.songListImporter.importing.collect { importingSongList = it } }
         viewModelScope.launch { container.songListImporter.last.collect { songListUpdate = it } }
         viewModelScope.launch { container.songListUpdates.status.collect { songListStatus = it } }
+        viewModelScope.launch { container.songDownloads.status.collect { songDownloads = it } }
         viewModelScope.launch { container.updates.status.collect { updateStatus = it } }
         viewModelScope.launch { container.charge.battery.collect { battery = it } }
         viewModelScope.launch { container.charge.losing.collect { batteryLosing = it } }
@@ -1047,7 +1052,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Check now: asks GitHub for a newer song list (step 9c). */
     fun checkSongList() {
         if (songListStatus.checking) return
-        viewModelScope.launch { message = container.songListUpdates.checkNow() }
+        viewModelScope.launch {
+            message = container.songListUpdates.checkNow()
+            container.songDownloads.checkNow()
+        }
     }
 
     // ---------------------------------------------------------------- new versions of MusicPlayer
@@ -1075,6 +1083,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun forgetSongListKey() = requirePin("Forget the GitHub key") {
         viewModelScope.launch {
             container.songListUpdates.forgetKey()
+            container.songDownloads.forgetKey()
             message = "GitHub key forgotten. The song list stays as it is"
         }
     }
