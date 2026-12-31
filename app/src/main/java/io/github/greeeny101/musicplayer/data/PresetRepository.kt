@@ -2,6 +2,7 @@ package io.github.greeeny101.musicplayer.data
 
 import io.github.greeeny101.musicplayer.mix.MixCodec
 import io.github.greeeny101.musicplayer.mix.MixEngine
+import io.github.greeeny101.musicplayer.mix.NorthernSoul
 import io.github.greeeny101.musicplayer.model.Decade
 import io.github.greeeny101.musicplayer.model.MixPreset
 import io.github.greeeny101.musicplayer.model.MixSettings
@@ -29,6 +30,18 @@ class PresetRepository(private val db: AppDatabase, scope: CoroutineScope) {
         if (!session.firstTime("starting_presets")) return
         val now = System.currentTimeMillis()
         STARTING.forEachIndexed { i, preset -> save(preset, now + i) }
+    }
+
+    /** Once: mixes saved before Northern Soul was a genre skip it if they skip Soul & Motown (see [NorthernSoul]). */
+    suspend fun addNorthernSoul(session: SessionStore) {
+        if (session.isDone(NorthernSoul.MIXES_DONE)) return
+        for (saved in db.presets().all()) {
+            val before = MixCodec.genresFromText(saved.skippedGenres)
+            val after = NorthernSoul.skipped(before, done = false)
+            if (after != before) db.presets().upsert(saved.copy(skippedGenres = MixCodec.genresToText(after)))
+        }
+        // Marked last: cut off half-way, it's done again at the next start.
+        session.firstTime(NorthernSoul.MIXES_DONE)
     }
 
     suspend fun save(preset: MixPreset, at: Long = System.currentTimeMillis()) {

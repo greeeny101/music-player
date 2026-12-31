@@ -243,6 +243,9 @@ interface PresetDao {
     @Query("SELECT * FROM mix_presets ORDER BY createdAt")
     fun observeAll(): Flow<List<PresetEntity>>
 
+    @Query("SELECT * FROM mix_presets")
+    suspend fun all(): List<PresetEntity>
+
     @Query("SELECT COUNT(*) FROM mix_presets")
     suspend fun count(): Int
 
@@ -268,7 +271,7 @@ data class SongListEntry(
     val videoId: String? = null,
     val videoStart: Int? = null,
     val videoEnd: Int? = null,
-    /** One of the combiner's 18 genres (database version 10). */
+    /** One of the combiner's 19 genres (database version 10). */
     val genre: String? = null,
     /**
      * The song's id in the list (database version 12); more than one, with spaces between, when the list has the song

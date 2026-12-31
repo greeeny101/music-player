@@ -27,7 +27,7 @@ data class SongYear(val decade: Decade?, val year: Int?, val source: YearSource)
  * Turns messy tags into the decade and genre the mix uses (decided 2026-12-18):
  * - decade: a decade in the album or folder name wins, then a decade word in the genre tag, then the year tag,
  *   except on compilations and best-ofs, where the year tag is usually the release date of the compilation;
- * - genre: the first genre in the tag that fits one of the 18 ([Genres.fromTag]: "Dance.Pop,Rock,Slow,80s" becomes
+ * - genre: the first genre in the tag that fits one of the 19 ([Genres.fromTag]: "Dance.Pop,Rock,Slow,80s" becomes
  *   Pop); none if nothing fits (decided 2026-12-22). Songs in the owner's song list use the list's genre instead.
  *
  * The music files are never changed; this only decides what the app shows and mixes by.

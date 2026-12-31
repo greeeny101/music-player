@@ -259,7 +259,9 @@ class SongDownloads(
         }
         if (plan.restore.isNotEmpty()) dao.restore(plan.restore.map { it.id })
         val now = System.currentTimeMillis()
-        for ((from, to) in plan.replace) if (dao.replace(from.id, to.id, now)) Log.i(TAG, "An old copy made way for its new one")
+        // One that's playing or in Up Next keeps its place until a later round: leaving the library would cut it off.
+        val playing = inUse()
+        for ((from, to) in plan.replace) if (from.id.toString() !in playing && dao.replace(from.id, to.id, now)) Log.i(TAG, "An old copy made way for its new one")
         return plan
     }
 

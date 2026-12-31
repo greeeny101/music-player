@@ -1,21 +1,23 @@
 package io.github.greeeny101.musicplayer.library
 
 /**
- * The 18 genres every song is put into (decided 2026-12-22). **The companion project youtube-playlist-combiner
+ * The 19 genres every song is put into (decided 2026-12-22; Northern Soul since 0.9.16). **The companion project youtube-playlist-combiner
  * owns this list and the tag table below** (its GENRES.md and `_GENRE_TAGS` / `DZ_GENRE` /
  * `genre_of_tag()` in combine_playlists.py): change them there first, then copy the change here.
  *
  * Songs in the owner's song list get the list's genre. Other tablet songs get their file's genre tag mapped
  * onto the list with the combiner's table ([fromTag]); a tag that fits none gives no genre. A genre set by
  * hand in the app wins over both.
+ *
+ * Northern Soul is only given by hand (in the companion or the app): its MusicBrainz tag still means Soul & Motown.
  */
 object Genres {
 
     /** In the combiner's order, which is also the order the Genres panel shows them in. */
     val LIST = listOf(
         "Pop", "Rock", "Hard Rock & Metal", "Indie & Alternative", "New Wave & Synth-pop", "Punk", "Rock & Roll",
-        "Soul & Motown", "Funk & Disco", "R&B", "Hip-Hop", "Dance & Electronic", "Reggae & Ska", "Country & Folk",
-        "Blues", "Jazz & Swing", "Party & Novelty", "Film & TV",
+        "Soul & Motown", "Northern Soul", "Funk & Disco", "R&B", "Hip-Hop", "Dance & Electronic", "Reggae & Ska",
+        "Country & Folk", "Blues", "Jazz & Swing", "Party & Novelty", "Film & TV",
     )
 
     /** Copied from the combiner's `_GENRE_TAGS` (2026-12-22): MusicBrainz genres and tags for each genre. */
@@ -116,7 +118,7 @@ object Genres {
     }
 
     /**
-     * A file's genre tag as one of the 18, or null if nothing in it fits. A tag with several genres
+     * A file's genre tag as one of the 19, or null if nothing in it fits. A tag with several genres
      * ("Dance.Pop,Rock,Slow,80s") gives the first that fits.
      */
     fun fromTag(tag: String?, year: Int?): String? {
@@ -125,7 +127,7 @@ object Genres {
         return tag.split(',', ';', '/', '|', '\\', '\u0000').firstNotNullOfOrNull { ofTag(it, year) }
     }
 
-    /** The Genres panel's and the Set genre dialog's order: the 18, then any other name (an old hand-set one). */
+    /** The Genres panel's and the Set genre dialog's order: the 19, then any other name (an old hand-set one). */
     fun ordered(names: Collection<String>): List<String> {
         val extra = names.filter { it !in LIST }.distinct().sortedBy { it.lowercase() }
         return LIST + extra

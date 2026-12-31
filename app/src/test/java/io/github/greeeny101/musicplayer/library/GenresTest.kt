@@ -10,9 +10,9 @@ class GenresTest {
     private fun tag(text: String?, year: Int? = null) = Genres.fromTag(text, year)
 
     @Test
-    fun `there are 18 genres, none with a character the app splits tags on`() {
-        assertEquals(18, Genres.LIST.size)
-        assertEquals(18, Genres.LIST.toSet().size)
+    fun `there are 19 genres, none with a character the app splits tags on`() {
+        assertEquals(19, Genres.LIST.size)
+        assertEquals(19, Genres.LIST.toSet().size)
         assertTrue(Genres.LIST.none { name -> listOf(",", ";", "/", "|").any { it in name } })
     }
 
@@ -83,9 +83,17 @@ class GenresTest {
     }
 
     @Test
+    fun `Northern Soul comes after Soul & Motown, and only a file that says exactly that gets it`() {
+        assertEquals("Northern Soul", Genres.LIST[Genres.LIST.indexOf("Soul & Motown") + 1])
+        assertEquals("Northern Soul", tag("northern soul"))
+        assertEquals("Soul & Motown", tag("Soul", 1966))
+        assertEquals("Soul & Motown", tag("Soul;Northern Soul"))
+    }
+
+    @Test
     fun `the panel order is the list's, then anything else`() {
         val ordered = Genres.ordered(listOf("Dance Pop", "Rock", "Pop", "Acid Jazz"))
-        assertEquals(Genres.LIST, ordered.take(18))
-        assertEquals(listOf("Acid Jazz", "Dance Pop"), ordered.drop(18))
+        assertEquals(Genres.LIST, ordered.take(19))
+        assertEquals(listOf("Acid Jazz", "Dance Pop"), ordered.drop(19))
     }
 }

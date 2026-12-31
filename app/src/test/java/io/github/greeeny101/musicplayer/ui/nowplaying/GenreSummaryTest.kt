@@ -20,7 +20,7 @@ class GenreSummaryTest {
     fun `says what plays when it is only a few`() {
         assertEquals("Only Rock", genreSummary(all, all.toSet() - "Rock"))
         assertEquals("Only Rock, Hard Rock & Metal", genreSummary(all, all.toSet() - "Rock" - "Hard Rock & Metal"))
-        assertEquals("14 skipped", genreSummary(all, all.drop(4).toSet()).substringBefore(":"))
+        assertEquals("15 skipped", genreSummary(all, all.drop(4).toSet()).substringBefore(":"))
     }
 
     @Test

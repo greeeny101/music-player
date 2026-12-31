@@ -35,7 +35,7 @@ Under the player there's a slider for each decade (50s, 60s, 70s and so on).
 - **All the way down** means that decade won't play.
 - Up Next changes as soon as you let go.
 
-**Genres** (beside the sliders) lets you skip a style of music, for example "No Hip-Hop tonight". There are 18 styles, the same as in your song list. Songs in the song list use its style; other songs use the style written in the music file, when it matches one of the 18.
+**Genres** (beside the sliders) lets you skip a style of music, for example "No Hip-Hop tonight". There are 19 styles, the same as in your song list. Songs in the song list use its style; other songs use the style written in the music file, when it matches one of the 19.
 
 ### Save a favourite mix
 Set the sliders how you like them, then tap the **💾 save icon** beside the mix name and give it a name (for example "Friday night"). Next time, tap the name beside **MIX** and pick it from the list. The tick shows the one in use.
@@ -155,6 +155,8 @@ Staff can put their own music on the tablet from their phone, over the bar's Wi-
 
 ### Copy songs from a computer or SD card
 Copy music into the tablet's **Music** folder, using a USB cable from a computer or an SD card. Then, in **Library**, tap **⟳** (beside Search library) to look for new songs.
+
+**New songs can also arrive by themselves over the internet**, once this has been set up for your tablet. About once a day, while the app is open, the tablet fetches new songs from your song collection: 5 on the first day, then up to 100 a day. They show up in the Library by themselves and the music isn't interrupted. **Settings › Song list** says how many have arrived, and **Check now** there fetches them straight away. Songs you removed for good don't come back.
 
 **A suggested layout:**
 

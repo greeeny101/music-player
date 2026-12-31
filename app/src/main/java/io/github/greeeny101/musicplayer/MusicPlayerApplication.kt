@@ -228,7 +228,10 @@ class AppContainer(app: Application) {
                 sound.ceilingDb = it.limiterCeilingDb
             }
         }
-        scope.launch { presets.addStartingPresets(session) }
+        scope.launch {
+            presets.addStartingPresets(session)
+            presets.addNorthernSoul(session)
+        }
         youTubePlaylists.startDailyCheck()
         handAddedFiles.start()
         songListUpdates.start()

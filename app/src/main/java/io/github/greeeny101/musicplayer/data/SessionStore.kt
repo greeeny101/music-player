@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.greeeny101.musicplayer.mix.MixCodec
+import io.github.greeeny101.musicplayer.mix.NorthernSoul
 import io.github.greeeny101.musicplayer.model.MixSettings
 import io.github.greeeny101.musicplayer.model.PlaySource
 import kotlinx.coroutines.flow.first
@@ -47,7 +48,14 @@ class SessionStore(private val context: Context) {
 
     /** The saved session, or null on the very first launch. */
     suspend fun load(): Session? {
-        val prefs = context.sessionDataStore.data.first()
+        // The mix in use may be from before Northern Soul was a genre.
+        val prefs = context.sessionDataStore.edit { prefs ->
+            val done = booleanPreferencesKey("done_${NorthernSoul.SESSION_DONE}")
+            prefs[genresKey]?.let {
+                prefs[genresKey] = MixCodec.genresToText(NorthernSoul.skipped(MixCodec.genresFromText(it), done = prefs[done] == true))
+            }
+            prefs[done] = true
+        }
         val faders = MixCodec.fadersFromText(prefs[fadersKey]) ?: return null
         return Session(
             current = run {
@@ -91,6 +99,9 @@ class SessionStore(private val context: Context) {
     suspend fun setVideoCorner(corner: Int) {
         context.sessionDataStore.edit { it[intPreferencesKey("video_corner")] = corner }
     }
+
+    /** Whether [firstTime] was asked for [name] before. */
+    suspend fun isDone(name: String): Boolean = context.sessionDataStore.data.first()[booleanPreferencesKey("done_$name")] == true
 
     /** True the first time it's asked for [name], then never again (e.g. adding the starting presets). */
     suspend fun firstTime(name: String): Boolean {

@@ -9,10 +9,10 @@ list and tags the songs, and the app takes the genre it's given. If the combiner
 date; the combiner's own notes (`GENRES.md` in that project) are the reference.
 
 **The app reads them since 2026-12-22** (database 10; see CLAUDE.md, Decisions log): the song list's genre wins for
-songs in the list, and other tablet songs get their file's genre tag mapped onto the 18 with a copy of the combiner's
+songs in the list, and other tablet songs get their file's genre tag mapped onto the 19 with a copy of the combiner's
 tag table (`library/Genres.kt`). If the combiner's list or table changes, copy the change into that file.
 
-## The list (18 genres)
+## The list (19 genres; Northern Soul since 0.9.16)
 
 Use these names exactly: same spelling, capitals and `&`.
 
@@ -25,7 +25,8 @@ Use these names exactly: same spelling, capitals and `&`.
 | New Wave & Synth-pop | New wave, synth-pop, new romantic, electropop of the 80s (Depeche Mode, Duran Duran, A-ha) |
 | Punk | Punk rock, pop punk (Sex Pistols, The Clash, Green Day, Blink-182) |
 | Rock & Roll | 50s and early 60s rock and roll, rockabilly, doo-wop, surf (Elvis, Chuck Berry, Buddy Holly) |
-| Soul & Motown | Soul, Motown, northern soul, Philly soul (Marvin Gaye, The Supremes, Aretha Franklin) |
+| Soul & Motown | Soul, Motown, Philly soul (Marvin Gaye, The Supremes, Aretha Franklin) |
+| Northern Soul | Only set by hand, for the songs chosen as northern soul (Frank Wilson, Dobie Gray). The tag "northern soul" still gives Soul & Motown |
 | Funk & Disco | Funk, disco, boogie (Chic, Bee Gees' disco, Earth, Wind & Fire, Sister Sledge) |
 | R&B | Contemporary R&B, new jack swing, neo soul (Usher, Destiny's Child, TLC) |
 | Hip-Hop | Hip hop, rap, grime (Run-DMC, Eminem, 2Pac) |

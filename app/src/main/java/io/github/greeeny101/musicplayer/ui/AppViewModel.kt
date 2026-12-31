@@ -472,7 +472,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             container.library.songs.collect { songs ->
                 library = songs.orEmpty()
                 libraryLoaded = songs != null
-                // The combiner's 18 (songs from the song list may only be in playlists), then any old hand-set name.
+                // The combiner's 19 (songs from the song list may only be in playlists), then any old hand-set name.
                 genres = Genres.ordered(library.mapNotNull { it.effectiveGenre })
             }
         }

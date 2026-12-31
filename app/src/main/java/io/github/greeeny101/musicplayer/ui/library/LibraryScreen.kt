@@ -88,7 +88,7 @@ internal fun matches(track: Track, query: String): Boolean =
 /** "1977" when the year can be trusted, otherwise the decade ("80s"), or null if neither is known. */
 private fun yearOrDecade(track: Track): String? = track.year?.toString() ?: track.decade.takeIf { it != Decade.UNKNOWN }?.label
 
-/** Setting a genre by hand offers only the combiner's 18 (decided 2026-12-22). */
+/** Setting a genre by hand offers only the combiner's 19 (decided 2026-12-22). */
 fun genreChoices(): List<String> = Genres.LIST
 
 @Composable
@@ -294,7 +294,7 @@ private fun SongTable(
 private const val TITLE_WEIGHT = 2.8f
 private const val ARTIST_WEIGHT = 2.1f
 private const val YEAR_WEIGHT = 0.7f
-// Wide enough for the longest of the 18 genres, "New Wave & Synth-pop" (2026-12-22).
+// Wide enough for the longest of the 19 genres, "New Wave & Synth-pop" (2026-12-22).
 private const val GENRE_WEIGHT = 2.4f
 private const val TIME_WEIGHT = 0.7f
 private const val ADDED_WEIGHT = 1.0f
