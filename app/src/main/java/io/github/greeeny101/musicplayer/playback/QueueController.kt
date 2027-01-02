@@ -1,5 +1,6 @@
 package io.github.greeeny101.musicplayer.playback
 
+import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -150,6 +151,15 @@ class QueueController(
      */
     private val notToday = HashSet<String>()
     private var notTodayDay = ""
+
+    /**
+     * Until when (elapsed time) the mix leaves songs to find alone, after a search failed though there is internet: a busy
+     * playlist would otherwise run through all of its songs to find, one failed search after another.
+     */
+    private var findsPausedUntil = 0L
+
+    /** Requests whose search failed while they waited in Up Next: looked for once more when it's their turn. */
+    private val tryAtTurn = HashSet<String>()
 
     /** False until the last session has been put back, so it isn't saved over before then. */
     val restored: Boolean get() = _state.value.restored
@@ -314,7 +324,10 @@ class QueueController(
         p.playWhenReady = play
     }
 
-    fun next(play: Boolean = _state.value.playing) = advance(play)
+    fun next(play: Boolean = _state.value.playing) {
+        tryInternetAgain()
+        advance(play)
+    }
 
     /** A YouTube song's length, once its video says (pasted links don't), so it's saved with the song. */
     fun setYouTubeLength(key: Long, seconds: Int) {
@@ -372,6 +385,7 @@ class QueueController(
             setPlaying(true)
             syncNextSlot()
         } else {
+            tryInternetAgain()
             advance(play = true)
         }
         return outcome
@@ -414,8 +428,18 @@ class QueueController(
      */
     fun playFromUpNext(key: Long): Boolean {
         if (!move(key, 0)) return false
+        tryInternetAgain()
         advance(play = true)
         return true
+    }
+
+    /**
+     * After Play now on [track]: why it's waiting at the top of Up Next instead, in words for staff; null when it isn't.
+     */
+    fun whyWaiting(track: Track): String? {
+        val s = _state.value
+        if (!track.isYouTube || s.current?.track?.id == track.id || s.upNext.none { it.track.id == track.id }) return null
+        return if (s.offline) "${track.title} is waiting for the internet" else "${track.title} is waiting: it plays when MusicPlayer is on the tablet's screen"
     }
 
     // ------------------------------------------------------------------ removed for good
@@ -612,9 +636,10 @@ class QueueController(
     /**
      * YouTube failed for lack of internet: until it works again the mix picks only tablet songs (decided
      * 2026-12-22). Random YouTube songs leave Up Next for tablet ones; requests stay and wait. The internet is
-     * checked every 5 minutes, and a YouTube song that starts (or a search that works) ends it sooner.
+     * checked every 5 minutes, and a YouTube song that starts, a search that works, or staff pressing Skip or Play now
+     * once it's back ends it sooner.
      */
-    fun noInternet() {
+    private fun noInternet() {
         if (_state.value.offline) return
         Log.i(TAG, "No internet: tablet songs only until it's back")
         edit { s -> s.copy(offline = true, upNext = s.upNext.filterNot { !it.isRequest && it.track.isYouTube }) }
@@ -626,6 +651,24 @@ class QueueController(
             offlineCheck = null
             internetWorks()
         }
+    }
+
+    /**
+     * Staff pressed Skip or Play now while [State.offline]: if Android says there's internet, YouTube is tried now rather
+     * than at the next check. If it fails, the song waits again. Songs that change by themselves don't do this.
+     */
+    private fun tryInternetAgain() {
+        if (_state.value.offline && youTube.online()) internetWorks()
+    }
+
+    /**
+     * A YouTube search got no answer. One failed search doesn't mean there's no internet (found in the bar, 2026-12-31:
+     * YouTube requests waited for it with the Wi-Fi fine), so that's checked first. Returns whether there's none.
+     */
+    suspend fun searchFailed(): Boolean {
+        if (youTube.reachesInternet()) return false
+        noInternet()
+        return true
     }
 
     /** YouTube works (again): the mix may pick YouTube songs, and waiting requests can play. */
@@ -854,7 +897,8 @@ class QueueController(
     /**
      * Songs to find that are playing or near the top of Up Next are looked for on YouTube now, so their video
      * is ready by their turn. Found: the video takes their place. Not found, or no search possible: they leave
-     * Up Next (and, if playing, the next song plays).
+     * Up Next (and, if playing, the next song plays). A request, or the song whose turn it is, is always looked for, even
+     * if that failed earlier today: nothing else would start it, and every other request would wait behind it.
      */
     private fun findAhead(s: State) {
         val f = finder ?: return
@@ -864,16 +908,42 @@ class QueueController(
         for (item in items) {
             val track = item.track
             // Each song once: not again while its outcome is being dealt with (that edits the state, calling this).
-            if (!track.toFind || track.id in notToday || !finding.add(track.id)) continue
+            if (!track.toFind || track.id in finding) continue
+            val itsTurn = item.key == s.current?.key
+            if (!itsTurn && (if (item.isRequest) track.id in tryAtTurn else track.id in notToday || findsPaused())) continue
+            finding += track.id
             scope.launch {
-                val outcome = f.find(track, staffAsked = item.isRequest)
                 try {
-                    onFindOutcome(track, outcome)
+                    val outcome = f.find(track, staffAsked = item.isRequest)
+                    val noAnswer = outcome is SongFinder.Outcome.NotNow && outcome.offline
+                    if (noAnswer && youTube.reachesInternet()) onNoAnswer(track) else onFindOutcome(track, outcome)
                 } finally {
                     finding -= track.id
                 }
             }
         }
+    }
+
+    private fun findsPaused() = SystemClock.elapsedRealtime() < findsPausedUntil
+
+    /**
+     * YouTube didn't answer a search, though there is internet: only this song is affected, never the other YouTube songs.
+     * If it's its turn, the next song plays. A request still waiting is tried again at its turn, and the mix's own songs
+     * to find leave Up Next for [FINDS_PAUSE_MS].
+     */
+    private fun onNoAnswer(track: Track) {
+        Log.i(TAG, "No answer to a search, but there is internet: no songs to find for a while")
+        findsPausedUntil = SystemClock.elapsedRealtime() + FINDS_PAUSE_MS
+        val s = _state.value
+        val itsTurn = s.current?.track?.id == track.id
+        if (itsTurn) {
+            tryAtTurn -= track.id
+            _messages.tryEmit(Notice("Couldn't look for \"${track.title}\" on YouTube (YouTube didn't answer), so it was skipped"))
+        } else {
+            tryAtTurn += track.id
+        }
+        edit { it.copy(upNext = it.upNext.filterNot { q -> q.track.toFind && !q.isRequest }) }
+        if (itsTurn) advance(play = s.playing) else refill()
     }
 
     private fun onFindOutcome(track: Track, outcome: SongFinder.Outcome) {
@@ -887,6 +957,8 @@ class QueueController(
         }
         if (outcome is SongFinder.Outcome.Found) {
             internetWorks()
+            findsPausedUntil = 0L
+            tryAtTurn -= track.id
             refreshNotToday()
             notToday += track.id
             fun swap(item: QueueItem) = if (item.track.id == track.id) item.copy(track = outcome.track) else item
@@ -1082,7 +1154,7 @@ class QueueController(
             if (youTubePlayedAt.isEmpty()) list else list.map { track -> youTubePlayedAt[track.id]?.let { track.copy(lastPlayedAt = it) } ?: track }
         }
         // Songs to find only while searches for them are left today (decided 2026-12-21: 20 a day, 60 after an import).
-        val canFind = finder?.canFind() == true
+        val canFind = finder?.canFind() == true && !findsPaused()
         val offline = _state.value.offline
         refreshNotToday()
         val playable = base.filter {
@@ -1104,6 +1176,7 @@ class QueueController(
         private const val MAX_ERRORS_IN_A_ROW = 5
         private const val SKIP_FAILED_VIDEO_MS = 5_000L
         private const val OFFLINE_RETRY_MS = 5 * 60_000L
+        private const val FINDS_PAUSE_MS = 5 * 60_000L
         private const val TAG = "QueueController"
         const val MIN_TRIM_DB = -12
         const val MAX_TRIM_DB = 6

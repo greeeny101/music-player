@@ -9,12 +9,17 @@ import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.YouTubePlayer
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.listeners.AbstractYouTubePlayerListener
 import io.github.greeeny101.musicplayer.model.YouTubeVideo
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * The YouTube video: what it should be doing, kept for as long as the app runs. The video itself is shown by
@@ -279,7 +284,33 @@ class YouTubeController(private val context: Context, private val scope: Corouti
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
+    /**
+     * Whether YouTube can be reached right now, after a search got no answer. [online] alone isn't enough: it can go on
+     * saying yes for a while after the internet behind the Wi-Fi has gone. Two short tries, so one lost message doesn't count.
+     */
+    suspend fun reachesInternet(): Boolean = withContext(Dispatchers.IO) {
+        repeat(2) { if (online() && answers()) return@withContext true }
+        false
+    }
+
+    private fun answers(): Boolean = try {
+        val c = URL(CHECK_ADDRESS).openConnection() as HttpURLConnection
+        c.connectTimeout = CHECK_TIMEOUT_MS
+        c.readTimeout = CHECK_TIMEOUT_MS
+        c.instanceFollowRedirects = false // a Wi-Fi's own sign-in page isn't YouTube
+        try {
+            c.responseCode == 204
+        } finally {
+            c.disconnect()
+        }
+    } catch (_: IOException) {
+        false
+    }
+
     companion object {
+        /** YouTube's own address for checking a connection: it answers 204 with nothing in it. */
+        private const val CHECK_ADDRESS = "https://www.youtube.com/generate_204"
+        private const val CHECK_TIMEOUT_MS = 4_000
         private const val TAG = "YouTubeController"
         private const val LOAD_TIMEOUT_MS = 20_000L
     }

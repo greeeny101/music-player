@@ -1195,7 +1195,9 @@ $("paste").addEventListener("click", async () => {
     toast("Couldn't read the copied link. Press and hold the box and choose Paste.");
   }
 });
-$("clear").addEventListener("click", () => { $("find").value = ""; boxChanged(); $("find").focus(); });
+// Android opens the keyboard when a box gets the focus. With the keyboard put away the box still has it, so it's let go
+// first; all in the same tap, as phones only open the keyboard from one.
+$("clear").addEventListener("click", () => { $("find").value = ""; boxChanged(); $("find").blur(); $("find").focus(); });
 $("find").addEventListener("input", boxChanged);
 $("searchYt").addEventListener("click", searchYouTube);
 // The keyboard's Search key: words search YouTube, and a link is checked as it is typed anyway.

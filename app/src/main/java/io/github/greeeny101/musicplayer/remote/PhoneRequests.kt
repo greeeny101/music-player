@@ -230,7 +230,7 @@ class PhoneRequests(
         val title = item.track.title
         val result = when (action) {
             UpNextAction.PLAY_NOW ->
-                if (queue.playFromUpNext(key)) Added(true, "Playing $title now") else Added(false, "That song isn't in Up Next any more")
+                if (queue.playFromUpNext(key)) Added(true, queue.whyWaiting(item.track) ?: "Playing $title now") else Added(false, "That song isn't in Up Next any more")
             UpNextAction.REMOVE -> {
                 queue.remove(key)
                 Added(true, "$title taken out of Up Next")
@@ -314,7 +314,7 @@ class PhoneRequests(
                 RequestAction.PLAY_NOW -> {
                     val alreadyOn = wasPlaying && queue.state.value.current?.track?.id == chosen.id
                     queue.playNow(listOf(chosen))
-                    if (alreadyOn) "${chosen.title} is already playing" else "Playing ${chosen.title} now"
+                    if (alreadyOn) "${chosen.title} is already playing" else queue.whyWaiting(chosen) ?: "Playing ${chosen.title} now"
                 }
                 else -> {
                     val next = action == RequestAction.NEXT

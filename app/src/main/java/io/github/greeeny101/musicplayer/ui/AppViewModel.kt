@@ -655,8 +655,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A song tapped in Up Next › Play now: it plays, and the songs above it stay in Up Next. */
     fun playFromUpNext(key: Long) {
-        val title = upNext.find { it.key == key }?.track?.title
-        message = if (title != null && queue.playFromUpNext(key)) "Playing $title now" else "That song isn't in Up Next any more"
+        val song = upNext.find { it.key == key }?.track
+        message = if (song != null && queue.playFromUpNext(key)) queue.whyWaiting(song) ?: "Playing ${song.title} now" else "That song isn't in Up Next any more"
     }
 
     /** Up Next › Play next: the song moves to the top (and becomes a request, as when it's dragged). */
@@ -746,7 +746,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val alreadyPlaying = qs.playing && qs.current?.track?.id == first.id
         queue.playNow(tracks)
         message = say(
-            when {
+            queue.whyWaiting(first) ?: when {
                 tracks.size > 1 -> "Playing ${first.title} now, ${tracks.size - 1} more up next"
                 alreadyPlaying -> "${first.title} is already playing"
                 else -> "Playing ${first.title} now"
@@ -1431,8 +1431,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     problem = if (r.problem == YouTubeText.KeyProblem.USED_UP) "Today's searches are used up until ${resetTime()}" else r.problem.text,
                 )
                 YouTubeApi.SearchResult.Offline -> {
-                    queue.noInternet()
-                    asked.copy(results = emptyList(), problem = "No internet, so YouTube can't be searched")
+                    val none = queue.searchFailed()
+                    asked.copy(results = emptyList(), problem = if (none) "No internet, so YouTube can't be searched" else "YouTube didn't answer: try again")
                 }
             }
             if (chooseVideo === asked) chooseVideo = shown
@@ -1626,8 +1626,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     else -> r.problem.text
                 }
                 YouTubeApi.SearchResult.Offline -> {
-                    queue.noInternet()
-                    message = "No internet, so YouTube can't be searched"
+                    message = if (queue.searchFailed()) "No internet, so YouTube can't be searched" else "YouTube didn't answer: try again"
                 }
             }
             searching = false
