@@ -163,7 +163,7 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
                 OutlinedButton(onClick = { vm.playPlaylist(playlist.id, shuffle = true) }, enabled = songs.isNotEmpty()) {
                     LockedLabel(Icons.Filled.Shuffle, "Shuffle", locked = false)
                 }
-                if (editable) {
+                if (playlist.takesSongs) {
                     Button(onClick = { showAdd = true }) { LockedLabel(Icons.Filled.Add, "Add songs", locked = false) }
                 }
             }
@@ -210,6 +210,8 @@ fun PlaylistDetail(vm: AppViewModel, playlist: Playlist) {
                     Icons.Filled.LibraryMusic,
                     if (upload != null || playlist.arriving > 0) {
                         "No songs here yet: they're still to come from the phone."
+                    } else if (playlist.isAdded) {
+                        "No songs here now. While a YouTube song plays, tap ⋮ beside its name, then Add to… and Everything."
                     } else if (editable) {
                         "No songs yet. Tap Add songs, or tick songs in the Library and choose Add to playlist."
                     } else {

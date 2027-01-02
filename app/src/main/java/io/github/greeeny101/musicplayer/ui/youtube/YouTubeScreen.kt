@@ -457,7 +457,7 @@ private fun RowMenu(track: Track, onAddToPlaylist: (Track) -> Unit) {
             },
         ) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${track.title}") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            AddToPlaylistItem {
+            AddToPlaylistItem(youTube = track.isYouTube) {
                 open = false
                 onAddToPlaylist(track)
             }

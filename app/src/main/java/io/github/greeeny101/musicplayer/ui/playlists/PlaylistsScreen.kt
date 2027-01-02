@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Folder
@@ -216,6 +217,7 @@ private fun PlaylistRow(
             modifier = Modifier.size(52.dp),
             icon = when {
                 playlist.isFolder -> Icons.Filled.Folder
+                playlist.isAdded -> Icons.Filled.AllInclusive
                 else -> Icons.Filled.MusicNote
             },
         )
@@ -252,13 +254,14 @@ private fun PlaylistRow(
                     text = { LockedLabel(Icons.Filled.Merge, "Merge with other playlists", locked = false) },
                     onClick = { open = false; onMerge() },
                 )
-                DropdownMenuItem(
+                // "Added to Everything" keeps its name, and is in Everything by what it is.
+                if (!playlist.isAdded) DropdownMenuItem(
                     text = {
                         LockedLabel(Icons.Filled.Block, if (playlist.keptOut) "Kept out of Everything…" else "Keep out of Everything…", locked)
                     },
                     onClick = { open = false; onKeepOut() },
                 )
-                DropdownMenuItem(
+                if (!playlist.isAdded) DropdownMenuItem(
                     text = { LockedLabel(Icons.Filled.Edit, "Rename", locked = false) },
                     onClick = { open = false; onRename() },
                 )

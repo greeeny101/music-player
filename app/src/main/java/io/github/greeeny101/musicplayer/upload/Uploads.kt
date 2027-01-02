@@ -180,7 +180,7 @@ class Uploads(
             unticked = leftOut + removedOn.keys,
             unfinished = unfinished?.first?.let(::describe),
             room = store.room(),
-            playlists = playlists.playlists.value.filterNot { it.readOnly }.map(::describe),
+            playlists = playlists.playlists.value.filter { it.takesSongs }.map(::describe),
         )
     }
 
@@ -199,7 +199,7 @@ class Uploads(
             val name = playlists.freeName(wanted)
             return Started.Ready(playlists.import(name, entries, null, keptOut).first, name)
         }
-        fun find(id: String) = now.find { it.id == id && !it.readOnly }
+        fun find(id: String) = now.find { it.id == id && it.takesSongs }
         val started: Started.Ready = when (target) {
             Target.Library -> Started.Ready(null, null)
             is Target.Existing -> {
@@ -214,7 +214,7 @@ class Uploads(
             } ?: named(target.name, target.keptOut)
             is Target.Named -> {
                 val name = target.name.trim().take(MAX_PLAYLIST_NAME).ifEmpty { "From a phone" }
-                val existing = now.find { !it.readOnly && it.name.equals(name, ignoreCase = true) }
+                val existing = now.find { it.takesSongs && it.name.equals(name, ignoreCase = true) }
                 when {
                     existing == null || taken == Taken.KEEP_BOTH -> named(name, target.keptOut)
                     taken == null -> {

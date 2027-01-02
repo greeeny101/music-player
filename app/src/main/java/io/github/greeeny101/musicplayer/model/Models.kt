@@ -131,6 +131,11 @@ data class Playlist(
      * never shown or chosen as a playlist (decided 2026-12-24): as the source it would ignore kept-out playlists.
      */
     val isSongList: Boolean = false,
+    /**
+     * "Added to Everything": the YouTube songs staff added straight to Everything, without a playlist of their own
+     * (decided 2027-01-02). It feeds Everything like the song list, but staff see it, to look through and take songs out.
+     */
+    val isAdded: Boolean = false,
     /** The YouTube songs among [trackIds] (they aren't in the library). */
     val videos: Map<String, Track> = emptyMap(),
     /** Songs shown under another id than the one saved (a tablet copy of a saved video): shown → saved. */
@@ -160,6 +165,9 @@ data class Playlist(
 
     /** Folder playlists and the song list can't be changed in the app. */
     val readOnly: Boolean get() = isFolder || isSongList
+
+    /** Songs can be put in it as in any playlist. "Added to Everything" has its own way in ([isAdded]). */
+    val takesSongs: Boolean get() = !readOnly && !isAdded
 
     /** A song of this playlist: from the tablet [library], or one of its YouTube songs. */
     fun track(id: String, library: Map<String, Track>): Track? = library[id] ?: videos[id]

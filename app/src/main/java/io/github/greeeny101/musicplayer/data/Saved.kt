@@ -33,7 +33,10 @@ data class PlaylistEntity(
      * Other playlists are really deleted.
      */
     @ColumnInfo(defaultValue = "0") val removed: Boolean = false,
-    /** A playlist the app keeps itself (database 8): [SONG_LIST] is the owner's song list. Read-only. */
+    /**
+     * A playlist the app makes itself (database 8): [SONG_LIST] is the owner's song list, read-only; [ADDED] is the YouTube
+     * songs staff added to Everything (2027-01-02).
+     */
     val builtIn: String? = null,
     /** Imported from YouTube (database 9, step 6d): the YouTube playlist's id. */
     val youTubeListId: String? = null,
@@ -48,6 +51,7 @@ data class PlaylistEntity(
 ) {
     companion object {
         const val SONG_LIST = "song_list"
+        const val ADDED = "added"
     }
 }
 

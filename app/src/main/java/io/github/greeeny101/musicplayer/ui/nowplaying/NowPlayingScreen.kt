@@ -234,7 +234,7 @@ private fun DeckMenu(playing: Track, onAddToPlaylist: (Track) -> Unit, onRemoveF
     Box {
         IconButton(onClick = { openFor = playing }) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${playing.title}") }
         DropdownMenu(expanded = openFor != null, onDismissRequest = { openFor = null }) {
-            AddToPlaylistItem {
+            AddToPlaylistItem(youTube = (openFor ?: playing).isYouTube) {
                 openFor?.let(onAddToPlaylist)
                 openFor = null
             }

@@ -11,6 +11,8 @@ import java.util.concurrent.ConcurrentHashMap
  * What "Everything" plays (decided 2026-12-22, phase 9 step 9a):
  * - the owner's **song list**, each song from its tablet copy, else its YouTube video (or found at its turn), but
  *   not its whole-video mixes (only by hand) or songs marked "Not on YouTube";
+ * - plus the YouTube songs staff **added to Everything** themselves ([Playlist.isAdded], decided 2027-01-02), each until
+ *   the list has the song too;
  * - plus **every other song on the tablet** (the 80s compilation, the old tablet's music…); a tablet song that's
  *   the same song as one in the list, by the list's id or by artist and title, is that song already, not another one;
  * - minus the songs of **kept-out playlists** (Christmas, football teams), except between their dates. A song is
@@ -45,6 +47,21 @@ object Everything {
                 if (id in list.byHandOnly || id in list.notOnYouTube) continue
                 val track = list.track(id, byId) ?: continue
                 if (candidates.putIfAbsent(id, track) == null) listKeys += keysOf(track)
+            }
+        }
+        playlists.firstOrNull { it.isAdded }?.let { added ->
+            for (id in added.trackIds) {
+                if (id in candidates || id in added.byHandOnly || id in added.notOnYouTube) continue
+                val track = added.track(id, byId) ?: continue
+                val keys = keysOf(track)
+                if (keys.any { it in listKeys }) {
+                    // The list has the song. Only if its video still has to be looked for, this one plays instead.
+                    val waiting = candidates.values.filter { it.toFind && keysOf(it).any(keys::contains) }
+                    if (track.toFind || waiting.isEmpty()) continue
+                    waiting.forEach { candidates -= it.id }
+                }
+                candidates[id] = track
+                listKeys += keys
             }
         }
         // The tablet's *other* songs: a second copy of a song the list has (the 80s compilation's and the

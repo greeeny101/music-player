@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
@@ -95,6 +97,7 @@ class PlaylistRepository(
                 joinTo = p.joinTo,
                 folder = p.folder,
                 isSongList = p.builtIn == PlaylistEntity.SONG_LIST,
+                isAdded = p.builtIn == PlaylistEntity.ADDED,
                 youTubeListId = p.youTubeListId,
                 youTubeNew = idList(p.youTubeNew).size,
                 youTubeRemoved = idList(p.youTubeRemoved).size,
@@ -175,6 +178,18 @@ class PlaylistRepository(
         dao.setEntries(key, rows.mapIndexed { i, row -> PlaylistSongEntity.of(row, key, i) })
         true
     }
+
+    /** Saves a YouTube song in "Added to Everything", made the first time ([addVideo]). False when it's there already. */
+    suspend fun addToEverything(video: Track, names: SavedVideos.Names): Boolean {
+        // One at a time, or two phones at once could make two of them.
+        val id = makingAdded.withLock {
+            dao.allPlaylists().find { it.builtIn == PlaylistEntity.ADDED }?.id
+                ?: dao.insert(PlaylistEntity(name = freeName(ADDED_NAME), createdAt = System.currentTimeMillis(), builtIn = PlaylistEntity.ADDED))
+        }
+        return addVideo(id.toString(), video, names)
+    }
+
+    private val makingAdded = Mutex()
 
     /** The tablet's own copy of a YouTube song, which plays instead of it in a playlist. */
     fun tabletCopy(entry: PlaylistEntries.Entry): Track? {
@@ -265,7 +280,7 @@ class PlaylistRepository(
         if (index.isEmpty()) return 0
         var filled = 0
         for (p in dao.allPlaylists()) {
-            if (p.removed || p.folder != null || p.builtIn != null) continue
+            if (p.removed || p.folder != null || p.builtIn == PlaylistEntity.SONG_LIST) continue
             val before = dao.entries(p.id)
             val after = PlaylistRules.fillYears(before) { artist, title -> SongList.find(index, null, artist, title)?.year } ?: continue
             filled += after.count { it.year != null } - before.count { it.year != null }
@@ -299,7 +314,7 @@ class PlaylistRepository(
      * missing for now (the SD card is out) still count, or the playlist would be sent again without them.
      */
     suspend fun forInbox(): List<InboxPlaylist.Saved> = withContext(Dispatchers.Default) {
-        val saved = dao.allPlaylists().filter { !it.removed && it.builtIn == null }.sortedBy { it.id }
+        val saved = dao.allPlaylists().filter { !it.removed && it.builtIn != PlaylistEntity.SONG_LIST }.sortedBy { it.id }
         val songs = db.songs().all()
         val byHand = songs.filter { it.isHandAdded }
         val files = byHand.mapNotNull { song -> song.handAdded()?.let { song.id.toString() to it } }.toMap()
@@ -589,6 +604,7 @@ class PlaylistRepository(
 
     companion object {
         const val SONG_LIST_NAME = "Song list"
+        const val ADDED_NAME = "Added to Everything"
     }
 
     /** Songs deleted from the tablet leave every playlist. */

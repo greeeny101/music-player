@@ -236,6 +236,7 @@ class PhoneServer(
             val body = call.jsonBody() ?: return@post call.badRequest()
             val key = body.optLong("key", -1L).takeIf { it >= 0 } ?: return@post call.badRequest()
             val where = when {
+                body.optBoolean("everything") -> AddToPlaylist.Where.InEverything
                 body.has("playlist") -> AddToPlaylist.Where.Existing(body.optString("playlist"))
                 body.has("newName") -> AddToPlaylist.Where.New(body.optString("newName"), body.optBoolean("keepOut"))
                 else -> return@post call.badRequest()

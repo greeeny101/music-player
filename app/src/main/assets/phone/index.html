@@ -493,7 +493,7 @@ function showNow() {
       icon("M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z")))];
   if (open) {
     parts.push(el("div", { class: "row" },
-      el("button", { onclick: (e) => openAddTo(item, e.currentTarget) }, "Add to playlist…"),
+      el("button", { onclick: (e) => openAddTo(item, e.currentTarget) }, item.youtube ? "Add to…" : "Add to playlist…"),
       el("button", { class: "danger", onclick: (e) => removeForGood(item, e.currentTarget) }, "Remove for good")));
   }
   $("now").replaceChildren(...parts);
@@ -547,12 +547,16 @@ function showAddTo(item, form) {
       el("button", { class: "primary", onclick: () => save({ newName: newName.value, keepOut: keepOut.checked }) }, "Create and add")));
   const make = el("button", { onclick: () => { making.hidden = !making.hidden; if (!making.hidden) newName.focus(); } }, "New playlist…");
   box.replaceChildren(
-    el("div", { class: "label" }, "ADD TO PLAYLIST"),
+    el("div", { class: "label" }, form.youtube ? "ADD TO" : "ADD TO PLAYLIST"),
     ...(form.youtube
       ? [el("div", { class: "sub small" }, "Correct the title and artist if they're wrong."), title, artist]
       : [el("div", { class: "title" }, form.title), el("div", { class: "sub" }, form.artist)]),
     form.onTablet ? el("div", { class: "hint" }, "The tablet has its own copy, so the playlist will play that one.") : "",
     problem,
+    ...(form.youtube
+      ? [el("div", { class: "row" }, el("button", { class: "primary", onclick: () => save({ everything: true }) }, "Everything")),
+         el("div", { class: "hint" }, "No playlist needed: it can come up by itself. Or choose a playlist:")]
+      : []),
     el("div", { class: "row" }, make, el("button", { onclick: closeAddTo }, "Cancel")),
     making,
     el("div", { class: "lists" }, ...form.playlists.map((p) => el("button", { onclick: () => save({ playlist: p.id }) },

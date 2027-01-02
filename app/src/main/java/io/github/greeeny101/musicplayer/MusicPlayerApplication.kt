@@ -151,7 +151,7 @@ class AppContainer(app: Application) {
     /** Songs sent from a phone, through the phone link page (phase 7). */
     val uploads = Uploads(UploadStore(app), playlists, library, removedSongs, scope)
     /** Add to playlist for one song, from the tablet or a phone. */
-    val addToPlaylist = AddToPlaylist(playlists, removedSongs, recentRequests)
+    val addToPlaylist = AddToPlaylist(playlists, removedSongs, recentRequests, library.songs)
     val phoneLink = PhoneLink(app)
     /** So phones can reach the tablet at once. */
     val wifiAwake = WifiAwake(app, scope)

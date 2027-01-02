@@ -156,7 +156,7 @@ class Imports(
         private suspend fun clashOrSave(): Step {
             val name = (chosen?.name ?: ready?.title).orEmpty().trim()
             val count = chosen?.songs?.size ?: ready?.converted?.entries?.size ?: 0
-            val clash = playlists.playlists.value.find { !it.readOnly && it.name.equals(name, ignoreCase = true) }
+            val clash = playlists.playlists.value.find { it.takesSongs && it.name.equals(name, ignoreCase = true) }
             return if (clash != null) Step.Clash(clash.id, clash.name, count, sameList = false, fromFile = fromFile) else save(replaceId = null)
         }
 

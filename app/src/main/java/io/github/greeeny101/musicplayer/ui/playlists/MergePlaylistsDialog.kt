@@ -37,8 +37,8 @@ fun MergePlaylistsDialog(vm: AppViewModel, initialId: String?, onDismiss: () -> 
     var name by remember { mutableStateOf("") }
 
     val chosen = vm.playlists.filter { it.id in chosenIds }
-    // A folder playlist's songs come from its folder, so it can be merged from but not into.
-    val targets = chosen.filterNot { it.readOnly }
+    // A folder playlist's songs come from its folder, so it can be merged from but not into. Nor can "Added to Everything".
+    val targets = chosen.filter { it.takesSongs }
     val target = targets.find { it.id == intoId } ?: targets.firstOrNull()
     val suggestedName = chosen.joinToString(" + ") { it.name }
     val allSongs = chosen.flatMap { it.trackIds }

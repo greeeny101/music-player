@@ -1136,6 +1136,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             where is AddToPlaylist.Where.Existing -> addToPlaylist(ask.ids, where.id)
             where is AddToPlaylist.Where.New -> createPlaylist(where.name, ask.ids, where.keptOut)
+            // Only offered for a YouTube song, which is dealt with above.
+            else -> Unit
         }
         if (ask.fromLibrary) clearSelection()
     }

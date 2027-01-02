@@ -28,6 +28,7 @@ class EverythingTest {
         tabletIds: List<String> = emptyList(),
         videos: List<Track> = emptyList(),
         songList: Boolean = false,
+        added: Boolean = false,
         keptOut: Boolean = false,
         joinFrom: Int? = null,
         joinTo: Int? = null,
@@ -39,6 +40,7 @@ class EverythingTest {
         trackIds = tabletIds + videos.map { it.id },
         videos = videos.associateBy { it.id },
         isSongList = songList,
+        isAdded = added,
         keptOut = keptOut,
         joinFrom = joinFrom,
         joinTo = joinTo,
@@ -187,5 +189,39 @@ class EverythingTest {
         val list = playlist("list", tabletIds = listOf("9"), songList = true)
         val gone = RemovedForGood(listOf(RemovedForGood.Entry(1, "a-ha", "Take On Me", removedAt = 0, listId = "djV11Xbc914")))
         assertEquals(listOf("1", "2"), ids(Everything.build(library + companionCopy, listOf(list), today = 1223, removed = gone)))
+    }
+
+    @Test
+    fun `YouTube songs staff added are in Everything, each song once`() {
+        val list = playlist("list", videos = listOf(takeOnMe), songList = true)
+        val dancingQueen = video("xFrGuyw1V8s", "ABBA", "Dancing Queen")
+        val sameAsList = video("AAAAAAAAAAA", "a-ha", "Take On Me (Official Video)")
+        val sameAsTablet = video("BBBBBBBBBBB", "Bananarama", "Venus")
+        val added = playlist("added", videos = listOf(dancingQueen, sameAsList, sameAsTablet), added = true)
+        // Venus: only one of the two, never both.
+        assertEquals(listOf(takeOnMe.id, dancingQueen.id, sameAsTablet.id, "2"), ids(Everything.build(library, listOf(list, added), today = 1223)))
+    }
+
+    @Test
+    fun `an added video plays for a song of the list still to find`() {
+        val waiting = toFind("find:nickcave|redrighthand", "Nick Cave", "Red Right Hand")
+        val found = video("RrxePKps87k", "Nick Cave", "Red Right Hand")
+        val list = playlist("list", videos = listOf(waiting), songList = true)
+        assertEquals(listOf(found.id, "1", "2"), ids(Everything.build(library, listOf(list, playlist("added", videos = listOf(found), added = true)), today = 1223)))
+    }
+
+    @Test
+    fun `an added song stays out while a kept-out playlist has it, and a long video only plays by hand`() {
+        val lastChristmas = video("E8gmARGvPlI", "Wham!", "Last Christmas")
+        val long = video("CCCCCCCCCCC", "DJ", "Two hours of hits")
+        val added = playlist("added", videos = listOf(lastChristmas, long), added = true, byHandOnly = setOf(long.id))
+        val christmas = playlist("christmas", videos = listOf(video("DDDDDDDDDDD", "Wham!", "Last Christmas")), keptOut = true, joinFrom = 1201, joinTo = 1231)
+        assertEquals(listOf("1", "2"), ids(Everything.build(library, listOf(added, christmas), today = 715)))
+        assertEquals(listOf(lastChristmas.id, "1", "2"), ids(Everything.build(library, listOf(added, christmas), today = 1223)))
+    }
+
+    @Test
+    fun `an ordinary playlist's video isn't in Everything`() {
+        assertEquals(listOf("1", "2"), ids(Everything.build(library, listOf(playlist("friday", videos = listOf(takeOnMe))), today = 1223)))
     }
 }

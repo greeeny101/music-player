@@ -7,6 +7,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,7 +25,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * Pick a playlist for the chosen songs, or make a new one with them in it (kept out of Everything from the start, if
- * ticked). For a YouTube song the title and artist can be corrected first (decided 2026-12-28).
+ * ticked). For a YouTube song the title and artist can be corrected first (decided 2026-12-28), and it can go straight into
+ * Everything instead (decided 2027-01-02).
  */
 @Composable
 fun AddToPlaylistDialog(vm: AppViewModel, ask: PlaylistAsk) {
@@ -83,14 +85,14 @@ fun AddToPlaylistDialog(vm: AppViewModel, ask: PlaylistAsk) {
         return
     }
     // A folder playlist's songs come from its folder, so songs can't be added to it here.
-    val playlists = vm.playlists.filterNot { it.readOnly }
+    val playlists = vm.playlists.filter { it.takesSongs }
     AlertDialog(
         onDismissRequest = vm::closePlaylistAsk,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
-                Text("Add to playlist")
+                Text(if (ask.video != null) "Add to…" else "Add to playlist")
             }
         },
         text = {
@@ -111,6 +113,27 @@ fun AddToPlaylistDialog(vm: AppViewModel, ask: PlaylistAsk) {
                         )
                     }
                     Spacer(Modifier.height(8.dp))
+                }
+                if (ask.video != null) {
+                    TextButton(
+                        onClick = { vm.answerPlaylistAsk(AddToPlaylist.Where.InEverything, names) },
+                        enabled = named,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Filled.AllInclusive, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Everything", maxLines = 1)
+                            Text(
+                                "No playlist needed: it can come up by itself",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
                 }
                 TextButton(onClick = { naming = true }, enabled = named, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Filled.Add, contentDescription = null)
@@ -135,11 +158,11 @@ fun AddToPlaylistDialog(vm: AppViewModel, ask: PlaylistAsk) {
     )
 }
 
-/** "Add to playlist…" in a ⋮ menu. */
+/** "Add to playlist…" in a ⋮ menu; "Add to…" for a YouTube song, which can go into Everything too. */
 @Composable
-fun AddToPlaylistItem(onClick: () -> Unit) {
+fun AddToPlaylistItem(youTube: Boolean, onClick: () -> Unit) {
     DropdownMenuItem(
-        text = { Text("Add to playlist…") },
+        text = { Text(if (youTube) "Add to…" else "Add to playlist…") },
         leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null) },
         onClick = onClick,
     )
