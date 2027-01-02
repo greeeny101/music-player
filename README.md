@@ -93,7 +93,7 @@ Songs from playlists kept out of Everything (Christmas, football) don't show whi
 Go to **YouTube**, type the song name and tap **Search**, or paste a YouTube link. Then choose **Play now**, **Next** or **Queue**.
 - If the song is already on the tablet, the app asks which one to play. The tablet's copy usually sounds better.
 - YouTube allows about **100 searches a day**. Pasting a link doesn't use any.
-- **Want to keep a video?** While it plays, tap **⋮** beside its name on Now Playing and choose **Add to playlist…**. Recent YouTube requests have **⋮** too. Correct the title and artist if they're wrong, then pick a playlist or make a new one. If the tablet has its own copy of the song, now or later, the playlist plays that one.
+- **Want to keep a video?** While it plays, tap **⋮** beside its name on Now Playing and choose **Add to…**. Recent YouTube requests have **⋮** too, and so does the phone page. Correct the title and artist if they're wrong, then tap **Everything**, and the song can come up by itself from now on. Or pick a playlist, or make a new one. If the tablet has its own copy of the song, now or later, the playlist plays that one.
 - **Finding it again:** type part of its name on the YouTube screen. YouTube songs in your playlists show up without using a search.
 - **Using another app while a video plays?** Just leave MusicPlayer: the video carries on in a small window on top. Drag it out of the way, or tap it for Pause, Next song, and the button that goes back to MusicPlayer. When a song from the tablet comes up, the window shows its cover, and the next video plays there too.
 - A video only plays while it can be seen (YouTube's rule): if you close the small window or the screen goes off, it pauses. Songs from the tablet carry on.
@@ -203,6 +203,7 @@ The list belongs to this tablet only. It isn't sent anywhere.
 ## Playlists
 
 - **+ New** makes an empty playlist. In **Library**, tick songs and choose **Add to playlist**. For the song that's playing, tap **⋮** beside its name.
+- **Added to Everything** lists the YouTube songs staff have added to Everything. It appears with the first one. Added one by mistake? Open it, tap **⋮** beside the song and choose **Remove from playlist**.
 - **Play** plays every song in order, then starts again from the first. The decade sliders and skipped genres don't matter.
 - **Shuffle** plays it in a random order, following the decade sliders and skipped genres.
 - **Merge** combines two or more playlists into one.
